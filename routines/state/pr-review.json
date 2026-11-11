@@ -13,9 +13,9 @@
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1600",
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1700"
  ],
- "last_run": "2026-11-11T13:00:00+01:00",
- "dev": "f2c6122c1",
- "run_note": "#7514 (audio pipes on tmpfs) merged. You pushed the persist fix onto #6944 yourself and Bot-MArley approved it, so it needs your approval and your old changes-requested cleared. cTopher limited the AirPlay seat step on #7503 and Bot-MArley confirmed it. You raised the Squeezelite sync case on #7498. New quick ones for you: aioslimproto#599 (Squeezebox volume knob) and aiosonos#200 (Sonos settings for fmunkes' #7531).",
+ "last_run": "2026-11-11T14:00:00+01:00",
+ "dev": "c97e34401",
+ "run_note": "Quiet hour: #7527 (Remove Auracast), #7530 (test flake fix) and #7529 (play on a speaker right after it leaves its group) merged. marcelveldt keeps pushing the player split cutover draft.",
  "skip": {
   "server#6184": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
   "server#5161": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
@@ -2304,7 +2304,7 @@
    "ci": "red",
    "core_touched": true,
    "providers_touched": [],
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "41c4ce1b3",
    "tldr": "thelad-dev fixed both Copilot CRITICALs: volume_set errors are now wrapped to PlayerCommandFailed like handle_player_command, and the config reads moved under the VOLUME lock with a race test. Copilot now has 0 inline findings. Side effect: every VOLUME_SET player now waits on its VOLUME lock during register/reconnect while the global register lock is held, even with no pin. Copilot's Previously missed item (no apply on unavailable to available) is real for Chromecast. One small commit plus a reply.",
    "summary": "Delta e2882279a..306c090ad, one commit, controller.py and the pin test file. (1) _apply_native_volume_pin now catches non-MusicAssistantError from player.volume_set and raises PlayerCommandFailed, same pattern as handle_player_command in players/helpers.py. Register and register_or_update keep their MusicAssistantError catch, so device errors no longer abort registration. This resolves our previous blocker and Copilot r4280705863 without touching providers. (2) The CONF_VOLUME_CONTROL and CONF_NATIVE_VOLUME reads moved inside the per-player VOLUME lock, which resolves r4280705925. save_player_config writes storage before calling on_player_config_change, so the recheck sees the new values. get_player_lock is per-task reentrant, so no self-deadlock, and the pin only takes the member lock, so no group/member inversion. The new asyncio test does catch the old ordering: after sleep(0) the old code had already read the pin before blocking. (3) New issue from (2): the early return now happens inside the lock, so every VOLUME_SET player takes its VOLUME lock on each register/register_or_update. Both calls run under the global _register_lock. If a volume command is stuck on that player (likely on a reconnect after a drop), registration of every player waits up to PLAYER_LOCK_TIMEOUT (30s), even though the pin is not configured. GPT Sol flagged the same thing as PROBLEM. Fix: cheap pre-check before the lock, recheck inside (patch below). (4) Pin before set_config: author kept it and replied on the resolved thread r4254688831. Fine. Copilot 06:20Z on 306c090ad: 0 open inline findings, both old threads resolved in its overview (the GitHub threads are still unresolved). Previously missed (1) [CRITICAL]: no pin apply on unavailable to available. Checked: chromecast/player.py sets _attr_available = False at init and flips it in the connection-status handler via update_state, never re-registering. So for Cast the pin is skipped at register and never applied at startup, only on config save while online. Cast into an AVR is a typical setup for this feature, so this is worth fixing in the PR: in signal_player_state_update, when 'available' changed to True on an initialized player, schedule _apply_native_volume_pin as a task that logs errors. The Universal Player item from the last review was not repeated. Our depends_on_value_not = PLAYER_CONTROL_NATIVE suggestion is still unposted. Local tests could not run: the shared .venv has stale models (SortField.FAVORITE_TIMESTAMP missing). CI green. Marvin has not commented on this PR.",
@@ -2346,7 +2346,7 @@
    "author_replied": null,
    "reporter_reply": null,
    "waiting_on": "you: approve your own pushes? (dismiss your old changes-requested)",
-   "changed_now": "pushed",
+   "changed_now": "",
    "marley": {
     "verdict": "approved",
     "reviewed_head": true,
@@ -2394,7 +2394,7 @@
    "providers_touched": [
     "dlna_receiver"
    ],
-   "merge_state": "CONFLICT with origin/dev f2c6122c1 in music_assistant/translations/en.json",
+   "merge_state": "CONFLICT with origin/dev c97e34401 in music_assistant/translations/en.json",
    "head_sha": "e77b4d756",
    "tldr": "Out of draft again since 08:52Z and OzGav is re-requested. All 58 review threads are resolved, and the three OzGav points from September (owner_player_id rename, conftest.py removed, deferred import removed) are done in the code. Scope is clean: only the new provider, its tests and en.json keys. Two real bugs remain against the current AudioSource session model. The plugin never calls deselect_source, so a second cast on the same renderer reuses the first cast's cached stream details (with the codec ffmpeg detected), and a DLNA Stop leaves the player showing the DLNA source. Also, any stream teardown during Pause is treated as Stop.",
    "summary": "New plugin provider synced from ma-provider-dlna-receiver v1.2.8. It runs one aiohttp UPnP server per MA player (ports from 8298 upward, on one detected IPv4) and one SSDP advertiser per renderer, each with its own UDP 1900 socket (SO_REUSEPORT). Playback goes through play_media with an AUDIO_SOURCE uri, and get_audio_stream proxies the sender's URL. Files touched: only music_assistant/providers/dlna_receiver/*, tests/providers/dlna_receiver/* and 9 new keys in translations/en.json. No core changes. Conventions are mostly fine: get_config_entries is an instance method on dev's model, the registry uses the event bus, tasks go through mass.create_task, and narrow excepts are used. The VERSION file matches other synced providers (yandex_*, kion_music, msx_bridge). The docs URL in the manifest returns 404 until music-assistant.io#626 merges. Unload cancels the metadata task, unsubscribes the player events, sends byebye, closes both UDP transports, stops the aiohttp runner, cancels GENA tasks and leaves mass.http_session open. GPT Sol and I found no leak. Security of the unauthenticated endpoint is reasonable for DLNA: SetAVTransportURI and GENA callbacks are validated against loopback, link-local, multicast and reserved addresses on every redirect hop, redirects are capped at 5, GENA is capped at 32 subs per service with a 1800 s TIMEOUT clamp, and SOAP/DIDL parsing rejects DOCTYPE/ENTITY and anything over 64 KiB. Anyone on the LAN can still play to and set the volume of every exposed player. That is inherent to DLNA and the plugin is opt-in. The remaining issues are about the newer AudioSource session contract. Sessions survive cmd_stop and keep session.streamdetails on re-select (_start_audio_source_session with preserve_details). ffmpeg writes the detected codec into that AudioFormat in place, so the next cast on the same renderer is launched with the old -acodec. Other receivers (airplay_receiver, spotify_connect, ariacast, sendspin_source) call deselect_source with the session's playback_session_id when their session ends. This plugin does not. on_source_unselected also sets STOPPED and clears elapsed on every stream teardown, but dev documents that a paused source's stream can be torn down while the source stays selected.",
@@ -4804,7 +4804,7 @@
    "providers_touched": [
     "musicbrainz"
    ],
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "8f918e658",
    "tldr": "get_url_data now deletes the 30-day settled entry when a lookup finds the URL unknown or ambiguous. Keys match the set call and cache.get honours BYPASS_CACHE, so a refresh really re-asks and clears it. The declined CRITICAL needs three rare conditions at once, and the harm is a duplicate rather than a wrong merge. Ready. Copilot recommends approval on the head. Core touched, so it's your approve.",
    "summary": "Delta 80c73af04..3ac44a43d adds an else branch in MusicBrainzAPIClient.get_url_data that calls mass.cache.delete(settled_key, provider=self.domain) whenever the lookup does not resolve to exactly one entity. The key and provider are the same as in the set call. delete() with category None matches any category, and set uses the default 0, so the entry is removed. cache.get_with_freshness returns a miss under BYPASS_CACHE for non-persistent entries, so a bypassing refresh skips the settled entry, re-queries and now drops it. That closes r4337198057. Concurrent lookups for one URL are last-writer-wins, and both writers reflect MusicBrainz at their own time, so no harmful race. A 400/401/404 response (None) also drops the settled entry, which is right for 404 and harmless otherwise because the 1-day cache re-asks. The new test drives the real set/delete sequence with BYPASS_CACHE. On the declined r4337197972: the recovered MBID is only applied at insert, after _get_library_item_by_match has run its external-id pass without it. A duplicate therefore needs a same-provider name clash, a MusicBrainz URL link, and a third library artist carrying that MBID under a name that normalises differently (localised names, P!nk/Pink). OzGav's premise that library artists carry the MusicBrainz name is not quite right: names come from the first provider. Even so the combination is rare, and the outcome (a duplicate with the same MBID, mergeable by hand) is better than the pre-PR behaviour, which merged the item into the wrong same-name artist. Decline accepted. A cheap follow-up would look up the recovered MBID before inserting.",
@@ -6120,7 +6120,7 @@
    "del": 26,
    "ci": "green on 688ad6345",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "541a5dd92",
    "core_touched": true,
    "providers_touched": [
@@ -9636,7 +9636,7 @@
    "del": 0,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "a972c8c0b",
    "core_touched": false,
    "providers_touched": [
@@ -11612,7 +11612,7 @@
    "del": 0,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "f5aee77cc",
    "core_touched": true,
    "providers_touched": [],
@@ -17346,7 +17346,7 @@
    "add": 4010,
    "ci": "pending",
    "ci_fail": false,
-   "merge_state": "CONFLICT with origin/dev f2c6122c1 in music_assistant/providers/airplay/manifest.json",
+   "merge_state": "CONFLICT with origin/dev c97e34401 in music_assistant/providers/airplay/manifest.json",
    "head_sha": "18dc49c5b",
    "core_touched": false,
    "providers_touched": [
@@ -17405,7 +17405,7 @@
    "add": 229,
    "ci": "not checked (draft)",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "aec0481a4",
    "core_touched": true,
    "providers_touched": [],
@@ -18147,7 +18147,7 @@
    "add": 784,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "CONFLICT with origin/dev f2c6122c1 in music_assistant/providers/deezer/provider.py, music_assistant/providers/deezer/streaming.py, music_assistant/providers/deezer/strings.json, music_assistant/translations/en.json",
+   "merge_state": "CONFLICT with origin/dev c97e34401 in music_assistant/providers/deezer/provider.py, music_assistant/providers/deezer/streaming.py, music_assistant/providers/deezer/strings.json, music_assistant/translations/en.json",
    "head_sha": "f28c8224e",
    "core_touched": false,
    "providers_touched": [
@@ -19135,7 +19135,7 @@
    "add": 0,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "core_touched": false,
    "providers_touched": [
     "spotify"
@@ -20070,7 +20070,7 @@
    "add": 211,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "CONFLICT with origin/dev f2c6122c1 in music_assistant/constants.py",
+   "merge_state": "CONFLICT with origin/dev c97e34401 in music_assistant/constants.py",
    "head_sha": "9b4ebfdcf",
    "core_touched": true,
    "providers_touched": [],
@@ -20168,7 +20168,7 @@
    "add": 379,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "CONFLICT with origin/dev f2c6122c1 in music_assistant/controllers/player_queues/constants.py, music_assistant/controllers/player_queues/helpers.py",
+   "merge_state": "CONFLICT with origin/dev c97e34401 in music_assistant/controllers/player_queues/constants.py, music_assistant/controllers/player_queues/helpers.py",
    "head_sha": "ede6679e8",
    "core_touched": true,
    "providers_touched": [],
@@ -20446,7 +20446,7 @@
    "add": 264,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "cfad04936",
    "core_touched": true,
    "providers_touched": [],
@@ -20762,7 +20762,7 @@
    "add": 146,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "16d5cca17",
    "core_touched": true,
    "providers_touched": [],
@@ -20963,7 +20963,7 @@
    "add": 483,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "88833449a",
    "core_touched": true,
    "providers_touched": [
@@ -21029,7 +21029,7 @@
    "add": 998,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "ebfc4a97e",
    "core_touched": true,
    "providers_touched": [
@@ -21117,7 +21117,7 @@
    "add": 598,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "CONFLICT with origin/dev f2c6122c1 in music_assistant/providers/sendspin/manifest.json",
+   "merge_state": "CONFLICT with origin/dev c97e34401 in music_assistant/providers/sendspin/manifest.json",
    "head_sha": "a310c2a12",
    "core_touched": false,
    "providers_touched": [
@@ -21848,7 +21848,7 @@
    "add": 388,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "a29fab30f",
    "core_touched": false,
    "providers_touched": [
@@ -21874,7 +21874,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": null,
-   "changed_now": "author replied",
+   "changed_now": "",
    "suggested_fix": null,
    "lab": {
     "head": "c3ae6a29a",
@@ -22098,7 +22098,7 @@
    "add": 457,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "2108dca44",
    "core_touched": true,
    "providers_touched": [],
@@ -22668,7 +22668,7 @@
    "add": 149,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "5cf08fb89",
    "core_touched": false,
    "providers_touched": [
@@ -22788,7 +22788,7 @@
    "add": 177,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "a1c081e21",
    "core_touched": false,
    "providers_touched": [
@@ -23253,7 +23253,7 @@
    "del": 13,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "69ed11530",
    "core_touched": true,
    "providers_touched": [
@@ -23295,7 +23295,7 @@
    ],
    "reviewed_now": false,
    "reviewed_at": "2026-11-10 10:05 CET",
-   "changed_now": "reviewed",
+   "changed_now": "",
    "marley": {
     "verdict": "changes",
     "reviewed_head": true,
@@ -23399,7 +23399,7 @@
    "del": 14,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "74579cf6d",
    "core_touched": true,
    "providers_touched": [],
@@ -23481,7 +23481,7 @@
    "del": 14,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "e709473c2",
    "core_touched": true,
    "providers_touched": [
@@ -23577,7 +23577,7 @@
    "del": 39,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "43109dc6e",
    "core_touched": true,
    "providers_touched": [
@@ -23664,7 +23664,7 @@
    "del": 3,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "89619e0ba",
    "core_touched": false,
    "providers_touched": [
@@ -23700,7 +23700,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-10 15:05 CET",
-   "changed_now": "reviewed",
+   "changed_now": "",
    "marley": {
     "verdict": "approved",
     "reviewed_head": true,
@@ -23960,7 +23960,7 @@
    "add": 246,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "be6da178a",
    "core_touched": true,
    "providers_touched": [
@@ -24227,7 +24227,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-11 07:15 CET",
-   "changed_now": "merged",
+   "changed_now": "",
    "marley": {
     "verdict": "approved",
     "reviewed_head": true,
@@ -24273,7 +24273,7 @@
    "del": 31,
    "ci": "Dependency Security Review waits for the dependencies-reviewed label",
    "ci_fail": true,
-   "merge_state": "merge-tree clean on origin/dev f2c6122c1",
+   "merge_state": "merge-tree clean on origin/dev c97e34401",
    "head_sha": "8b4894c7b",
    "core_touched": false,
    "providers_touched": [
@@ -24559,8 +24559,8 @@
   {
    "repo": "server",
    "number": 7527,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-11-11T13:00:08Z",
    "title": "Remove Auracast",
    "author": "OzGav",
    "url": "https://github.com/music-assistant/server/pull/7527",
@@ -24613,7 +24613,7 @@
    ],
    "reviewed_now": false,
    "reviewed_at": "2026-11-11 09:05 CET",
-   "changed_now": "",
+   "changed_now": "merged",
    "marley": {
     "verdict": "approved",
     "reviewed_head": true,
@@ -24650,7 +24650,7 @@
    "ci": null,
    "ci_fail": false,
    "merge_state": null,
-   "head_sha": "44a2b3f9f",
+   "head_sha": "6a420dfe8",
    "core_touched": false,
    "providers_touched": [],
    "stacked": false,
@@ -24719,7 +24719,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-11 12:05 CET",
-   "changed_now": "reviewed",
+   "changed_now": "",
    "suggested_fix": null,
    "lab": null,
    "marley": {
@@ -24778,9 +24778,9 @@
    "related_prs": [
     "server#7531 (draft) uses it"
    ],
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-11 13:05 CET",
-   "changed_now": "new",
+   "changed_now": "",
    "suggested_fix": null,
    "lab": null,
    "marley": {
@@ -24802,8 +24802,8 @@
   {
    "repo": "server",
    "number": 7530,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-11-11T12:09:06Z",
    "title": "Stop two tests failing when a task list update lands mid-test",
    "author": "marcelveldt",
    "url": "https://github.com/music-assistant/server/pull/7530",
@@ -24849,9 +24849,9 @@
    "support": null,
    "fix_thread": null,
    "related_prs": [],
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-11 13:05 CET",
-   "changed_now": "new",
+   "changed_now": "merged",
    "marley": {
     "verdict": "approved",
     "reviewed_head": true,
@@ -24908,7 +24908,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-10 09:05 CET",
-   "changed_now": "new",
+   "changed_now": "",
    "suggested_fix": null,
    "lab": null,
    "marley": null,
@@ -24920,8 +24920,8 @@
   {
    "repo": "server",
    "number": 7529,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-11-11T12:57:46Z",
    "url": "https://github.com/music-assistant/server/pull/7529",
    "title": "Play on a speaker right after it leaves its group",
    "author": "marcelveldt",
@@ -24957,7 +24957,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-10 09:05 CET",
-   "changed_now": "new",
+   "changed_now": "merged",
    "suggested_fix": null,
    "lab": null,
    "marley": null,
