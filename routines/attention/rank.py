@@ -53,13 +53,14 @@ ISSUE_KINDS = frozenset({"issue", "discussion"})
 MERGE_RELS = frozenset({"fixes", "advisory_fix", "duplicate_of"})
 SEE_ALSO_RELS = frozenset({"related", "follow_up"})
 ANSWERS = frozenset({"reply", "post", "input", "design", "decide"})  # Unblock when quick and someone waits
-LAND_ACTIONS = frozenset({"approve", "merge", "flip"})
+LAND_ACTIONS = frozenset({"approve", "merge", "flip", "close_duplicate"})
 DECIDE_ACTIONS = frozenset({
     "review", "rereview", "decide", "design", "input", "reply",
     "ack_coordinator", "decide_fix", "review_fix", "merge_fix", "backport_decision", "review_backport",
+    "question",
 })
 CHORE_STEPS = frozenset({"set_ranges", "cve", "credit", "publish"})  # advisory publish chores
-TITLE_KINDS = frozenset({"release", "lab", "log", "alert"})  # no GitHub-style id, so the title is the sentence
+TITLE_KINDS = frozenset({"release", "lab", "log", "alert", "question"})  # no GitHub-style id, so the title is the sentence
 ACTION_TEXT = {
     "review": "Review {id}", "rereview": "Re-review {id}", "approve": "Approve {id}", "merge": "Merge {id}",
     "flip": "Mark {id} ready for review", "decide": "Decide on {id}", "reply": "Reply on {id}",
@@ -72,6 +73,7 @@ ACTION_TEXT = {
     "backport_decision": "Decide the backport of {id}", "review_backport": "Review the backport of {id}",
     "set_ranges": "Set the affected versions on {id}", "cve": "Request a CVE for {id}",
     "credit": "Credit the reporter on {id}", "publish": "Publish {id}",
+    "close_duplicate": "Close {id} as a duplicate of {of}",
 }
 WHO_TEXT = {"reply": "Answer {who} on {id}", "post": "Post the reply to {who} on {id}"}
 BATCH_TEXT = {
@@ -123,7 +125,7 @@ class Ask:
     """One thing a routine wants from Marvin, normalized by a collector."""
 
     id: str  # canonical id
-    kind: str  # pr | issue | discussion | advisory | alert | lab | log | release
+    kind: str  # pr | issue | discussion | advisory | alert | lab | log | release | question
     src: str  # source name
     title: str
     url: str
@@ -223,6 +225,8 @@ def collapse(asks: list[Ask], on: set[str]) -> list[list[Ask]]:
     """Linked asks grouped into work items, act-on ask first; only items with an ask that is on."""
     parent = {ask.id: ask.id for ask in asks}
     for ask in asks:
+        if ask.action == "close_duplicate":
+            continue  # an open duplicate is its own row, not a member of the canonical's
         for link in ask.links:
             if link["rel"] in MERGE_RELS:
                 # A target without an ask (a merged fix PR) still joins the asks that link to it.
@@ -449,7 +453,8 @@ def _sentence(cluster: list[Ask]) -> str:
     if act.kind in TITLE_KINDS:
         return act.title
     template = (act.who_waits and WHO_TEXT.get(act.action)) or ACTION_TEXT[act.action]
-    text = template.format(id=short_id(act.id), who=act.who_waits)
+    of = next((short_id(i) for i in _link_ids(act, {"duplicate_of"})), "")
+    text = template.format(id=short_id(act.id), who=act.who_waits, of=of)
     resolves = [short_id(ask.id) for ask in cluster[1:] if ask.kind != "pr"]
     if act.kind == "pr" and resolves:
         text += f", it resolves {', '.join(resolves)}"

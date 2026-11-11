@@ -421,6 +421,12 @@ A reply that changes the state writes it back and commits it the same way, with 
 rebuilding this routine's page, then running the attention build as in the chat summary, and pasting
 its last line into the answer. After a forwarded command add `--handled`, which clears its "sent" marker on the attention page.
 
+Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
+`questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
+sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and say in the chat
+summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
+remove that question and run the attention build with `--source pr-review --handled`.
+
 ## State file shape
 
 ```json

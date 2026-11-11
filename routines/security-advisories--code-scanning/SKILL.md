@@ -140,7 +140,7 @@ the attention build computes the SSVC outcome and the tier, so never write eithe
   `{"step", "owner", "effort"}`. `owner` is `marvin` or a GitHub login (the coordinator's name for
   `wait_external`), `effort` is Marvin's minutes. Steps: `ack_coordinator`, `decide_fix`, `review_fix`,
   `merge_fix`, `backport_decision`, `review_backport`, `set_ranges`, `reply`, `cve`, `credit`,
-  `publish`, `wait_external` (a CVE request or a reporter's answer is pending). Every run checks the list
+  `publish`, `close_duplicate`, `wait_external` (a CVE request or a reporter's answer is pending). Every run checks the list
   against GitHub and the releases: a step that is done leaves the list. The first entry is the next step,
   and its `owner` decides whether it is Marvin's turn.
 - `fix_prs`: `[{"repo": "music-assistant/server", "number": 1234, "backport_label": true}]`, every PR
@@ -150,8 +150,9 @@ the attention build computes the SSVC outcome and the tier, so never write eithe
   "date"}]`, one per clock a coordinator or reporter set. Record only dates they stated.
 - `ack_sent_at`: the date the coordinator got its acknowledgement, else null. The routine cannot read
   advisory comments, so set it when Marvin says he sent it.
-- `duplicate_of`: the full GHSA id of the canonical advisory. A duplicate gets no `remaining_steps` of its
-  own; its `deadlines` stay on its own card so the cluster takes the earliest one.
+- `duplicate_of`: the full GHSA id of the canonical advisory. While a duplicate is still open on GitHub
+  its `remaining_steps` is exactly `[{"step": "close_duplicate", "owner": "marvin", "effort": 2}]`; once
+  closed it has none. Its `deadlines` stay on its own card so the cluster takes the earliest one.
 - `chain_with`: GHSA ids of open advisories this one chains into on the same release (an entry bug that
   gives admin, plus an admin bug that gives root). Drop an id once that advisory is fixed there.
 - `blocked_since`: `{"who": "<login>", "since": "<date>"}` when a contributor or reviewer waits on Marvin
@@ -204,6 +205,12 @@ Ids: a full GHSA id or its first block after `GHSA-`, such as `abcd`; `cs-<n>` o
 After any reply that changes a card, write the state, rebuild the board and refresh the side panel. The
 last step of every handled reply is the attention build with `--source security-inbox`; after a forwarded command add `--handled`, which clears its "sent" marker on the attention page.
 Paste its output in the answer.
+
+Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
+`questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
+sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and say in the chat
+summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
+remove that question and run the attention build with `--source security-inbox --handled`.
 
 The attention thread forwards Marvin's commands for this inbox here as plain messages, so this thread
 stays the only writer of its state. Handle a forwarded command like any reply below. A forwarded command

@@ -390,6 +390,12 @@ the side panel, so the Post button carries the new draft; otherwise the next run
 the attention build as the last step of every handled reply (after a forwarded command add `--handled`, which clears its "sent" marker on the attention page) and answer with one
 confirmation line, the link to what was posted and the build's output.
 
+Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
+`questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
+sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and say in the chat
+summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
+remove that question and run the attention build with `--source issue-triage --handled`.
+
 ## State file shape
 
 `~/git/dotfiles/routines/state/issue-triage.json`. Every key except the three ids below is what the old

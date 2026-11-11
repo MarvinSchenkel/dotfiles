@@ -78,6 +78,12 @@ that is its key in `known`, the same finding as its `f<n>` in the last report. E
 command ends with the attention build above plus `--handled`, which clears its "sent" marker on the
 attention page.
 
+Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
+`questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
+sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and say in the chat
+summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
+remove that question and run the attention build with `--source triage-ma-nightly --handled`.
+
 - `fix <id>`: launch a thread with `t3_thread_launch`, workspaceStrategy `{"type":"root"}`, title
   "Fix: <finding title>". T3 cannot make worktrees for this project because the workspace root is not a
   git repo, so the message tells the new thread to work inside `/Users/marvin/git/music-assistant/server`,

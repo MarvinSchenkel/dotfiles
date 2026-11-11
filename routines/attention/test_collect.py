@@ -147,6 +147,18 @@ def test_merge_ask_becomes_the_linked_pr_row_with_the_action_from_its_facts(tmp_
     assert row.action == "Answer alice on server#90003, it resolves support#90001"
 
 
+def test_routine_question_is_its_own_live_decide_row_next_to_its_item(tmp_path: Path) -> None:
+    question = {"id": "ship-it", "about": "support#90001", "text": "Ship the fix now?", "options": ["Yes", "No"],
+                "at": "2026-11-11T08:00:00Z"}
+    (tmp_path / "issue-triage.json").write_text(json.dumps({"cards": [issue_card()], "questions": [question]}))
+    rows = {row.id: row for row in rank.rank(collect.collect(tmp_path, {}, {}, NOW), NOW)}
+    row = rows["q:issue-triage:ship-it"]
+    assert (row.state, row.tier, row.action, row.effort) == ("live", Tier.DECIDE, "Answer issue-triage: Ship the fix now?", 2)
+    assert [a.id for a in row.members] == ["q:issue-triage:ship-it"]
+    assert row.see_also == ["music-assistant/support#90001"]
+    assert [a.id for a in rows["music-assistant/support#90001"].members] == ["music-assistant/support#90001"]
+
+
 def test_linked_pr_without_review_card_is_an_event_rule_pr_ask() -> None:
     linked = [{"repo": "music-assistant/server", "n": n, "state": "OPEN"} for n in (90002, 90003, 90004)]
     state = {"cards": [issue_card(ask="input", sync=issue_card()["sync"] | {"pr": linked})]}
@@ -195,6 +207,16 @@ def test_backport_step_is_due_by_the_planned_stable_cut() -> None:
     fix = advisory(id="GHSA-test-0002", remaining_steps=[{"step": "review_fix", "owner": "marvin"}])
     asks = collect.security_asks({"releases": releases, "advisories": [backport, fix]}, {}, carded=set())
     assert [a.due for a in asks] == [date(2026, 11, 20), None]
+
+
+def test_open_duplicate_is_its_own_live_close_row() -> None:
+    fix = [{"repo": "music-assistant/server", "number": 90003}]
+    canonical = advisory(remaining_steps=[{"step": "publish", "owner": "marvin", "effort": 2}], fix_prs=fix)
+    dup = advisory(id="GHSA-dupe-0002", duplicate_of=ADV, fix_prs=fix,
+                   remaining_steps=[{"step": "close_duplicate", "owner": "marvin", "effort": 2}])
+    rows = {row.id: row for row in rank.rank(collect.security_asks({"advisories": [canonical, dup]}, {}, set()), NOW)}
+    row = rows["GHSA-dupe-0002"]
+    assert (row.state, row.action, row.effort, len(row.members)) == ("live", "Close dupe as a duplicate of test", 2, 1)
 
 
 def test_code_scanning_cards_that_wait_on_marvin_are_decide_asks() -> None:

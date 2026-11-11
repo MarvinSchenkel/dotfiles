@@ -36,7 +36,7 @@ python3 ~/git/dotfiles/routines/attention/build.py --rows
 ```
 
 - `id` is the short id Marvin types: `server#7498`, `support#6731`, the second block of an advisory
-  id, `lab:<test>`, `log:<fingerprint>`, `release:2.10.10`, `batch:approve`. `full_id` is the canonical
+  id, `lab:<test>`, `log:<fingerprint>`, `release:2.10.10`, `batch:approve`, `q:<routine>:<qid>`. `full_id` is the canonical
   id that `attention.json` keys on. `members` lists the items on the row as `{"id": <short id>,
   "source": <source>}`, act-on item first; a row can merge several (an advisory and its fix PR, a PR and
   the issue it resolves).
@@ -113,6 +113,21 @@ The named member decides the owner; the table only checks the word. When it does
   issue-triage for an issue number and pr-review for a PR number.
 - The owner has no such word: a popup "<word> is not a <owner> command" with the options "Send to
   <owner> as written" and "Drop it". Recommend sending only when the text reads as a plain request.
+
+## Questions
+
+A routine that needs Marvin's call puts it in the `questions` list of its state file, and each one is its
+own row with kind `question` and id `q:<routine>:<qid>`. Its owner is the routine; the item it concerns,
+if any, shows under See also.
+
+- When Marvin types or picks a question row id, read the question from the owner's state file and ask it in
+  one popup: its `text` as the question, its `options` in the stored order with "(Recommended)" after the
+  first. His pick or free text is the answer.
+- `answer q:<routine>:<qid> <text>` answers directly with that text, no popup. An `answer` on any other id
+  stays issue-triage's word and is forwarded as usual.
+- Forward as in "Forwarded commands", steps 1 to 3, with the text `answered <qid>: <answer> (question:
+  <text>)`. The word is `answered`, never `answer`, which issue-triage already uses.
+- Answer in one line: "Answered <routine>: <answer>".
 
 ## Chips
 

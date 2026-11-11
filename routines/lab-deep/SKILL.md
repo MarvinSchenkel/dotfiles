@@ -111,3 +111,9 @@ limits the entry to that set's group (`music_spotify`). Keep `known_red` current
 replies `known <test>`; drop an entry once the test passes two days in a row and say so in the chat message.
 A `known <test>` reply also drops the test from `reds`, commits and ends with the attention build of
 step 8; after a forwarded command add `--handled`, which clears its "sent" marker on the attention page.
+
+Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
+`questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
+sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and say in the chat
+summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
+remove that question and run the attention build with `--source lab-deep --handled`.

@@ -47,6 +47,7 @@ def collect(
     asks += lab_asks(states["lab-deep"]) + nightly_asks(states["triage-ma-nightly"])
     asks += release_asks(cache, states["security-inbox"])
     asks += github_asks(cache, carded | skipped)
+    asks += question_asks(states, {rank.short_id(ask.id): ask.id for ask in asks})
     return apply_overrides(_first_per_id(asks), attention, handled or {}, now)
 
 
@@ -229,13 +230,15 @@ def security_asks(state: dict, cache: dict, carded: set[str]) -> list[Ask]:
 def advisory_ask(adv: dict, advisories: dict[str, dict], release: dict, cut: date | None = None) -> Ask | None:
     """Ask for one advisory; None once its remaining steps are done.
 
-    An unassessed advisory (no `remaining_steps`) asks Marvin to decide the fix. A duplicate is never
-    his turn itself; it takes the canonical advisory's next step so its deadlines get the same lead time.
+    An unassessed advisory (no `remaining_steps`) asks Marvin to decide the fix. A duplicate that is
+    still open asks him to close it; after that it takes the canonical advisory's next step so its
+    deadlines get the same lead time, but never as his turn.
     `cut` is the planned date of the next stable release, a due date while a backport step is left.
     """
     canonical = adv.get("duplicate_of")
     steps = adv.get("remaining_steps")
-    if canonical:
+    borrowed = canonical and not (steps and steps[0]["step"] == "close_duplicate")
+    if borrowed:
         steps = advisories.get(canonical, {}).get("remaining_steps") or [{"step": "decide_fix"}]
     elif steps == []:
         return None
@@ -252,8 +255,8 @@ def advisory_ask(adv: dict, advisories: dict[str, dict], release: dict, cut: dat
         effort=(sum(s.get("effort") or 0 for s in steps) or None) if chore else step.get("effort"),
         detail_url=f"{REPORTS}/security-inbox.html#card-{adv['id']}",
         who_waits=blocked.get("who"), waiting_since=_day(blocked.get("since")),
-        step_owner=None if canonical else step.get("owner"), due=_advisory_due(adv, cut),
-        ssvc_outcome=None if chore else _ssvc(adv, advisories),
+        step_owner=None if borrowed else step.get("owner"), due=_advisory_due(adv, cut),
+        ssvc_outcome=None if chore or step["step"] == "close_duplicate" else _ssvc(adv, advisories),
         ships_in=_ships_in("publish" if chore else step["step"], adv, release), links=links,
     )
 
@@ -339,6 +342,19 @@ def github_asks(cache: dict, carded: set[str]) -> list[Ask]:
             last_activity=_time(other["at"]),
         ))
     return asks
+
+
+def question_asks(states: dict[str, dict], ids: dict[str, str]) -> list[Ask]:
+    """One Decide ask per question a routine left for Marvin in its `questions`, never merged into another row.
+
+    `ids` maps short ids to canonical ids, so the `about` item shows under See also.
+    """
+    return [
+        Ask(id=f"q:{source}:{q['id']}", kind="question", src=source, title=f"Answer {source}: {q['text']}",
+            url=f"{REPORTS}/{source}.html", action="question", effort=2, waiting_since=_time(q.get("at")),
+            links=[{"id": ids.get(q["about"], q["about"]), "rel": "related", "src": source}] if q.get("about") else [])
+        for source, state in states.items() for q in state.get("questions") or []
+    ]
 
 
 def _card_ids(states: dict[str, dict]) -> set[str]:

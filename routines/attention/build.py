@@ -47,6 +47,7 @@ SOURCE_COMMANDS = {
 ACTION_COMMANDS = {
     ("pr-review", "approve"): ("approve {r}", "show {r}"),
     ("issue-triage", "post"): ("done {r}",),
+    **{(source, "question"): ("{r}",) for source in collect.SOURCES},  # the row id opens the answer popup
 }
 
 
