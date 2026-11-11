@@ -339,7 +339,7 @@ def test_row_with_a_linked_item_stays_out_of_the_batch() -> None:
 def test_publish_chores_batch_per_release_state() -> None:
     asks = [
         advisory("GHSA-test-0003", "publish", ssvc_outcome=rank.IMMEDIATE),
-        advisory("GHSA-test-0004", "cve"),
+        advisory("GHSA-test-0004", "credit"),
         advisory("GHSA-test-0005", "publish", ships_in="2.10.99"),
         advisory("GHSA-test-0006", "credit", ships_in="2.10.99"),
     ]
@@ -372,6 +372,14 @@ def test_cut_line_counts_only_live_rows() -> None:
     assert [(row.state, row.cut) for row in rows] == [
         ("blocked", False), ("live", False), ("live", False), ("live", True)
     ]
+
+
+def test_question_stays_above_the_cut_line() -> None:
+    asks = [pull(f"music-assistant/server#9003{n}", effort=150, waiting_since=ago(5 - n)) for n in range(1, 3)]
+    asks.append(rank.Ask(id="q:pr-review:x", kind="question", src="pr-review", title="Answer pr-review: x?",
+                         url="", action="question", effort=2))
+    rows = {row.id: row for row in rank.rank(asks, NOW)}
+    assert rows["music-assistant/server#90032"].cut and not rows["q:pr-review:x"].cut
 
 
 def test_snooze_on_any_member_holds_the_row() -> None:

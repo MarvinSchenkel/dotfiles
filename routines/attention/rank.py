@@ -225,8 +225,8 @@ def collapse(asks: list[Ask], on: set[str]) -> list[list[Ask]]:
     """Linked asks grouped into work items, act-on ask first; only items with an ask that is on."""
     parent = {ask.id: ask.id for ask in asks}
     for ask in asks:
-        if ask.action == "close_duplicate":
-            continue  # an open duplicate is its own row, not a member of the canonical's
+        if ask.action in ("close_duplicate", "cve"):
+            continue  # each of these is its own row, not a member of a linked item's
         for link in ask.links:
             if link["rel"] in MERGE_RELS:
                 # A target without an ask (a merged fix PR) still joins the asks that link to it.
@@ -249,6 +249,8 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
     act = cluster[0]
     if _outcome(cluster) in (OUT_OF_CYCLE, IMMEDIATE) and act.action not in CHORE_STEPS:
         return Tier.ACT, "ssvc"
+    if act.kind == "advisory" and act.action == "cve":
+        return Tier.ACT, "cve"
     if _deadline_near(cluster, now):
         return Tier.ACT, "due"
     if any(ask.regression_stable for ask in cluster):
@@ -301,7 +303,8 @@ def cut(rows: list[Row]) -> list[Row]:
     for row in rows:
         if row.state == "live":
             total += row.effort
-            row.cut = total > CUT_MIN
+            # a routine's question blocks its work, so it always stays above the line
+            row.cut = total > CUT_MIN and row.members[0].kind != "question"
     return rows
 
 
@@ -318,6 +321,8 @@ def reason(row: Row, now: datetime) -> str:
             return f"due {row.due:%m-%d}"
         case "regression":
             return "confirmed regression on stable"
+        case "cve":
+            return "the CVE gates publication"
         case "lab_red":
             return "dev regression in the lab"
         case "quick_answer":

@@ -245,6 +245,11 @@ def advisory_ask(adv: dict, advisories: dict[str, dict], release: dict, cut: dat
     steps = steps or [{"step": "decide_fix", "owner": "marvin"}]
     step = steps[0]
     chore = all(s["step"] in PUBLISH_STEPS for s in steps)
+    # an unrequested CVE gates publication for weeks, so the steps up to it are one live ask
+    cve_at = next((i for i, s in enumerate(steps) if s["step"] == "cve"), None) if chore and not borrowed else None
+    if cve_at is not None:
+        steps, chore = steps[: cve_at + 1], False
+        step = {"step": "cve", "owner": "marvin", "effort": sum(s.get("effort") or 0 for s in steps) or None}
     blocked = adv.get("blocked_since") or {}
     links = [{"id": _fix_id(p), "rel": "advisory_fix", "src": "model"} for p in adv.get("fix_prs") or []]
     if canonical:
@@ -256,8 +261,9 @@ def advisory_ask(adv: dict, advisories: dict[str, dict], release: dict, cut: dat
         detail_url=f"{REPORTS}/security-inbox.html#card-{adv['id']}",
         who_waits=blocked.get("who"), waiting_since=_day(blocked.get("since")),
         step_owner=None if borrowed else step.get("owner"), due=_advisory_due(adv, cut),
-        ssvc_outcome=None if chore or step["step"] == "close_duplicate" else _ssvc(adv, advisories),
+        ssvc_outcome=None if chore or step["step"] in ("close_duplicate", "cve") else _ssvc(adv, advisories),
         ships_in=_ships_in("publish" if chore else step["step"], adv, release), links=links,
+        draft_reply=(adv.get("draft_comment") or {}).get("text") if step["step"] == "close_duplicate" else None,
     )
 
 

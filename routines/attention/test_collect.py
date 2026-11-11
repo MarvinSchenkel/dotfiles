@@ -192,12 +192,12 @@ def test_unassessed_done_and_publish_chore_advisories() -> None:
     assert collect.advisory_ask(chore, {}, release).ships_in == "2.10.10"
 
 
-def test_publish_stage_advisory_is_one_publish_chore() -> None:
+def test_publish_stage_advisory_asks_for_the_cve_first() -> None:
     steps = [{"step": s, "owner": "marvin", "effort": 2} for s in ("reply", "set_ranges", "cve", "credit", "publish")]
     adv = advisory(remaining_steps=steps, ssvc={"exploitation": "active", "technical_impact": "total", "reaches": "host"},
                    exposure={"auth": "none", "config": "default", "user_action": False})
     ask = collect.advisory_ask(adv, {ADV: adv}, {})
-    assert (ask.action, ask.effort, ask.ssvc_outcome) == ("publish", 10, None)
+    assert (ask.action, ask.effort, ask.ssvc_outcome) == ("cve", 6, None)
 
 
 def test_backport_step_is_due_by_the_planned_stable_cut() -> None:
@@ -374,3 +374,23 @@ def test_handled_build_records_the_source_and_keeps_the_others(tmp_path: Path) -
     assert "sent: known t1" not in out.read_text()
     assert collect.read_json(tmp_path / "attention.build.json")["handled"] == {
         "pr-review": "2026-11-10T08:00:00+00:00", "lab-deep": "2026-11-11T10:00:00+00:00"}
+
+
+def test_open_duplicate_carries_its_close_draft() -> None:
+    dup = advisory(id="GHSA-dupe-0003", duplicate_of=ADV, draft_comment={"text": "Closing as a duplicate."},
+                   remaining_steps=[{"step": "close_duplicate", "owner": "marvin", "effort": 2}])
+    [ask] = collect.security_asks({"advisories": [dup]}, {}, set())
+    assert ask.draft_reply == "Closing as a duplicate."
+
+
+def test_unrequested_cve_is_its_own_act_row() -> None:
+    fix = [{"repo": "music-assistant/server", "number": 90004}]
+    steps = [{"step": "set_ranges", "owner": "marvin", "effort": 3}, {"step": "reply", "owner": "marvin", "effort": 5},
+             {"step": "cve", "owner": "marvin", "effort": 3}, {"step": "publish", "owner": "marvin", "effort": 5}]
+    first = advisory(remaining_steps=steps, fix_prs=fix)
+    second = advisory(id="GHSA-twin-0004", remaining_steps=steps, fix_prs=fix)
+    rows = rank.rank(collect.security_asks({"advisories": [first, second]}, {}, set()), NOW)
+    assert sorted((row.id, row.tier, row.action, row.effort, row.state) for row in rows) == [
+        (ADV, rank.Tier.ACT, "Request a CVE for test", 11, "live"),
+        ("GHSA-twin-0004", rank.Tier.ACT, "Request a CVE for twin", 11, "live"),
+    ]

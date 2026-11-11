@@ -274,14 +274,14 @@ class _Page:
             ("Blocked by", row.blocked_by), ("Unblocks", self.unblocks.get(_slug(row.id), [])),
             ("See also", row.see_also),
         ) if ids]
-        parts += [_draft(ask) for ask in row.members if _postable(ask)]
+        parts += [_draft(ask) for ask in row.members if ask.draft_reply]
         parts.append(_commands(row.members, short_id(row.id), row.state))
         return "".join(parts)
 
     def _batch_body(self, row: Row) -> str:
         """Detail of a batch: every member with its own link, draft and commands."""
         members = "".join(
-            f'<li class="member">{_item(ask, rank.effort_of(ask))}{_draft(ask) if _postable(ask) else ""}'
+            f'<li class="member">{_item(ask, rank.effort_of(ask))}{_draft(ask) if ask.draft_reply else ""}'
             f"{_commands([ask], short_id(ask.id), row.state)}</li>"
             for ask in row.members
         )
@@ -404,13 +404,10 @@ def _item(ask: Ask, effort: int | None = None) -> str:
     return f'<li class="item">{" ".join(parts)}</li>'
 
 
-def _postable(ask: Ask) -> bool:
-    """A drafted reply the report server can post."""
-    return bool(ask.draft_reply) and ask.src in POST_ENDPOINTS
-
-
 def _draft(ask: Ask) -> str:
-    """Editable draft with its Post button, wired to the owning routine's endpoint."""
+    """Editable draft with its Post button, wired to the owning routine's endpoint, or a Copy button."""
+    if ask.src not in POST_ENDPOINTS:
+        return _copy_draft(ask)
     repo, n = ask.id.split("#")
     if ask.src == "pr-review":
         repo = repo.split("/")[1]
@@ -428,6 +425,17 @@ def _draft(ask: Ask) -> str:
         '<span class="perr" role="status"></span></div></div>'
     )
 
+
+def _copy_draft(ask: Ask) -> str:
+    """Draft with a Copy button, for sources the report server cannot post to."""
+    text = ask.draft_reply or ""
+    rows = min(DRAFT_ROWS, sum(len(line) // 90 + 1 for line in text.split("\n")))
+    label = escape(f"Draft on {short_id(ask.id)}")
+    return (
+        f'<div class="draft"><span class="lbl">Draft</span>'
+        f'<textarea readonly rows="{rows}" aria-label="{label}">\n{escape(text, quote=False)}</textarea>'
+        '<div class="bar"><button class="btn" type="button" data-copy>Copy</button></div></div>'
+    )
 
 def _commands(asks: list[Ask], ref: str, state: str) -> str:
     """Copy chips: each ask's routine commands by its short id, then the attention thread's own by `ref`."""
@@ -692,6 +700,13 @@ document.addEventListener("click", e => {
     e.preventDefault();
     const t = box(rv);
     t.value = t.defaultValue; store(local, key(button(t)), null); mark(t);
+    return;
+  }
+  const cp = e.target.closest("button[data-copy]");
+  if (cp) {
+    const t = cp.closest(".draft").querySelector("textarea");
+    const done = text => { cp.textContent = text; setTimeout(() => { cp.textContent = "Copy"; }, 1200); };
+    if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => done("Copied"), () => done("Copy failed"));
     return;
   }
   const c = e.target.closest("button[data-cmd]");
