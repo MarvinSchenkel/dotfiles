@@ -36,6 +36,8 @@ SUPPORT_REF = re.compile(r"(?:music-assistant/support#|\bsupport#|github\.com/mu
 LEAD_REFS = re.compile(r"^#\d+(?:\s*(?:,|/|\+|&|and)\s*#\d+)*")
 PR_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 STABLE_SUBJECT = re.compile(r"\(#(\d+)\)")
+OURS = re.compile(r"music[_ -]?assistant", re.I)
+CHECKBOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]([^\n]*)$", re.M)
 # A commenter who says they have the problem too (research/issue-impact.md section 6), or attaches diagnostics.
 METOO = re.compile(
     r"\bme too\b|\bsame (here|issue|problem|for me|thing|behaviou?r|error|symptom|on (my|a|an)|with my|boat|story)\b|exact(ly)? (the )?same|"
@@ -143,6 +145,8 @@ def sync(state: dict, now: datetime, since: datetime, actions_log: str) -> dict:
     report["team_new"] = [_new_entry(c, facts, True) for c in state["cards"] if _key(c) in facts and facts[_key(c)]["team_new"]]
     report["prs_merged_since"] = [e for c in state["cards"] if _key(c) in facts for e in facts[_key(c)]["merged_since"]]
     report["prs_opened_since"] = [e for c in state["cards"] if _key(c) in facts for e in facts[_key(c)]["opened_since"]]
+    report["checklist_done"] = [{"n": c["n"], "repo": _key(c)[0], **c["sync"]["checklist"]}
+                                for c in state["cards"] if _key(c) in facts and facts[_key(c)]["checklist_done"]]
     report["test_ask_found"] = [facts[_key(c)]["test_ask"] for c in state["cards"] if _key(c) in facts and facts[_key(c)]["test_ask"]]
     search_results["new_issues"] = [i for i in search_results["new_issues"] if (i["repo"], i["n"]) not in on_board]
     for key, items in search_results.items():
@@ -196,12 +200,15 @@ def sync_card(card: dict, node: dict, ctx: dict) -> dict:
     repo, n = _key(card)
     since = ctx["since"]
     author = _login(node.get("author"))
+    checklist = _checklist(node.get("body") or "") if repo == CORE else None
     humans = []
     for cm in _comments(node):
         login = _login(cm.get("author"))
         if not login or _is_bot(cm.get("author")):
             continue
         team = _is_team(login, cm.get("authorAssociation"), author, ctx["codeowners"])
+        if not team and checklist and not OURS.search(cm.get("body") or ""):
+            continue
         humans.append({"login": login, "team": team, "at": cm["createdAt"], "url": cm["url"], "body": cm.get("body") or ""})
     humans.sort(key=lambda h: h["at"])
     if humans:
@@ -242,6 +249,7 @@ def sync_card(card: dict, node: dict, ctx: dict) -> dict:
         "after_test_ask_reporter": after_ask,
         "labels": labels,
         "impact": impact(node, repo, ctx["codeowners"], ctx["now"]),
+        "checklist": checklist,
     }
     return {
         "reporter_new": card["sync"]["reporter_new"],
@@ -252,26 +260,42 @@ def sync_card(card: dict, node: dict, ctx: dict) -> dict:
         "merged_since": merged_since,
         "opened_since": opened_since,
         "test_ask": test_entry,
+        "checklist_done": bool(card.get("ask") and checklist and checklist["checked"]),
     }
 
 
 def impact(node: dict, repo: str, codeowners: set[str], now: datetime) -> dict:
     """Impact signals of an issue or discussion node: people affected, days since a non-team human spoke, reporter's release."""
     author = _login(node.get("author"))
+    shared = repo == CORE and _checklist(node.get("body") or "") is not None
     people = {author or "ghost"}
     last = _parse(node["createdAt"])
     for cm in _comments(node):
         login = _login(cm.get("author"))
+        body = cm.get("body") or ""
         if not login or _is_bot(cm.get("author")) or _is_team(login, cm.get("authorAssociation"), author, codeowners):
             continue
+        if shared and not OURS.search(body):
+            continue
         last = max(last, _parse(cm["createdAt"]))
-        body = cm.get("body") or ""
         if METOO.search(body) and not TEST_ASK.search(body):
             people.add(login)
     people |= _linked_reporters(node, repo, author, codeowners)
     thumbs = sum(g["reactors"]["totalCount"] for g in node.get("reactionGroups") or [] if g["content"] == "THUMBS_UP")
     channel, version = _version(node.get("body") or "")
     return {"affected": len(people) + thumbs, "idle_days": (now - last).days, "channel": channel, "version": version}
+
+
+def _checklist(body: str) -> dict | None:
+    """Our line on an HA core tracking issue's checklist: ticked or not, and the PRs linked next to it.
+
+    Comments on such a shared issue that don't name MA are about other integrations and are ignored.
+    """
+    for mark, text in CHECKBOX.findall(body):
+        if OURS.search(text):
+            prs = sorted({int(x) for x in re.findall(r"#(\d+)", text)} | {int(m[1]) for m in PR_URL.findall(text)})
+            return {"checked": mark.lower() == "x", "line": text.strip(), "prs": prs}
+    return None
 
 
 def _card_prs(card: dict, node: dict, ctx: dict) -> tuple[list[dict], list[dict], list[dict]]:

@@ -60,6 +60,11 @@ Then work through its report; these are the judgement calls left to you:
   until it is released and pinned.
 - `prs_opened_since`: someone else's fix moves the card to `dev`; our own PR is linked on the card.
 - `new_issues`, `ha_core`, `discussions_tagged`: triage them as below.
+- `checklist_done`: our `music_assistant` box on an HA core tracking issue is ticked (`line` and `prs` give the
+  linked PR). Close the card out: remove it and log it in `gone`, no GitHub comment. For tracking or checklist
+  issues, read the body's checkboxes and the PR next to our line; cross-referencing PRs mostly belong to other
+  integrations. sync ignores non-team comments there that don't name MA, so nobody "waits" on us for another
+  integration's claim.
 - `merged_prs`: bookkeeping for every referenced issue, including issues assigned to teammates; a PR that
   only fixed a test environment is not the issue's fix.
 
