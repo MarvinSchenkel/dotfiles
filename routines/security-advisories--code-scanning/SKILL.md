@@ -47,8 +47,10 @@ security advisory and every open code scanning alert on music-assistant/server:
   CVE is assigned, drop the badge, add `needs_attention` and set the action to "CVE <id> assigned, click
   Publish on the advisory".
 - Marvin's process: accept, fix with a draft PR, reply on the advisory with the PR link, request the CVE,
-  publish once the fix is in a release users run. GitHub has no API for advisory comments, so every reply
-  is a draft on the card that Marvin posts himself.
+  publish once the fix is in a release users run. Read each advisory's comments every run with
+  `gh api --paginate repos/music-assistant/server/security-advisories/<ghsa>/comments`: a reply by Marvin or
+  a maintainer completes `reply` and `ack_coordinator`. A reply still to write is a draft on the card that
+  Marvin posts himself.
 - Never put a nightly in `patched_versions`. Under PEP 440 `2.11.0.devN` sorts before every 2.11 beta, so
   GitHub would mark older betas as patched. Use the first beta or stable release that carries the fix.
 - The affected range must cover the latest stable release that lacks the fix. Flag it on the card when it
@@ -148,8 +150,8 @@ the attention build computes the SSVC outcome and the tier, so never write eithe
   `backport-to-stable`. The page reads PR state from GitHub itself.
 - `deadlines`: `[{"source": "zdi" | "reporter" | "own", "case_id", "kind": "ack" | "fix" | "publish",
   "date"}]`, one per clock a coordinator or reporter set. Record only dates they stated.
-- `ack_sent_at`: the date the coordinator got its acknowledgement, else null. The routine cannot read
-  advisory comments, so set it when Marvin says he sent it.
+- `ack_sent_at`: the date of the first maintainer comment or acceptance on the advisory, else null. Read
+  it from the comments endpoint above.
 - `duplicate_of`: the full GHSA id of the canonical advisory. While a duplicate is still open on GitHub
   its `remaining_steps` is exactly `[{"step": "close_duplicate", "owner": "marvin", "effort": 2}]`; once
   closed it has none. Its `deadlines` stay on its own card so the cluster takes the earliest one.
