@@ -265,6 +265,20 @@ def test_act_entry_conditions(ask: rank.Ask, expected: Tier) -> None:
     assert rank.tier([ask], NOW)[0] is expected
 
 
+def test_fix_ask_is_unblock_when_marvin_spoke_last_and_nobody_waits() -> None:
+    [row] = rank.rank([issue(action="fix", last_speaker=rank.ME, who_waits=None, waiting_since=None)], NOW)
+    assert (row.tier, row.action, row.effort, row.reason) == (
+        Tier.UNBLOCK, "Start the fix for support#90001", 2, "reproduced on hardware, small fix")
+
+
+def test_stable_regression_with_a_fix_ask_stays_in_act_and_out_of_the_batch() -> None:
+    asks = [issue(f"music-assistant/support#9004{n}", "fix") for n in range(3)]
+    asks.append(issue(action="fix", regression_stable=True))
+    rows = rows_by_id(asks)
+    assert (rows[ISSUE].tier, rows[ISSUE].rule) == (Tier.ACT, "regression")
+    assert ISSUE not in {m.id for m in rows["batch:fix"].members}
+
+
 # order
 
 
@@ -413,6 +427,21 @@ def test_ssvc_outcome(ssvc: dict, exposure: dict, chained: list[str], expected: 
     assert rank.ssvc_outcome(ssvc, exposure, chained) == expected
 
 
+def test_small_fix_input_sorts_after_blocked_and_high_impact_and_above_plain_questions() -> None:
+    asks = [
+        issue("music-assistant/support#90050", "input", effort=20, waiting_since=ago(30)),
+        issue("music-assistant/support#90051", "input", effort=20, impact_high=True, waiting_since=ago(1)),
+        issue("music-assistant/support#90052", "input", effort=20, small_fix=True, waiting_since=ago(6)),
+        pull("music-assistant/server#90053", waiting_since=ago(1)),
+    ]
+    rows = [row for row in rank.rank(asks, NOW) if row.tier is Tier.DECIDE]
+    assert [row.id for row in rows] == [
+        "music-assistant/server#90053", "music-assistant/support#90051", "music-assistant/support#90052",
+        "music-assistant/support#90050",
+    ]
+    assert rows[2].reason == "small fix, reproduced, alice waits 6 d on your call"
+
+
 def test_reason_names_the_rule_that_fired() -> None:
     rows = rows_by_id([
         pull(action="decide", effort=30, waiting_since=ago(14)),
@@ -420,3 +449,19 @@ def test_reason_names_the_rule_that_fired() -> None:
     ])
     assert rows[PR].reason == "alice waits 14 d on your call"
     assert rows[ISSUE].reason == "due 11-16"
+
+
+def test_fix_asks_beyond_the_daily_cap_wait_in_keep_warm() -> None:
+    def fix(n: int, **kw: object) -> rank.Ask:
+        return issue(f"music-assistant/support#9006{n}", "fix", **kw)
+
+    asks = [fix(0, waiting_since=ago(1)), fix(1, waiting_since=ago(9)), fix(2, waiting_since=ago(5)),
+            fix(3, waiting_since=ago(2), impact_high=True), fix(4, waiting_since=ago(3))]
+    rows = {row.id: row for row in rank.rank(asks, NOW, fixes_started_today=1)}
+    offered, queued = rows["batch:fix"], rows["batch:fix-queue"]
+    assert (offered.tier, offered.action, offered.reason) == (
+        Tier.UNBLOCK, "Start 2 small fixes", "reproduced on hardware, small fix")
+    assert [m.id[-1] for m in offered.members] == ["3", "1"]
+    assert (queued.tier, queued.action) == (Tier.KEEP_WARM, "3 more small fixes wait their turn")
+    assert sorted(m.id[-1] for m in queued.members) == ["0", "2", "4"]
+    assert len(rows) == 2

@@ -300,7 +300,8 @@ class _Page:
 def _rank(state_dir: Path, cache_path: Path, now: datetime, handled: dict[str, datetime]) -> list[Row]:
     """Ranked rows from the states, the cache and attention.json."""
     attention = collect.load_attention(state_dir / "attention.json")
-    return rank.rank(collect.collect(state_dir, collect.read_json(cache_path), attention, now, handled), now)
+    started = collect.fixes_started_today(collect.read_json(state_dir / "issue-triage.json"), now)
+    return rank.rank(collect.collect(state_dir, collect.read_json(cache_path), attention, now, handled), now, started)
 
 
 def _build_file(out: Path) -> Path:

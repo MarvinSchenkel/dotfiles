@@ -22,12 +22,13 @@ PARK_DAYS = 14
 DUE_DAYS = 14  # a deadline this close (after lead time) promotes into Act
 UNBLOCK_MAX_MIN = 10
 BATCH_MAX_MIN = 30  # cap of the small approvals batch
+FIX_PER_DAY = 3  # small fixes offered per day, counting the ones started today
 HIGH_AFFECTED = 3  # collectors: distinct affected users that make impact high
 SWEEP_ROWS = 5  # attention thread: parked rows per weekly sweep
 DEFER_HORIZON_DAYS = 60  # a deferred advisory comes back this long before its deadline
 SSVC_LEAD_DAYS = {"decide_fix": 45, "review_fix": 21, "merge_fix": 21, "publish": 0}
 DEFAULT_EFFORT = {"reply": 10, "input": 20, "design": 30, "merge": 10, "nudge": 10, "review": 20, "post": 5,
-                  "log_finding": 5}
+                  "log_finding": 5, "fix": 2}
 APPROVE_EFFORT = {"S": 5, "M": 10, "L": 20, "XL": 40}
 OTHER_EFFORT = 15  # any action without a default above
 _LAST = datetime.max.replace(tzinfo=UTC)
@@ -73,7 +74,7 @@ ACTION_TEXT = {
     "backport_decision": "Decide the backport of {id}", "review_backport": "Review the backport of {id}",
     "set_ranges": "Set the affected versions on {id}", "cve": "Request a CVE for {id}",
     "credit": "Credit the reporter on {id}", "publish": "Publish {id}",
-    "close_duplicate": "Close {id} as a duplicate of {of}",
+    "close_duplicate": "Close {id} as a duplicate of {of}", "fix": "Start the fix for {id}",
 }
 WHO_TEXT = {"reply": "Answer {who} on {id}", "post": "Post the reply to {who} on {id}"}
 BATCH_TEXT = {
@@ -83,6 +84,8 @@ BATCH_TEXT = {
     "batch:publish-later": ("Finish publishing {n} advisories when {release} ships", "after {release} ships"),
     "batch:lab-errors": ("Fix {n} lab errors", "reds read as lab errors"),
     "batch:log-findings": ("Look at {n} log findings", "seen in the last nightly"),
+    "batch:fix": ("Start {n} small fixes", "reproduced on hardware, small fix"),
+    "batch:fix-queue": ("{n} more small fixes wait their turn", f"{FIX_PER_DAY} fixes a day"),
 }
 
 
@@ -155,6 +158,7 @@ class Ask:
     blocked_by: list[str] = field(default_factory=list)
     snooze: dict | None = None  # {"until": date, "reason": str}
     pending: str | None = None  # forwarded command not yet handled
+    small_fix: bool = False  # reproduced on hardware and the fix is small
 
 
 @dataclass
@@ -177,10 +181,11 @@ class Row:
     cut: bool = False  # live and below the CUT_MIN line
 
 
-def rank(asks: list[Ask], now: datetime) -> list[Row]:
+def rank(asks: list[Ask], now: datetime, fixes_started_today: int = 0) -> list[Row]:
     """Every row that passed the gate, in final order, with state, reason and cut set.
 
     `now` is aware and in Marvin's local time zone, since snooze and due dates are local dates.
+    `fixes_started_today` counts the small fixes already started today, which use up FIX_PER_DAY.
     """
     asks = [replace(ask, action=_checked_action(ask)) for ask in asks]
     on = {ask.id for ask in asks if gate(ask, now)}
@@ -188,7 +193,7 @@ def rank(asks: list[Ask], now: datetime) -> list[Row]:
     rows = [_row(cluster, now) for cluster in collapse(asks, on)]
     for row in rows:
         row.state = _state(row, open_ids, now)
-    rows = order(batch(rows))
+    rows = order(batch(rows, fixes_started_today))
     for row in rows:
         row.reason = reason(row, now)
     return cut(rows)
@@ -216,8 +221,8 @@ def gate(ask: Ask, now: datetime) -> bool:
     if ask.kind == "advisory":
         return ask.step_owner == "marvin" and not _deferred(ask, now)
     if ask.kind in ISSUE_KINDS:
-        # A nudge exists because Marvin spoke last and nobody answered.
-        return ask.draft_reply is not None or ask.action == "nudge" or _other_human(ask.last_speaker)
+        # A nudge exists because Marvin spoke last and nobody answered; a fix is his move whoever spoke.
+        return ask.draft_reply is not None or ask.action in ("nudge", "fix") or _other_human(ask.last_speaker)
     return True
 
 
@@ -257,6 +262,8 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
         return Tier.ACT, "regression"
     if act.action == "investigate":
         return Tier.ACT, "lab_red"
+    if act.action == "fix":
+        return Tier.UNBLOCK, "small_fix"
     if _quick_answer(act):
         return Tier.UNBLOCK, "quick_answer"
     if act.action == "pick":
@@ -279,9 +286,18 @@ def park(row: Row, now: datetime) -> bool:
     )
 
 
-def batch(rows: list[Row]) -> list[Row]:
-    """Rows with small approvals and Keep warm chores folded into batch rows."""
+def batch(rows: list[Row], fixes_started_today: int = 0) -> list[Row]:
+    """Rows with small approvals, small fixes and Keep warm chores folded into batch rows.
+
+    Small fixes beyond what is left of FIX_PER_DAY today move to Keep warm until their turn.
+    """
     rows = _fold(rows, "batch:approve", _approval_batch(rows))
+    fixes = sorted((row for row in rows if _small_fix_row(row)), key=lambda row: (not _impact(row), _since(row)))
+    offered = max(0, FIX_PER_DAY - fixes_started_today)
+    for row in fixes[offered:]:
+        row.tier, row.rule = Tier.KEEP_WARM, "fix_queue"
+    rows = _fold(rows, "batch:fix", fixes[:offered])
+    rows = _fold(rows, "batch:fix-queue", fixes[offered:])
     groups: dict[str, list[Row]] = {}
     for row in rows:
         batch_id = _chore_batch(row)
@@ -327,6 +343,10 @@ def reason(row: Row, now: datetime) -> str:
             return "dev regression in the lab"
         case "quick_answer":
             return f"{waits}, quick answer"
+        case "small_fix":
+            return f"{waits}, {BATCH_TEXT['batch:fix'][1]}" if waits else BATCH_TEXT["batch:fix"][1]
+        case "fix_queue":
+            return f"waits its turn, {BATCH_TEXT['batch:fix-queue'][1]}"
         case "merge":
             if act.kind == "release":
                 return "release PR"
@@ -338,7 +358,8 @@ def reason(row: Row, now: datetime) -> str:
         case "pick":
             return "the release waits on these picks"
         case "call":
-            return f"{waits} on your call" if waits else "needs your call"
+            call = f"{waits} on your call" if waits else "needs your call"
+            return f"small fix, reproduced, {call}" if act.small_fix else call
     return "low impact" if act.low_impact else waits or "nobody waits on this"
 
 
@@ -537,6 +558,11 @@ def _small_approval(row: Row) -> bool:
     )
 
 
+def _small_fix_row(row: Row) -> bool:
+    """Live single-item row that the small fix rule put in Unblock."""
+    return row.state == "live" and len(row.members) == 1 and row.rule == "small_fix"
+
+
 def _chore_batch(row: Row) -> str | None:
     """Batch id of a live Keep warm chore row of one item; a batch keeps only one ask per row."""
     if row.state != "live" or row.tier is not Tier.KEEP_WARM or row.rule == "batch" or len(row.members) > 1:
@@ -585,7 +611,7 @@ def _tier_key(row: Row) -> tuple:
         case Tier.LAND:
             return not _impact(row), row.effort
         case Tier.DECIDE:
-            return not _person_blocked(row), not _impact(row), _since(row)
+            return not _person_blocked(row), not _impact(row), not row.members[0].small_fix, _since(row)
     return (_since(row),)
 
 

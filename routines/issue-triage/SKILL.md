@@ -123,7 +123,7 @@ every card as the outcome and shows as a small tag.
 | lane | holds |
 |---|---|
 | Needs reply | `ask` is `reply-test`, `reply-info` or `reply-answer`: a draft waits for Marvin |
-| Needs decision | `ask` is `input`, `design`, `merge` or `nudge` |
+| Needs decision | `ask` is `fix`, `input`, `design`, `merge` or `nudge` |
 | In progress | no `ask`, and a running session (`fix_thread` without `done`), our own open PR that isn't test-asked yet, or a `local fix` |
 | Waiting on teammate or release | no `ask`, and `col` is `merged` or `dev`, or `waiting_on` is `team` |
 | Waiting on reporter | everything else: we spoke last, a test or info ask is out |
@@ -140,6 +140,20 @@ Whenever you set an `ask`, also set these, which the attention page ranks on:
   git log between the two versions confirms it, otherwise `false`. A claim in the issue alone is not enough.
 - `domains`: the provider or player domains that carry the bug, as narrow as the evidence allows
   (`["sonos_s1"]`, not `["sonos"]`).
+
+Every card whose `col` is `pr` or `cantfix` carries these three; a card without them gets them this run:
+- `repro`: `hw` when reproduced on a real speaker or app, `code` when only through a failing test, a
+  simulated device or reading the code.
+- `fix_size`: `S` is one repo, about 30 changed lines or fewer outside tests, no new config entry and no
+  release or pin bump of another package. `M` is one repo and more than that. `L` is several repos, a
+  release of another package, or a design change.
+- `fix_owner`: `ours` is code in a music-assistant repo that nobody else claimed, `other` a specific
+  maintainer owns the code or has to cut a release, `contributor` the reporter or someone else offered or
+  opened a PR.
+
+Small fixes. When `repro` is `hw`, `fix_size` is `S`, `fix_owner` is `ours` and the card has no session
+or PR of ours yet, set `ask` `fix` instead of `input`, with `effort` 2. Marvin's only move is `fix <n>`.
+Every other reproduced card keeps its current ask.
 
 Links. Keep `links` on a card current: `[{"id": "music-assistant/support#6935", "rel": "duplicate_of" |
 "blocked_by" | "related" | "fixes", "src": "model"}]`, full `owner/repo#n` ids. `blocked_by` means the card
@@ -372,7 +386,8 @@ that repo.
   The message carries the issue URL and title, the next step from `action`, the extra instructions, the
   card's summary, area, fix, checked, plan and newest notes, the PRs, the branch and worktree named on the
   card, and the card's `diff` in a fenced block when it has one. Tell it the diff is from triage time and
-  the branch is the source of truth. Store the launched thread in `fix_thread` and link it in your reply as
+  the branch is the source of truth. Store the launched thread in `fix_thread` with `at` (local
+  `YYYY-MM-DD HH:MM`, like `since`), clear a `fix` ask, and link the thread in your reply as
   `[Fix: <title>](t3-thread://v1/<threadId>)`.
 - `repro <n>` and `discuss <n>` (each with optional extra instructions): start a repro or a discussion
   session the same way as `fix`, with title `Repro: <short title>` or `Discuss: <short title>` and the same
@@ -425,8 +440,11 @@ board embedded, so earlier run notes still match.
       "gh": { "login": "davidfi01", "team": false, "at": "2026-10-21T02:08:04Z", "pr_open": false, "pr_draft": false },
       "summary": "",
       "action": "one or two sentences for the attention pane",
-      "ask": "reply-test | reply-info | reply-answer | input | design | merge | nudge",
+      "ask": "reply-test | reply-info | reply-answer | fix | input | design | merge | nudge",
       "effort": 10,
+      "repro": "hw | code",
+      "fix_size": "S | M | L",
+      "fix_owner": "ours | other | contributor",
       "regression": false,
       "domains": ["airplay"],
       "links": [{ "id": "music-assistant/support#6935", "rel": "duplicate_of", "src": "model" }],
@@ -440,7 +458,7 @@ board embedded, so earlier run notes still match.
       "diff": "",
       "bookkeeping": [{ "id": "6836-milestone", "text": "", "labels": ["Fix to be Confirmed"], "milestone": "2.10.8" }],
       "review_replies": [{ "repo": "music-assistant/server", "pr": 7131, "comment_id": 0, "thread_id": "PRRT_...", "body": "" }],
-      "fix_thread": { "id": "<threadId>", "title": "Fix: ...", "kind": "fix", "done": false },
+      "fix_thread": { "id": "<threadId>", "title": "Fix: ...", "kind": "fix", "at": "2026-10-21 09:15", "done": false },
       "waiting_on": "team",
       "milestone": "2.10.8",
       "sync": { "written by sync.py each run, read only": true },

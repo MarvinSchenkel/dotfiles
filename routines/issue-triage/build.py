@@ -40,6 +40,7 @@ ASKS = (
     ("reply-test", "Test ask"),
     ("reply-info", "Info ask"),
     ("reply-answer", "Answer"),
+    ("fix", "Start the fix"),
     ("input", "Input"),
     ("design", "Design"),
     ("merge", "Merge and release"),

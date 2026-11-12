@@ -195,7 +195,15 @@ def issue_ask(card: dict) -> Ask:
         impact_high=stable or affected >= rank.HIGH_AFFECTED, regression_stable=stable, draft_reply=draft,
         low_impact=kind == "discussion" or card.get("col") == "user" or action == "nudge",
         links=list(card.get("links") or []) + related,
+        small_fix=card.get("repro") == "hw" and card.get("fix_size") == "S",
     )
+
+
+def fixes_started_today(state: dict, now: datetime) -> int:
+    """Triage cards whose fix session was launched on today's local date; a card without `at` does not count."""
+    today = now.astimezone(LOCAL).date().isoformat()
+    threads = [card.get("fix_thread") or {} for card in state.get("cards", [])]
+    return sum(1 for t in threads if (t.get("kind") or "fix") == "fix" and (t.get("at") or "")[:10] == today)
 
 
 def issue_pr_asks(state: dict, cache: dict, covered: set[str]) -> list[Ask]:

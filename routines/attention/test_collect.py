@@ -127,6 +127,18 @@ def test_issue_ask_fields() -> None:
     assert ask.detail_url == "http://127.0.0.1:8765/issue-triage.html?q=90001#c-frontend-90001"
 
 
+def test_small_fix_card_and_fixes_started_today() -> None:
+    ask = collect.issue_ask(issue_card(col="cantfix", ask="fix", repro="hw", fix_size="S", fix_owner="ours"))
+    assert (ask.action, ask.small_fix) == ("fix", True)
+    assert not collect.issue_ask(issue_card(ask="input", repro="code", fix_size="S")).small_fix
+    threads = [
+        {"kind": "fix", "at": "2026-11-11 08:00"}, {"at": "2026-11-11 10:30"}, {"kind": "repro", "at": "2026-11-11 09:00"},
+        {"kind": "fix", "at": "2026-11-10 23:00"}, {"kind": "fix"},
+    ]
+    state = {"cards": [issue_card(n=n, fix_thread=t) for n, t in enumerate(threads)] + [issue_card()]}
+    assert collect.fixes_started_today(state, NOW) == 2
+
+
 def test_unanswered_test_ask_is_the_reporters_turn() -> None:
     sync = issue_card()["sync"] | {"test_ask": {"at": "2026-11-09T00:00:00Z"}, "after_test_ask_reporter": False}
     assert collect.issue_ask(issue_card(ask="input", sync=sync)).waiting_on == "reporter"
