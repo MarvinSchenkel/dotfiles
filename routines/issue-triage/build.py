@@ -30,7 +30,7 @@ KEEP_TONE = {"auto held": "warn", "still broken": "bad"}
 # Board lanes from CONTRACT.md, in order: key, name, description, colour.
 LANES = (
     ("reply", "Needs reply", "A reply to the reporter waits for you.", "--warning"),
-    ("decision", "Needs decision", "Input, a design call, a merge or a nudge only you can give.", "--info"),
+    ("decision", "Needs decision", "A fix to start, input, a design call, a merge or a nudge only you can give.", "--info"),
     ("progress", "In progress", "A fix thread, our own open PR or a local fix is moving.", "--success"),
     ("team", "Waiting on teammate or release", "Fix merged or on dev, or a teammate has the move.", "--muted-foreground"),
     ("reporter", "Waiting on reporter", "We spoke last: a test or info ask is out.", "--muted-foreground"),

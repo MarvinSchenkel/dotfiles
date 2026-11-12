@@ -111,7 +111,7 @@ Per issue, the outcome is one of these. The key is the card's `col`.
 | `user` | User or config error | Stop early with a draft reply explaining the setup |
 | `norepro` | Cannot reproduce | Works as intended on dev, or the repro was blocked |
 | `cantfix` | Reproduced, cannot fix | The bug is real, but the fix needs a design call or is not ours |
-| `pr` | Reproduced + fixed | Draft PR open, or a local fix waiting for review |
+| `pr` | Reproduced + fixed | Draft PR open, a local fix waiting for review, or a small fix waiting for `fix <n>` |
 | `dev` | Already fixed on dev | Fixed on dev or in someone else's open PR |
 | `merged` | Fix merged | Waiting for the reporter to confirm |
 
@@ -152,8 +152,8 @@ Every card whose `col` is `pr` or `cantfix` carries these three; a card without 
   opened a PR.
 
 Small fixes. When `repro` is `hw`, `fix_size` is `S`, `fix_owner` is `ours` and the card has no session
-or PR of ours yet, set `ask` `fix` instead of `input`, with `effort` 2. Marvin's only move is `fix <n>`.
-Every other reproduced card keeps its current ask.
+or PR of ours yet, set `ask` `fix` instead of `input`, with `effort` 2, and keep the card in `pr`. Marvin's
+only move is `fix <n>`. Every other reproduced card keeps its current ask.
 
 Links. Keep `links` on a card current: `[{"id": "music-assistant/support#6935", "rel": "duplicate_of" |
 "blocked_by" | "related" | "fixes", "src": "model"}]`, full `owner/repo#n` ids. `blocked_by` means the card

@@ -38,8 +38,8 @@ python3 ~/git/dotfiles/routines/attention/build.py --rows
 - `id` is the short id Marvin types: `server#7498`, `support#6731`, the second block of an advisory
   id, `lab:<test>`, `log:<fingerprint>`, `release:2.10.10`, `batch:approve`, `batch:fix`, `batch:fix-queue`,
   `q:<routine>:<qid>`. `full_id` is the canonical id that `attention.json` keys on. `members` lists the
-  items on the row as `{"id": <short id>, "source": <source>}`, act-on item first; a row can merge several (an advisory and its fix PR, a PR and
-  the issue it resolves).
+  items on the row as `{"id": <short id>, "source": <source>}`, act-on item first; a row can merge several
+  (an advisory and its fix PR, a PR and the issue it resolves).
 - Resolve what Marvin types against row ids and member ids. A member id names that member; a row id names
   the row's first member.
 - The owner of a command, the routine whose thread handles it, is the `source` of the member it names.
@@ -48,7 +48,7 @@ python3 ~/git/dotfiles/routines/attention/build.py --rows
   one (support and server numbers overlap): popup with one option per match, naming its short id and
   title. No match: see "Forwarded commands".
 - A batch row stands for its members. A command on a batch row applies to each member and goes to each
-  member's own source. A command on `batch:fix` forwards `fix <n>` per member to issue-triage.
+  member's own source. `fix batch:fix` forwards `fix <n>` per member to issue-triage.
 
 ## Commands handled here
 

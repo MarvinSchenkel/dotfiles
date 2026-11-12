@@ -24,6 +24,7 @@ TZ_ABBR = {"CET": 1, "CEST": 2, "UTC": 0}
 SOURCES = ("pr-review", "issue-triage", "security-inbox", "lab-deep", "triage-ma-nightly")
 ISSUE_ACTIONS = {"reply-test": "reply", "reply-info": "reply", "reply-answer": "reply"}
 ASKS_REPORTER = frozenset({"reply-info", "reply-test"})  # issue asks where Marvin asks the reporter something
+SMALL_FIX_ASKS = frozenset({"fix", "input"})  # issue asks about starting a fix or about who fixes it
 PUBLISH_STEPS = rank.CHORE_STEPS | {"reply"}
 BACKPORT_STEPS = frozenset({"backport_decision", "review_backport"})
 PENDING_TTL = timedelta(hours=24)  # a forwarded command nobody handled stops showing after this
@@ -195,7 +196,7 @@ def issue_ask(card: dict) -> Ask:
         impact_high=stable or affected >= rank.HIGH_AFFECTED, regression_stable=stable, draft_reply=draft,
         low_impact=kind == "discussion" or card.get("col") == "user" or action == "nudge",
         links=list(card.get("links") or []) + related,
-        small_fix=card.get("repro") == "hw" and card.get("fix_size") == "S",
+        small_fix=ask in SMALL_FIX_ASKS and card.get("repro") == "hw" and card.get("fix_size") == "S",
     )
 
 
@@ -442,8 +443,9 @@ def _needs_backport(adv: dict, pending: set[str]) -> bool:
 
 
 def _test_pending(sync: dict, draft: str | None, action: str) -> str | None:
-    """`reporter` while a test ask is out that the reporter has not answered."""
-    if sync.get("test_ask") and not sync.get("after_test_ask_reporter") and not draft and action != "nudge":
+    """`reporter` while a test ask is out that the reporter has not answered; a nudge or a fix does not wait for it."""
+    unanswered = sync.get("test_ask") and not sync.get("after_test_ask_reporter")
+    if unanswered and not draft and action not in ("nudge", "fix"):
         return "reporter"
     return None
 

@@ -128,9 +128,12 @@ def test_issue_ask_fields() -> None:
 
 
 def test_small_fix_card_and_fixes_started_today() -> None:
-    ask = collect.issue_ask(issue_card(col="cantfix", ask="fix", repro="hw", fix_size="S", fix_owner="ours"))
+    ask = collect.issue_ask(issue_card(col="pr", ask="fix", repro="hw", fix_size="S", fix_owner="ours"))
     assert (ask.action, ask.small_fix) == ("fix", True)
     assert not collect.issue_ask(issue_card(ask="input", repro="code", fix_size="S")).small_fix
+    assert not collect.issue_ask(issue_card(ask="design", repro="hw", fix_size="S")).small_fix
+    test_out = issue_card()["sync"] | {"test_ask": {"at": "2026-11-09T00:00:00Z"}, "after_test_ask_reporter": False}
+    assert collect.issue_ask(issue_card(ask="fix", sync=test_out)).waiting_on is None
     threads = [
         {"kind": "fix", "at": "2026-11-11 08:00"}, {"at": "2026-11-11 10:30"}, {"kind": "repro", "at": "2026-11-11 09:00"},
         {"kind": "fix", "at": "2026-11-10 23:00"}, {"kind": "fix"},

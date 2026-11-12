@@ -158,7 +158,7 @@ class Ask:
     blocked_by: list[str] = field(default_factory=list)
     snooze: dict | None = None  # {"until": date, "reason": str}
     pending: str | None = None  # forwarded command not yet handled
-    small_fix: bool = False  # reproduced on hardware and the fix is small
+    small_fix: bool = False  # issues: reproduced on hardware, the fix is small, and the ask is about that fix
 
 
 @dataclass
