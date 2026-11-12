@@ -13,7 +13,7 @@
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1630",
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1730"
  ],
- "last_run": "2026-11-11 17:30 CET",
+ "last_run": "2026-11-12 07:30 CET",
  "columns": [
   [
    "info",
@@ -105,7 +105,7 @@
    "diff": "diff --git a/aioaudiobookshelf/schema/audio.py b/aioaudiobookshelf/schema/audio.py\nindex 28ade35..16fa8af 100644\n--- a/aioaudiobookshelf/schema/audio.py\n+++ b/aioaudiobookshelf/schema/audio.py\n@@ -44,7 +44,8 @@ class AudioTrack(_BaseModel):\n class AudioFile(_BaseModel):\n     \"\"\"Audiofile.\"\"\"\n \n-    index: int\n+    # null for podcast episodes abs scanned in before its v2.21.0\n+    index: int | None = None\n     ino: str\n     metadata: FileMetadata\n     added_at: Annotated[int, Alias(\"addedAt\")]\ndiff --git a/tests/test_podcasts.py b/tests/test_podcasts.py\nnew file mode 100644\nindex 0000000..dff6ea6\n--- /dev/null\n+++ b/tests/test_podcasts.py\n@@ -0,0 +1,100 @@\n+\"\"\"Tests for decoding podcast payloads.\"\"\"\n+\n+import json\n+from typing import Any\n+\n+from aioaudiobookshelf.schema.library import LibraryItemExpandedPodcast\n+\n+_FILE_METADATA = {\n+    \"filename\": \"episode1.mp3\",\n+    \"ext\": \".mp3\",\n+    \"path\": \"/podcasts/show1/episode1.mp3\",\n+    \"relPath\": \"episode1.mp3\",\n+    \"size\": 1000,\n+    \"mtimeMs\": 1700000000000,\n+    \"ctimeMs\": 1700000000000,\n+    \"birthtimeMs\": 0,\n+}\n+\n+\n+def _episode() -> dict[str, Any]:\n+    \"\"\"Build an episode as abs sends it for a file scanned in before abs v2.21.0.\"\"\"\n+    audio_file = {\n+        \"index\": None,\n+        \"ino\": \"2\",\n+        \"metadata\": _FILE_METADATA,\n+        \"addedAt\": 1700000000000,\n+        \"updatedAt\": 1700000000000,\n+        \"manuallyVerified\": False,\n+        \"exclude\": False,\n+        \"error\": None,\n+        \"format\": \"MP2/3 (MPEG audio layer 2/3)\",\n+        \"duration\": 60.0,\n+        \"bitRate\": 128000,\n+        \"codec\": \"mp3\",\n+        \"channels\": 2,\n+        \"channelLayout\": \"stereo\",\n+        \"mimeType\": \"audio/mpeg\",\n+    }\n+    return {\n+        \"libraryItemId\": \"item1\",\n+        \"podcastId\": \"podcast1\",\n+        \"id\": \"episode1\",\n+        \"index\": None,\n+        \"title\": \"Episode 1\",\n+        \"chapters\": [],\n+        \"addedAt\": 1700000000000,\n+        \"updatedAt\": 1700000000000,\n+        \"audioFile\": audio_file,\n+        \"audioTrack\": {\n+            \"index\": None,\n+            \"startOffset\": 0,\n+            \"duration\": 60.0,\n+            \"title\": \"episode1.mp3\",\n+            \"contentUrl\": \"/api/items/item1/file/2\",\n+            \"mimeType\": \"audio/mpeg\",\n+            \"metadata\": _FILE_METADATA,\n+        },\n+        \"duration\": 60.0,\n+        \"size\": 1000,\n+    }\n+\n+\n+def _podcast_item(episode: dict[str, Any]) -> bytes:\n+    item = {\n+        \"id\": \"item1\",\n+        \"ino\": \"1\",\n+        \"libraryId\": \"library1\",\n+        \"folderId\": \"folder1\",\n+        \"path\": \"/podcasts/show1\",\n+        \"relPath\": \"show1\",\n+        \"isFile\": False,\n+        \"addedAt\": 1700000000000,\n+        \"updatedAt\": 1700000000000,\n+        \"isMissing\": False,\n+        \"isInvalid\": False,\n+        \"mediaType\": \"podcast\",\n+        \"libraryFiles\": [],\n+        \"size\": 1000,\n+        \"media\": {\n+            \"id\": \"podcast1\",\n+            \"libraryItemId\": \"item1\",\n+            \"autoDownloadEpisodes\": False,\n+            \"maxEpisodesToKeep\": 0,\n+            \"maxNewEpisodesToDownload\": 3,\n+            \"tags\": [],\n+            \"size\": 1000,\n+            \"metadata\": {\"title\": \"Show 1\", \"genres\": [], \"explicit\": False},\n+            \"episodes\": [episode],\n+        },\n+    }\n+    return json.dumps(item).encode()\n+\n+\n+def test_an_episode_scanned_before_abs_2_21_has_no_audio_file_index() -> None:\n+    \"\"\"Abs never backfilled the null index of older scans, see support#6842.\"\"\"\n+    item = LibraryItemExpandedPodcast.from_json(_podcast_item(_episode()))\n+\n+    audio_file = item.media.episodes[0].audio_file\n+    assert audio_file is not None\n+    assert audio_file.index is None\n",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-26T22:53:17Z",
@@ -142,7 +142,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 20,
+     "idle_days": 21,
      "channel": "beta",
      "version": "2.11.0b5"
     }
@@ -211,7 +211,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-03T22:45:38Z",
@@ -234,7 +234,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 7,
+     "idle_days": 8,
      "channel": "stable",
      "version": "2.10.7"
     }
@@ -294,7 +294,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Tommatheussen",
      "at": "2026-11-04T15:10:44Z",
@@ -315,7 +315,7 @@
     ],
     "impact": {
      "affected": 4,
-     "idle_days": 14,
+     "idle_days": 15,
      "channel": "stable",
      "version": "2.10.7"
     }
@@ -394,7 +394,7 @@
    "action": "amodig confirms WAV works where FLAC fails, asks (1) is WAV the recommended workaround for HEOS, (2) do you have a HEOS/Denon contact. janoj: still short stutters on b7 (also MP3 via Jellyfin). OzGav said it'll be closed soon. Your call: answer + keep open or close.",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "janoj",
      "at": "2026-10-25T12:02:51Z",
@@ -488,7 +488,7 @@
    "ask": "input",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "bdeprez",
      "at": "2026-10-13T20:17:14Z",
@@ -520,7 +520,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 28,
+     "idle_days": 29,
      "channel": "stable",
      "version": "2.10.6"
     }
@@ -575,7 +575,7 @@
    "ask": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "jetpacktuxedo",
      "at": "2026-11-06T17:48:18Z",
@@ -612,7 +612,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 4,
+     "idle_days": 5,
      "channel": "stable",
      "version": "2.10.5"
     }
@@ -678,7 +678,7 @@
    "summary": "2.10.x HA add-on, SMB Local files source with content type audiobooks, 23 books. Every nightly sync reports the same 682 chapter files of multi-file books as changed and re-parses them, though nothing on the share changed. The reporter traced it in code and would rather not attach diagnostics.",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-30T13:14:51Z",
@@ -765,7 +765,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "kiwipaulrob",
      "at": "2026-11-04T18:25:34Z",
@@ -792,7 +792,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 6,
+     "idle_days": 7,
      "channel": "stable",
      "version": "2.10.5"
     }
@@ -861,7 +861,7 @@
    "action": "",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-10-20T11:17:32Z",
@@ -953,7 +953,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "S-Termi",
      "at": "2026-11-10T02:13:55Z",
@@ -992,7 +992,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 1,
+     "idle_days": 2,
      "channel": "stable",
      "version": "2.10.5"
     }
@@ -1045,7 +1045,7 @@
    "ask": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "cedricmoers",
      "at": "2026-11-08T17:41:59Z",
@@ -1067,7 +1067,7 @@
     ],
     "impact": {
      "affected": 3,
-     "idle_days": 2,
+     "idle_days": 3,
      "channel": "stable",
      "version": "2.10.2"
     }
@@ -1121,7 +1121,7 @@
    "ask": "input",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Geweldich",
      "at": "2026-09-30T11:09:20Z",
@@ -1248,7 +1248,8 @@
     "The board's Post button is off for this card (the GitHub MCP tools only comment on issues). Copy the reply and post it on the discussion.",
     "10-06 16:40 run: you answered pcc0x at 13:51 UTC with backlog#221 and tasks #222/#223/#225. The decision is made, waiting on pcc0x to pick them up.",
     "11-09 07:30 run: OzGav: playlist re-ordering starts rolling out in 2.11.0b9, Tidal first, each provider needs support.",
-    "11-10 07:30 run: pcc0x: OpenSubsonic playlist move is server#7032 (merged 11-10)."
+    "11-10 07:30 run: pcc0x: OpenSubsonic playlist move is server#7032 (merged 11-10).",
+    "11-12 07:30 run: Playlist reorder landed for M3U (server#7539) and Qobuz (server#7544), merged 11-11."
    ],
    "gh": {
     "login": "pcc0x",
@@ -1260,7 +1261,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "pcc0x",
      "at": "2026-11-10T00:30:43Z",
@@ -1278,7 +1279,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 1,
+     "idle_days": 2,
      "channel": null,
      "version": null
     }
@@ -1321,7 +1322,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-08-26T21:48:58Z",
@@ -1380,7 +1381,7 @@
    "ask": "design",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "skylerwshaw",
      "at": "2026-10-28T03:46:59Z",
@@ -1400,7 +1401,7 @@
     ],
     "impact": {
      "affected": 4,
-     "idle_days": 14,
+     "idle_days": 15,
      "channel": "stable",
      "version": "2.8.5"
     }
@@ -1458,7 +1459,7 @@
    "ask": "merge",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-10-16T12:45:57Z",
@@ -1562,7 +1563,7 @@
    "ask": null,
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "cateim",
      "at": "2026-11-06T19:48:32Z",
@@ -1619,7 +1620,7 @@
     ],
     "impact": {
      "affected": 3,
-     "idle_days": 4,
+     "idle_days": 5,
      "channel": "stable",
      "version": "2.10.6"
     }
@@ -1674,7 +1675,7 @@
    "ask": "design",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "suporte640",
      "at": "2026-10-19T00:58:04Z",
@@ -1694,7 +1695,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 23,
+     "idle_days": 24,
      "channel": "dev",
      "version": "2.11.0.dev2026101803"
     }
@@ -1748,7 +1749,7 @@
    "ask": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:07Z",
@@ -1785,11 +1786,11 @@
    "col": "cantfix",
    "area": "server / providers/spotify_connect/go_librespot",
    "since": "2026-10-19 07:38",
-   "last": "meggsico 2026-10-23 17:51",
+   "last": "meggsico 2026-11-11 18:39",
    "gh": {
     "login": "meggsico",
     "team": false,
-    "at": "2026-10-23T17:51:30Z",
+    "at": "2026-11-11T18:39:48Z",
     "pr_open": false,
     "pr_draft": false
    },
@@ -1812,19 +1813,20 @@
    "notes": [
     "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
     "10-20 17:38 run: you posted the Soloist + upstream go-librespot reply (14:50 UTC). Waiting for meggsico.",
-    "10-26 07:30 run: meggsico's Soloist test: device not visible, asks how pairing works. Question for you/Marcel."
+    "10-26 07:30 run: meggsico's Soloist test: device not visible, asks how pairing works. Question for you/Marcel.",
+    "11-12 07:30 run: meggsico: network fully tested; standalone go-librespot with device_auth (spotify.com/pair) works on the same network. Asks whether MA will bump the bundled go-librespot (0.9.0) and offer device_auth as an alternative login."
    ],
-   "action": "meggsico (Soloist, DEBUG): Soloist starts and MA connects, but 'debian | Music Assistant' never shows in the Spotify Android device list, so no first login. Asks whether Soloist reuses the provider's auth or how to pair when invisible. Soloist is Marcel's; your answer or hand off.",
+   "action": "meggsico: device never shows in the Spotify app with zeroconf, but standalone go-librespot with device_auth works on the same network. Asks for a go-librespot bump past 0.9.0 and device_auth as an option in the Spotify Connect plugin. Roadmap answer is Marcel's; answer or hand off.",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "meggsico",
-     "at": "2026-10-23T17:51:30Z",
+     "at": "2026-11-11T18:39:48Z",
      "team": false,
-     "url": "https://github.com/music-assistant/support/issues/6787#issuecomment-6371238509"
+     "url": "https://github.com/music-assistant/support/issues/6787#issuecomment-6804248377"
     },
-    "reporter_new": false,
+    "reporter_new": true,
     "team_new": false,
     "closed": false,
     "pr": [],
@@ -1838,7 +1840,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 18,
+     "idle_days": 0,
      "channel": "stable",
      "version": "2.10.6"
     }
@@ -1891,7 +1893,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Vivi92821",
      "at": "2026-10-21T14:34:40Z",
@@ -1963,7 +1965,7 @@
    "action": "Confirmed root cause: Tidal's CDN drops TLS on a DASH segment, ffmpeg's dashdec skips it (~4 s) without retry and exits 0. Design with jozefKruszynski: Tidal fetches DASH segments itself with retry (feed ffmpeg), or at least log fragment failures as WARNING. Side call: backport #6833 (log level needs a restart on 2.10.x)?",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "ChangoMunk",
      "at": "2026-11-04T18:36:55Z",
@@ -1984,7 +1986,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 6,
+     "idle_days": 7,
      "channel": "stable",
      "version": "2.10.6"
     }
@@ -2038,7 +2040,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "mnestrud",
      "at": "2026-10-29T20:57:21Z",
@@ -2059,7 +2061,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 12,
+     "idle_days": 13,
      "channel": "stable",
      "version": "2.10.6"
     }
@@ -2104,7 +2106,7 @@
    "ask": "design",
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-10-16T21:30:55Z",
@@ -2125,7 +2127,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 25,
+     "idle_days": 26,
      "channel": "beta",
      "version": "2.11b5"
     }
@@ -2193,7 +2195,7 @@
     "done": true
    },
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "cooljimy84",
      "at": "2026-10-28T13:01:48Z",
@@ -2277,7 +2279,7 @@
     "11-05 07:30 run: bluerush2072-stack confirms on 2.10.9 with 2x Sonos Amp Multi (4 zones, one IP per amp): play_media to zone 2-4 starts zone 1 (UPnP GetTransportInfo: port 1400 PLAYING, the zone's 1700 STOPPED). Sonos app, AirPlay and HA's soco address zones correctly."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "bluerush2072-stack",
      "at": "2026-11-04T21:20:42Z",
@@ -2298,7 +2300,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 6,
+     "idle_days": 7,
      "channel": "stable",
      "version": "2.10.7"
     }
@@ -2354,7 +2356,7 @@
     "10-26 07:30 run: Simanias opened draft server#7180 (reproduced with a 2-speaker room); culmat's server#7183 closed. Waiting on test/merge."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Simanias",
      "at": "2026-10-24T12:46:43Z",
@@ -2391,7 +2393,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 19,
+     "idle_days": 20,
      "channel": "beta",
      "version": "2.11.0b6"
     }
@@ -2434,7 +2436,7 @@
     "10-23 14:50: curl ran 1260 s clean against DR. Moved to Reproduced, cannot fix (pending repro) with an input ask."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "BlochHansen",
      "at": "2026-10-23T11:43:27Z",
@@ -2498,7 +2500,7 @@
     "10-26 07:30 run: tagged discussion. Feature idea with a concrete proposal; design call for you."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-25T13:20:55Z",
@@ -2561,7 +2563,7 @@
     "10-27 16:30 run: GoatsAndMonkeys opened server#7247: the sync now writes synced genre names into the item's stored metadata.genres, so the genre scan cleanup keeps them. Picks 'trust the provider sync' for the design call; decide in review. Draft answer dropped."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "theomega",
      "at": "2026-10-25T14:02:42Z",
@@ -2637,7 +2639,7 @@
     "10-28 07:30 run: GoatsAndMonkeys opened draft server#7256 (generic: clear the provider's cache after a reconfigure, not YTM-only). Also linked from #6706. Draft answer dropped."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "philippecottier",
      "at": "2026-10-25T09:18:35Z",
@@ -2683,11 +2685,11 @@
    "col": "merged",
    "area": "server / providers/soundcloud __init__.py:116-118 (soundcloudpy 0.1.4)",
    "since": "2026-10-26 07:30",
-   "last": "robsonke 2026-11-02 18:41",
+   "last": "anisjonischkeit 2026-11-12 05:23",
    "gh": {
-    "login": "robsonke",
-    "team": true,
-    "at": "2026-11-02T18:41:33Z",
+    "login": "anisjonischkeit",
+    "team": false,
+    "at": "2026-11-12T05:23:26Z",
     "pr_open": false,
     "pr_draft": false
    },
@@ -2728,17 +2730,18 @@
     "10-28 12:30 run: robsonke asked the reporters whether it's free vs paid accounts (he still can't reproduce). Our older draft is superseded and dropped; waits on the reporters.",
     "10-28 15:30 run: jacksaturn answered robsonke: unpaid SoundCloud account. Back with robsonke.",
     "11-02 07:30 run: robsonke (10-31): switched to SoundCloud's JWT auth with refresh tokens after signing out all sessions; adding a third auth field for the refresh token, confirming after 24 h.",
-    "11-03 07:30 run: robsonke fixed a missed refresh before playback and merged server#7343 (docs io#1189). Labelled Fix to be Confirmed; cherry-pick conflicts on stable, so milestone 2.11.0."
+    "11-03 07:30 run: robsonke fixed a missed refresh before playback and merged server#7343 (docs io#1189). Labelled Fix to be Confirmed; cherry-pick conflicts on stable, so milestone 2.11.0.",
+    "11-12 07:30 run: anisjonischkeit: workaround held for a week; an early logout went away after taking the credentials from an incognito window (browser and MA reusing the same refresh token)."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
-     "login": "robsonke",
-     "at": "2026-11-02T18:41:33Z",
-     "team": true,
-     "url": "https://github.com/music-assistant/support/issues/6877#issuecomment-6585272310"
+     "login": "anisjonischkeit",
+     "at": "2026-11-12T05:23:26Z",
+     "team": false,
+     "url": "https://github.com/music-assistant/support/issues/6877#issuecomment-6815455803"
     },
-    "reporter_new": false,
+    "reporter_new": true,
     "team_new": false,
     "closed": false,
     "pr": [
@@ -2761,7 +2764,7 @@
     ],
     "impact": {
      "affected": 7,
-     "idle_days": 14,
+     "idle_days": 0,
      "channel": "stable",
      "version": "2.10.7"
     }
@@ -2828,7 +2831,7 @@
     "11-02 07:30 run: cateim retested a88e3cc on the AudioCast AMP: elapsed within ±0.6 s after 5 s and 20 s pauses (stock -12.6/-10.7 s); 40 s pause unchanged (+3.6/+3.7 s, goes through the 30 s queue stop). Waiting on GoatsAndMonkeys to reopen server#7273."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "cateim",
      "at": "2026-10-30T18:00:46Z",
@@ -2856,7 +2859,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 11,
+     "idle_days": 12,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -2898,7 +2901,7 @@
     "10-26 07:30 run: new issue (Opus subagent triage)."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-24T11:51:31Z",
@@ -2969,6 +2972,11 @@
      "ok",
      "Tested 11-11",
      "tested"
+    ],
+    [
+     "info",
+     "Test asked 11-11",
+     "test asked"
     ]
    ],
    "reply": "",
@@ -2995,14 +3003,14 @@
     "11-11 17:30 run: dentedbread tested server#7533 via DEV add-on: last track plays to the end and stops, no jump back. New on that build (diagnostics attached): on Play the progress bar runs with no audio, then jumps to 0 and audio starts; at queue end the bar hits the end ~5 s early, restarts for 5 s, then stops (looks like the next.mp3 5 s silence item being shown). They think it's a separate ticket."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-11-11T16:06:19Z",
      "team": false,
      "url": "https://github.com/music-assistant/support/issues/6658#issuecomment-6800796697"
     },
-    "reporter_new": true,
+    "reporter_new": false,
     "team_new": false,
     "closed": false,
     "pr": [
@@ -3026,7 +3034,7 @@
      "needs-attention"
     ],
     "impact": {
-     "affected": 3,
+     "affected": 4,
      "idle_days": 0,
      "channel": "beta",
      "version": "2.11b2"
@@ -3082,7 +3090,7 @@
     "10-27 17:30 run: Verbose log analysed: receiver app keeps playing per its own logs while the amp is silent; nothing MA can see. Your call: hand to maximmaxim345."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "tueboesen",
      "at": "2026-10-27T16:00:51Z",
@@ -3149,7 +3157,7 @@
     "10-26 09:30 run: vertex0 sent solo/solo/grouped diagnostics; the real complaint is the ESP32 dropping out when grouped. Not auto-posting a follow-up: the next step is a judgement call between two tests."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "vertex0",
      "at": "2026-10-26T08:13:47Z",
@@ -3228,7 +3236,7 @@
     "11-02 07:30 run: GoatsAndMonkeys posted a test ask (10-31) for branch fix-6865-subgroup-member-drop: frees the native follower first after a leader switch so the Sonos member stays in the sync group. No PR yet; the design it picks gets reviewed when the PR opens. Off your list until the reporter tests."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:11Z",
@@ -3297,7 +3305,7 @@
     "10-28 13:30 run: GoatsAndMonkeys opened server#7271 for this; your pick between the options moves to the PR review. Draft answer dropped."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "riskywhat",
      "at": "2026-10-24T13:40:54Z",
@@ -3385,7 +3393,7 @@
     "11-02 07:30 run: GoatsAndMonkeys posted a test ask (10-31) for branch fix-6863-bluesound-ipv6: brackets IPv6 for pyblu and keeps a known player on its IPv4 address when it re-announces IPv6-only. No PR yet; the design it picks gets reviewed when the PR opens. Off your list until the reporter tests."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:09Z",
@@ -3447,7 +3455,7 @@
     "10-26 11:30 run: new issue from Simanias with a precise repro and server-side proof. Follow-up to your frontend#3031."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Simanias",
      "at": "2026-10-26T09:40:39Z",
@@ -3518,7 +3526,7 @@
     "11-02 07:30 run: GoatsAndMonkeys posted a test ask (10-31) for branch fix-6896-member-start-keeps-group: a failed start on a member of a playing group leaves the group alone instead of stopping the member. No PR yet; the design it picks gets reviewed when the PR opens. Off your list until the reporter tests."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:13Z",
@@ -3592,7 +3600,7 @@
     "11-02 12:30 run: edg2s (2.10.9, Nest Audio over Cast, flow FLAC): speaker re-requests the same flow URL mid-stream twice (~3.5 min and ~2.8 min after start), each restarts the current track, then buffering and stop. Unverified guess: the 3.5 min FLAC ≈ 24 MiB matches the Android Cast cutoff from #6748, so the Nest Audio may not be covered by the per-model HTTP profile (#7245, in 2.10.9). 2.10.9 helpers.http_profile_entry (#7245): only model 'Google Home Speaker' (and Android TV receivers, groups) default to HTTP profile 2; a Nest Audio gets profile 3. A cheap test: edg2s sets the Nest Audio's HTTP profile to 2 and replays."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "edg2s",
      "at": "2026-11-02T11:13:47Z",
@@ -3657,7 +3665,7 @@
     "10-27 07:30 run: new issue (Opus subagent triage)."
    ],
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "adamlonsdale",
      "at": "2026-10-26T17:12:16Z",
@@ -3684,7 +3692,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 15,
+     "idle_days": 16,
      "channel": "beta",
      "version": "2.11.0b7"
     }
@@ -3743,7 +3751,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "david-cd",
      "at": "2026-10-27T23:51:22Z",
@@ -3764,7 +3772,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 14,
+     "idle_days": 15,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -3819,7 +3827,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "keesvw",
      "at": "2026-11-06T20:39:16Z",
@@ -3838,7 +3846,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 4,
+     "idle_days": 5,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -3901,7 +3909,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "mattford63",
      "at": "2026-11-02T12:10:19Z",
@@ -3975,7 +3983,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "spmason",
      "at": "2026-11-11T14:33:21Z",
@@ -4014,11 +4022,11 @@
    "col": "cantfix",
    "area": "server / providers/ytmusic/__init__.py:1505 (dev, raised :274-276), :1255 stable",
    "since": "2026-10-29 07:30",
-   "last": "MarvinSchenkel 2026-10-29 07:47",
+   "last": "Linds2K 2026-11-12 00:58",
    "gh": {
-    "login": "MarvinSchenkel",
-    "team": true,
-    "at": "2026-10-29T07:47:02Z",
+    "login": "Linds2K",
+    "team": false,
+    "at": "2026-11-12T00:58:32Z",
     "pr_open": false,
     "pr_draft": false
    },
@@ -4035,18 +4043,19 @@
    "waiting_on": null,
    "notes": [
     "10-29 07:30 run: new issue (Opus subagent triage).",
-    "10-29 09:30 run: you replied (07:47 UTC): asked whether the cookie/account really is YT Premium; the 141 check is the anti-free-use guard by design. Draft dropped; waits on the reporter."
+    "10-29 09:30 run: you replied (07:47 UTC): asked whether the cookie/account really is YT Premium; the 141 check is the anti-free-use guard by design. Draft dropped; waits on the reporter.",
+    "11-12 07:30 run: Linds2K (YT Premium): pasting the full cookie works for them."
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
-     "login": "MarvinSchenkel",
-     "at": "2026-10-29T07:47:02Z",
-     "team": true,
-     "url": "https://github.com/music-assistant/support/issues/6911#issuecomment-6491022657"
+     "login": "Linds2K",
+     "at": "2026-11-12T00:58:32Z",
+     "team": false,
+     "url": "https://github.com/music-assistant/support/issues/6911#issuecomment-6811186793"
     },
-    "reporter_new": false,
+    "reporter_new": true,
     "team_new": false,
     "closed": false,
     "pr": [],
@@ -4061,7 +4070,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 13,
+     "idle_days": 0,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -4105,7 +4114,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "mattford63",
      "at": "2026-11-01T00:46:17Z",
@@ -4125,7 +4134,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 10,
+     "idle_days": 11,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -4175,7 +4184,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "luucasiser",
      "at": "2026-11-01T13:17:08Z",
@@ -4244,7 +4253,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "iVolt1",
      "at": "2026-10-30T13:18:34Z",
@@ -4264,7 +4273,7 @@
      "needs-attention"
     ],
     "impact": {
-     "affected": 1,
+     "affected": 2,
      "idle_days": 12,
      "channel": "dev",
      "version": "2.11.0.dev2026102904"
@@ -4308,7 +4317,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Rob801801",
      "at": "2026-10-31T20:18:42Z",
@@ -4327,7 +4336,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 10,
+     "idle_days": 11,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -4371,7 +4380,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "ViviBeri",
      "at": "2026-11-10T06:35:31Z",
@@ -4438,7 +4447,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Janos-Suto",
      "at": "2026-11-03T12:51:38Z",
@@ -4505,7 +4514,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-07T13:05:05Z",
@@ -4581,7 +4590,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "ChrisRawstone",
      "at": "2026-11-08T12:33:16Z",
@@ -4671,7 +4680,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "oneufus",
      "at": "2026-11-06T13:19:31Z",
@@ -4690,7 +4699,7 @@
      "triage/reminded-1"
     ],
     "impact": {
-     "affected": 4,
+     "affected": 5,
      "idle_days": 5,
      "channel": "stable",
      "version": "2.10.9"
@@ -4734,7 +4743,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "whitty",
      "at": "2026-11-01T10:39:51Z",
@@ -4798,7 +4807,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "whitty",
      "at": "2026-11-01T11:16:24Z",
@@ -4862,7 +4871,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "markxroberts",
      "at": "2026-10-31T14:11:48Z",
@@ -4935,7 +4944,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "sjbeeny",
      "at": "2026-11-02T08:36:37Z",
@@ -5005,7 +5014,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-02T13:00:41Z",
@@ -5069,7 +5078,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "CDrummond",
      "at": "2026-11-03T05:59:42Z",
@@ -5089,7 +5098,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 8,
+     "idle_days": 9,
      "channel": "dev",
      "version": "2.11.0.dev.2026110204"
     }
@@ -5133,7 +5142,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "fuglphoenix",
      "at": "2026-11-03T05:35:35Z",
@@ -5153,7 +5162,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 8,
+     "idle_days": 9,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -5203,7 +5212,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "ChrisColotti",
      "at": "2026-11-10T12:28:29Z",
@@ -5271,7 +5280,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-11-02T21:17:26Z",
@@ -5291,7 +5300,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 8,
+     "idle_days": 9,
      "channel": "beta",
      "version": "2.11.0b8"
     }
@@ -5342,7 +5351,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "smartmatic",
      "at": "2026-11-05T08:08:50Z",
@@ -5409,7 +5418,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-03T13:34:52Z",
@@ -5489,7 +5498,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Boisti13",
      "at": "2026-11-03T19:39:55Z",
@@ -5518,7 +5527,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 7,
+     "idle_days": 8,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -5566,7 +5575,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "nicksmart69",
      "at": "2026-11-03T17:42:37Z",
@@ -5588,7 +5597,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 7,
+     "idle_days": 8,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -5640,7 +5649,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "PascalLaine1961",
      "at": "2026-11-04T09:57:50Z",
@@ -5703,7 +5712,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "marklam",
      "at": "2026-11-04T11:59:02Z",
@@ -5766,7 +5775,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Kunalb963",
      "at": "2026-11-10T11:09:50Z",
@@ -5785,7 +5794,7 @@
      "needs-attention"
     ],
     "impact": {
-     "affected": 2,
+     "affected": 4,
      "idle_days": 1,
      "channel": "stable",
      "version": "2.10.9"
@@ -5835,7 +5844,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "El-Mar-K",
      "at": "2026-11-07T15:54:36Z",
@@ -5865,86 +5874,6 @@
     "apple_music"
    ],
    "effort": 45
-  },
-  {
-   "n": 6998,
-   "repo": "music-assistant/support",
-   "discussion": false,
-   "title": "Samsung Q8FA (65\" QLED): Cast/DLNA/AirPlay protocol players registered but no Universal Player shown",
-   "col": "dev",
-   "area": "server providers/universal_player/provider.py:152; controllers/players/protocol_linking.py:516-525; config/players.py:183",
-   "since": "2026-11-06 07:30",
-   "last": "OzGav 2026-11-11 08:40",
-   "gh": {
-    "login": "OzGav",
-    "team": true,
-    "at": "2026-11-11T08:40:36Z",
-    "pr_open": false,
-    "pr_draft": false
-   },
-   "summary": "colinduplantis, 2.10.9 HA add-on: Office TV (Samsung Q8FA, 10.0.25.150) registers Cast, DLNA and AirPlay protocol players but no Universal Player appears; Guest TV works. Tried manual IP, provider reload, restart, power cycle. OzGav: add it directly to MA, not via HA (log shows MA already discovered it).",
-   "action": "",
-   "ask": null,
-   "badges": [],
-   "reply": "",
-   "prs": [
-    {
-     "url": "https://github.com/music-assistant/server/pull/7494",
-     "label": "server#7494 (OzGav, open: stop a player taking over another device of the same type)"
-    }
-   ],
-   "fix": "",
-   "checked": "Unlinked protocol players get a Universal Player after 15/45 s (INFO 'Creating universal player'); only silent skip is a disabled remembered parent (debug line); an existing UP re-links silently. Either way it should be listed in Settings > Players (disabled included, Status filter) under the TV's own name '65\" QLED'. Diagnostics: 9 UPs for ~3 devices (stale ones), DLNA QN65 unavailable, Cast 8008 refused / 8009 failing. No duplicates.",
-   "plan": "Info: check Settings > Players with Status = Disabled for '65\" QLED'; else a debug log of protocol linking.",
-   "diff": "",
-   "waiting_on": "reporter",
-   "notes": [
-    "11-06 07:30 run: new issue (Opus subagent triage).",
-    "11-09 07:30 run: Reporter clarified MA discovers the TV itself (3 protocol players, no Universal Player). OzGav then asked for the unavailable/disabled filter check and debug logs. Held draft dropped.",
-    "11-10 07:30 run: OzGav diagnosed it from the reporter's log: MA attached all the TV's outputs (Cast, AirPlay, DLNA, Sendspin bridge) to the Family Room Chromecast; opened server#7494 (stop a player taking over another device of the same type).",
-    "11-10 14:30 run: reporter thanked OzGav, will test once server#7494 ships.",
-    "11-11 10:30 run: OzGav (08:40) thinks his server#7494 may be overcomplicated; asked the reporter to remove the Chromecast provider, restart MA and add it back. Waiting on the reporter."
-   ],
-   "milestone": null,
-   "sync": {
-    "at": "2026-11-11T16:30:12Z",
-    "last_human": {
-     "login": "OzGav",
-     "at": "2026-11-11T08:40:36Z",
-     "team": true,
-     "url": "https://github.com/music-assistant/support/issues/6998#issuecomment-6791251338"
-    },
-    "reporter_new": false,
-    "team_new": false,
-    "closed": false,
-    "pr": [
-     {
-      "repo": "music-assistant/server",
-      "n": 7494,
-      "state": "OPEN",
-      "draft": true,
-      "merged_at": null,
-      "own": false
-     }
-    ],
-    "test_ask": null,
-    "after_test_ask_reporter": false,
-    "labels": [
-     "bug",
-     "Fix to be Confirmed",
-     "waiting-for-user"
-    ],
-    "impact": {
-     "affected": 1,
-     "idle_days": 1,
-     "channel": "stable",
-     "version": "2.10.9"
-    }
-   },
-   "regression": false,
-   "domains": [
-    "universal_player"
-   ]
   },
   {
    "n": 6997,
@@ -5986,7 +5915,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "metzger100",
      "at": "2026-11-07T14:05:25Z",
@@ -6050,7 +5979,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Solobob01",
      "at": "2026-11-05T20:51:50Z",
@@ -6070,7 +5999,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 5,
+     "idle_days": 6,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6113,7 +6042,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "shadow38",
      "at": "2026-11-05T20:10:35Z",
@@ -6133,7 +6062,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 5,
+     "idle_days": 6,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6181,7 +6110,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "NaturalDevCR",
      "at": "2026-11-05T19:28:49Z",
@@ -6209,7 +6138,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 5,
+     "idle_days": 6,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6258,7 +6187,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Tobster77",
      "at": "2026-11-05T18:14:02Z",
@@ -6278,7 +6207,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 5,
+     "idle_days": 6,
      "channel": "beta",
      "version": "2.11.0b8"
     }
@@ -6294,20 +6223,20 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Builtin playlists drop provider-relative track images on read (OpenSubsonic covers missing), dev regression from #6773",
-   "col": "pr",
+   "col": "dev",
    "area": "server helpers/playlists.py:614-625 (read filter), :1042-1062 + :480-483 (write); providers/builtin/__init__.py:1891, :904-932; providers/opensubsonic/parsers.py:95-102",
    "since": "2026-11-06 15:30",
-   "last": "CDrummond 2026-11-11 15:24",
+   "last": "OzGav 2026-11-12 02:55",
    "gh": {
-    "login": "CDrummond",
-    "team": false,
-    "at": "2026-11-11T15:24:17Z",
+    "login": "OzGav",
+    "team": true,
+    "at": "2026-11-12T02:55:34Z",
     "pr_open": false,
     "pr_draft": false
    },
    "summary": "CDrummond, Docker, 2.11.0.dev2026110604: a Navidrome (OpenSubsonic) track added to an MA playlist shows no cover and the playlist gets no collage; same track in a provider playlist is fine, Bandcamp tracks in MA playlists are fine. Update metadata / refresh don't help. Diagnostics + log posted on the bot's ask.",
-   "action": "Your regression from #6773, still on dev: CDrummond confirmed covers missing on 2.11.0.dev2026111103 despite OzGav saying it's fixed (#7431 only drops external URLs; the read filter in helpers/playlists.py is untouched). Fix: move the remote-only filter to import_playlist. Reply drafted correcting the thread.",
-   "ask": "input",
+   "action": "OzGav opened server#7546 (khers' option 1: provider marks its image path as safe to read) for your #6773 regression; khers asked to review. Nothing for you unless you want to review it yourself.",
+   "ask": null,
    "badges": [
     [
      "bad",
@@ -6315,29 +6244,35 @@
      "regression"
     ]
    ],
-   "prs": [],
+   "prs": [
+    {
+     "url": "https://github.com/music-assistant/server/pull/7546",
+     "label": "server#7546 (OzGav, open, ready: fix missing covers in MA playlists)"
+    }
+   ],
    "diff": "",
-   "waiting_on": null,
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for checking. The change OzGav had in mind (server#7431) only stops Subsonic from adding external image links; it doesn't touch this. The cause is in Music Assistant's own playlist handling: when an MA playlist is read back, it drops track images that aren't plain web URLs, and OpenSubsonic covers are stored as an id on your server. That's still the case on the current nightly, so we'll fix it there.",
+   "waiting_on": "team",
+   "reply": "",
    "fix": "Apply the remote-only image filter in import_playlist before writing, and trust image lines in files MA wrote itself; regression test in tests/helpers/test_playlists.py with a provider-relative image path (existing round-trip tests only use https).",
    "checked": "Reproduced in a throwaway origin/dev worktree: image line parses to ImageInfo(path='al-123', provider='opensubsonic--…', remotely_accessible=False), rebuilt track has no images. Filter added by #6773 (merged 10-08, in b7 and nightlies since 2.11.0.dev2026101403). 2.10.8..2.10.9 only #7241 (unrelated). No fix on dev; #7398 only adds tests for the #6773 guards; #7351 unrelated. No duplicate (#6054 older, different). Unit test would have caught it; lab check (provider with non-URL image paths in a builtin playlist) too.",
    "plan": "Small core PR (yours): filter at import, not on read. Owner of opensubsonic is @khers but the bug is core.",
    "notes": [
     "11-06 15:30 run: new issue (Opus subagent triage).",
     "11-09 07:30 run: dentedbread: Emby also affected. Emby image paths are full URLs (emby/parsers.py:126), so they pass the #6773 filter: Emby needs its own look (e.g. stale provider instance id). khers' server#7431 (merged) only drops external artist/album URLs, doesn't change 7008.",
-    "11-11 16:30 run: OzGav said it's fixed in 2.11/nightly and 'only for opensubsonic' (likely khers' #7431); CDrummond on 2.11.0.dev2026111103: still no covers in a new MA playlist. Matches triage: #7431 only drops external URLs; the read filter from #6773 (helpers/playlists.py) is unchanged on dev. dentedbread will test Emby once fixed."
+    "11-11 16:30 run: OzGav said it's fixed in 2.11/nightly and 'only for opensubsonic' (likely khers' #7431); CDrummond on 2.11.0.dev2026111103: still no covers in a new MA playlist. Matches triage: #7431 only drops external URLs; the read filter from #6773 (helpers/playlists.py) is unchanged on dev. dentedbread will test Emby once fixed.",
+    "11-12 07:30 run: khers explained the cause (M3U image read only keeps URLs on purpose, for security) and proposed options; OzGav agreed with option 1 (provider marks its image path as safe) and opened server#7546, asking khers to review. dentedbread: Emby covers fine on 2.11.0.dev2026111104; CDrummond's Navidrome case still open. Our correcting reply dropped."
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
-     "login": "CDrummond",
-     "at": "2026-11-11T15:24:17Z",
-     "team": false,
-     "url": "https://github.com/music-assistant/support/issues/7008#issuecomment-6799815700"
+     "login": "OzGav",
+     "at": "2026-11-12T02:55:34Z",
+     "team": true,
+     "url": "https://github.com/music-assistant/support/issues/7008#issuecomment-6813002460"
     },
-    "reporter_new": false,
-    "team_new": false,
+    "reporter_new": true,
+    "team_new": true,
     "closed": false,
     "pr": [
      {
@@ -6347,6 +6282,14 @@
       "draft": false,
       "merged_at": "2026-11-08T20:54:51Z",
       "own": false
+     },
+     {
+      "repo": "music-assistant/server",
+      "n": 7546,
+      "state": "OPEN",
+      "draft": false,
+      "merged_at": null,
+      "own": false
      }
     ],
     "test_ask": null,
@@ -6354,7 +6297,7 @@
     "labels": [
      "subsonic",
      "Fix to be Confirmed",
-     "needs-attention"
+     "waiting-for-user"
     ],
     "impact": {
      "affected": 3,
@@ -6372,7 +6315,7 @@
     "builtin",
     "opensubsonic"
    ],
-   "effort": 20
+   "effort": null
   },
   {
    "n": 7040,
@@ -6406,7 +6349,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "rmaher001",
      "at": "2026-11-09T05:52:04Z",
@@ -6425,7 +6368,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 2,
+     "idle_days": 3,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6468,7 +6411,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "brunoamui",
      "at": "2026-11-08T21:32:38Z",
@@ -6484,11 +6427,12 @@
     "labels": [
      "Spotify Connect",
      "sendspin",
-     "waiting-for-user"
+     "waiting-for-user",
+     "triage/reminded-1"
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 2,
+     "idle_days": 3,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6507,16 +6451,16 @@
    "col": "user",
    "area": "server providers/spotify_connect soloist/backend.py:878-899; provider.py:243; strings.json",
    "since": "2026-11-09 07:30",
-   "last": "JMishler 2026-11-08 16:22",
+   "last": "OzGav 2026-11-12 05:59",
    "gh": {
-    "login": "JMishler",
-    "team": false,
-    "at": "2026-11-08T16:22:22Z",
+    "login": "OzGav",
+    "team": true,
+    "at": "2026-11-12T05:59:24Z",
     "pr_open": false,
     "pr_draft": false
    },
    "summary": "JMishler, 2.10.9 add-on: says go-librespot + player_only, target a 4-member Sendspin group; app slider resets to 100% about 1 ms later, no volume command.",
-   "action": "Config: Soloist in 'Player volume only' mode pins the Spotify slider at 100% by design. Reply drafted pointing to 'Sync Spotify app volume'.",
+   "action": "Config: Soloist in 'Player volume only' mode pins the Spotify slider at 100% by design. Reply drafted pointing to 'Sync Spotify app volume'. A second user (jzadra) reports the same; OzGav asked them for diagnostics.",
    "ask": "reply-answer",
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThe `volume_changed` / `command_result` lines in your log come from the Soloist engine, not go-librespot. With \"Spotify app volume behavior\" set to \"Player volume only\", Soloist keeps the Spotify slider pinned at 100% on purpose and leaves volume to the MA player. That is the reset you see. Could you switch that setting in the Spotify Connect plugin settings to \"Sync Spotify app volume\" and let us know if the app slider then controls the group?",
@@ -6527,19 +6471,20 @@
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-09 07:30 run: new issue (Opus subagent triage)."
+    "11-09 07:30 run: new issue (Opus subagent triage).",
+    "11-12 07:30 run: jzadra: 'same issue'. OzGav asked jzadra for the diagnostics log. Our reply-answer draft (Soloist player-only pins the slider) still stands for JMishler."
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
-     "login": "JMishler",
-     "at": "2026-11-08T16:22:22Z",
-     "team": false,
-     "url": "https://github.com/music-assistant/support/issues/7034"
+     "login": "OzGav",
+     "at": "2026-11-12T05:59:24Z",
+     "team": true,
+     "url": "https://github.com/music-assistant/support/issues/7034#issuecomment-6815987916"
     },
-    "reporter_new": false,
-    "team_new": false,
+    "reporter_new": true,
+    "team_new": true,
     "closed": false,
     "pr": [],
     "test_ask": null,
@@ -6547,11 +6492,12 @@
     "labels": [
      "spotify",
      "Spotify Connect",
-     "waiting-for-user"
+     "waiting-for-user",
+     "triage/reminded-1"
     ],
     "impact": {
-     "affected": 1,
-     "idle_days": 3,
+     "affected": 2,
+     "idle_days": 0,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6570,11 +6516,11 @@
    "col": "dev",
    "area": "server providers/sendspin/playback.py:825-847 (_report_timeline); models/player.py:133,203-251; sendspin/player.py:2001",
    "since": "2026-11-09 07:30",
-   "last": "ivbeck 2026-11-08 16:06",
+   "last": "ivbeck 2026-11-11 19:46",
    "gh": {
     "login": "ivbeck",
     "team": false,
-    "at": "2026-11-08T16:06:38Z",
+    "at": "2026-11-11T19:46:11Z",
     "pr_open": false,
     "pr_draft": false
    },
@@ -6587,6 +6533,10 @@
     {
      "url": "https://github.com/music-assistant/server/pull/7467",
      "label": "server#7467 (ivbeck, open, ready: report position from when the audio is heard)"
+    },
+    {
+     "url": "https://github.com/music-assistant/server/pull/7541",
+     "label": "server#7541 (ivbeck, draft: keep Spotify Connect positions to the millisecond)"
     }
    ],
    "fix": "",
@@ -6596,18 +6546,19 @@
    "waiting_on": null,
    "notes": [
     "11-09 07:30 run: new issue (Opus subagent triage).",
-    "11-09 15:30 run: ivbeck opened server#7467 (13:54 UTC, not draft): call_later republish at audible time + rebase via on_player_position_jumped; tests in tests/providers/sendspin. Draft reply dropped (their PR supersedes it)."
+    "11-09 15:30 run: ivbeck opened server#7467 (13:54 UTC, not draft): call_later republish at audible time + rebase via on_player_position_jumped; tests in tests/providers/sendspin. Draft reply dropped (their PR supersedes it).",
+    "11-12 07:30 run: cayers71 sees MA about 1 s ahead with Spotify Connect to Sendspin; ivbeck says that is a separate cause (Spotify Connect stores position and timestamp in whole seconds) and opened server#7541 (draft, untested, no Spotify)."
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "ivbeck",
-     "at": "2026-11-08T16:06:38Z",
+     "at": "2026-11-11T19:46:11Z",
      "team": false,
-     "url": "https://github.com/music-assistant/support/issues/7033#issuecomment-6723779316"
+     "url": "https://github.com/music-assistant/support/issues/7033#issuecomment-6805647716"
     },
-    "reporter_new": false,
+    "reporter_new": true,
     "team_new": false,
     "closed": false,
     "pr": [
@@ -6616,6 +6567,14 @@
       "n": 7467,
       "state": "OPEN",
       "draft": false,
+      "merged_at": null,
+      "own": false
+     },
+     {
+      "repo": "music-assistant/server",
+      "n": 7541,
+      "state": "OPEN",
+      "draft": true,
       "merged_at": null,
       "own": false
      }
@@ -6628,7 +6587,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 3,
+     "idle_days": 0,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -6679,7 +6638,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-11T13:58:26Z",
@@ -6775,7 +6734,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-09T11:50:42Z",
@@ -6861,7 +6820,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "jaymunro",
      "at": "2026-11-08T02:34:13Z",
@@ -6881,7 +6840,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 3,
+     "idle_days": 4,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -6938,7 +6897,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "oepoemoepoe",
      "at": "2026-11-07T23:49:44Z",
@@ -6968,7 +6927,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 3,
+     "idle_days": 4,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -7032,7 +6991,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "HarvsG",
      "at": "2026-11-10T12:31:16Z",
@@ -7144,7 +7103,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Bobettemcnugget",
      "at": "2026-11-07T18:15:49Z",
@@ -7174,7 +7133,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 3,
+     "idle_days": 4,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -7235,7 +7194,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Cr4zzyC4t",
      "at": "2026-11-09T15:39:10Z",
@@ -7299,7 +7258,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "remon1496",
      "at": "2026-11-07T10:42:15Z",
@@ -7360,7 +7319,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Paul-Vdp",
      "at": "2026-11-07T13:11:21Z",
@@ -7423,7 +7382,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Trekky12",
      "at": "2026-11-07T09:24:36Z",
@@ -7486,7 +7445,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "randybell",
      "at": "2026-11-07T01:55:12Z",
@@ -7506,7 +7465,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 4,
+     "idle_days": 5,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -7549,7 +7508,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "glintin50",
      "at": "2026-11-06T22:07:31Z",
@@ -7569,7 +7528,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 4,
+     "idle_days": 5,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -7612,7 +7571,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Trekky12",
      "at": "2026-11-06T21:33:46Z",
@@ -7632,7 +7591,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 4,
+     "idle_days": 5,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -7677,7 +7636,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "schildbach",
      "at": "2026-11-10T09:40:51Z",
@@ -7748,7 +7707,7 @@
    ],
    "milestone": "2.10.7",
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "racedo",
      "at": "2026-11-08T19:00:13Z",
@@ -7805,7 +7764,7 @@
     ],
     "impact": {
      "affected": 5,
-     "idle_days": 2,
+     "idle_days": 3,
      "channel": "stable",
      "version": "2.10.4"
     }
@@ -7848,7 +7807,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "romany",
      "at": "2026-11-09T16:00:35Z",
@@ -7910,7 +7869,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "velisiska",
      "at": "2026-11-10T00:23:39Z",
@@ -7930,7 +7889,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 1,
+     "idle_days": 2,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -7971,7 +7930,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "velisiska",
      "at": "2026-11-09T21:18:45Z",
@@ -7991,7 +7950,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 1,
+     "idle_days": 2,
      "channel": "stable",
      "version": "2.10.8"
     }
@@ -8040,7 +7999,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Aleksandar896",
      "at": "2026-11-09T18:27:59Z",
@@ -8062,7 +8021,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 1,
+     "idle_days": 2,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -8105,7 +8064,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-09T22:34:17Z",
@@ -8124,7 +8083,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 1,
+     "idle_days": 2,
      "channel": "beta",
      "version": "2.11.0b8"
     }
@@ -8169,7 +8128,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "pantherale0",
      "at": "2026-11-10T13:20:32Z",
@@ -8195,12 +8154,43 @@
       "draft": false,
       "merged_at": null,
       "own": false
+     },
+     {
+      "repo": "home-assistant/core",
+      "n": 192138,
+      "state": "OPEN",
+      "draft": false,
+      "merged_at": null,
+      "own": false
+     },
+     {
+      "repo": "home-assistant/core",
+      "n": 192150,
+      "state": "OPEN",
+      "draft": false,
+      "merged_at": null,
+      "own": false
+     },
+     {
+      "repo": "home-assistant/core",
+      "n": 192151,
+      "state": "OPEN",
+      "draft": false,
+      "merged_at": null,
+      "own": false
+     },
+     {
+      "repo": "home-assistant/core",
+      "n": 192153,
+      "state": "OPEN",
+      "draft": false,
+      "merged_at": null,
+      "own": false
      }
     ],
     "test_ask": null,
     "after_test_ask_reporter": false,
     "labels": [
-     "integration: netatmo",
      "integration: sonos",
      "integration: transmission",
      "integration: vesync",
@@ -8208,9 +8198,7 @@
      "integration: subaru",
      "integration: tplink_omada",
      "no-stale",
-     "integration: system_bridge",
-     "integration: music_assistant",
-     "integration: nintendo_parental_controls"
+     "integration: system_bridge"
     ],
     "impact": {
      "affected": 1,
@@ -8255,7 +8243,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "timcappalli",
      "at": "2026-11-10T13:49:49Z",
@@ -8320,7 +8308,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-11T16:30:12Z",
+    "at": "2026-11-12T06:30:17Z",
     "last_human": {
      "login": "Linwood-F",
      "at": "2026-11-10T23:35:31Z",
@@ -8349,7 +8337,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 0,
+     "idle_days": 1,
      "channel": "stable",
      "version": "2.10.9"
     }
@@ -8364,6 +8352,78 @@
     }
    ],
    "effort": 15
+  },
+  {
+   "n": 7062,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "Spotify Soloist setup: pairing completes but the key is rejected, and setup waits 5 min then blames the user for not selecting the device",
+   "col": "pr",
+   "area": "server providers/spotify/helpers.py:144-201,319 (pair_soloist_session, _log_soloist_pairing_output); setup_flow.py:400-401,547; strings.json:155; backends/soloist.py:192,1688",
+   "since": "2026-11-12 07:30",
+   "last": "OzGav 2026-11-12 05:00",
+   "gh": {
+    "login": "r4t109010",
+    "team": false,
+    "at": "2026-11-12T04:53:11Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "r4t109010, 2.10.9 Docker on TrueNAS (macvlan): Soloist pairing connects, logs 'pairing complete, credentials stored', 'logged in', then 'login failed: make sure --api-key is valid'; setup stays on the pairing step. Several fresh API keys tried. OzGav asked whether the key comes from the same Premium account.",
+   "action": "Pairing works, then Soloist rejects the API key; the setup step ignores that and times out after 5 min with a wrong 'device not selected' message. OzGav already asked about the key. Small fix (fail fast with the real reason): start a fix session?",
+   "ask": "input",
+   "badges": [],
+   "reply": "",
+   "prs": [],
+   "fix": "",
+   "checked": "Pairing step only ends when soloist --pair exits; after 'login failed' the daemon keeps running, so the step hits the 300 s timeout and says the device wasn't selected in time. Playback already reacts to 'login failed' (#6930), the pairing reader doesn't. Same on dev; #7416 etc. don't touch it. Not #6955 (stalls at Connecting) or #7002 (device never appears). Unit test (fake pair process prints login failed, stays alive) would catch it.",
+   "plan": "Root cause is likely the key/account (OzGav's ask). Small fix on our side: watch for 'login failed' in the pairing reader, stop the daemon and raise LoginFailed with an API key/account message.",
+   "diff": "",
+   "waiting_on": null,
+   "notes": [
+    "11-12 07:30 run: new issue (Opus subagent triage)."
+   ],
+   "effort": 10,
+   "regression": false,
+   "domains": [
+    "spotify"
+   ]
+  },
+  {
+   "n": 7060,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "Cast: after Next the queue flips back to the old item for about 1.5 s (tracker reads the old stream URL before the device reports the new one)",
+   "col": "pr",
+   "area": "server controllers/player_queues/playback_tracker.py:456-469; player_queues/controller.py:1103-1119,1517,2903-2909; player_queues/helpers.py:169; players/controller.py:2608; providers/chromecast/player.py:255-275",
+   "since": "2026-11-12 07:30",
+   "last": "musicassistant-bot 2026-11-12 01:38",
+   "gh": {
+    "login": "dimitrystd",
+    "team": false,
+    "at": "2026-11-12T01:36:51Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "dimitrystd, 2.10.9 Docker, YouTube Music smart-shuffle queue on a Cast speaker (flow mode): after Next the server state goes new, old (~1.4 s), new (~2.5 s); websocket capture attached, repeated 3 times.",
+   "action": "Real, server-side since 2.10.0: after Next on Cast the queue tracker reads the device's old stream URL and jumps back for ~1.5 s. Fix is in the core tracker (ignore URLs from the previous session): go ahead, or route to Marcel? Reply drafted.",
+   "ask": "input",
+   "badges": [],
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the frame capture, it made this easy to follow. Your reading matches the code. Right after a skip the server re-reads the queue position from what the Cast device reports. At that moment the device has only just been sent the new stream and still reports the old one, so the queue points back at the old item until the device catches up. This is in the server, not the UI, and it has been like this since 2.10.0.",
+   "prs": [],
+   "fix": "",
+   "checked": "play_media on Cast only sends LOAD and doesn't set current_media; the player is already PLAYING so the wait is skipped, transitioning clears and the tracker parses the old stream URL (old queue_item_id, old elapsed). Code since #5075 (2.10.0), unchanged on dev 49e9926690. Players that set current_media in play_media avoid it. No PR touches it. Unit test (rotate session, report old URL, index holds) or a lab Cast check sampling current_item after Next would catch it.",
+   "plan": "Core tracker fix: ignore a stream URL whose session segment differs from queue.session_id. Core-creep rule: ask before writing it (Marcel's area).",
+   "diff": "",
+   "waiting_on": null,
+   "notes": [
+    "11-12 07:30 run: new issue (Opus subagent triage)."
+   ],
+   "effort": 15,
+   "regression": false,
+   "domains": [
+    "chromecast"
+   ]
   }
  ],
  "design": [
@@ -8520,7 +8580,7 @@
    ]
   ]
  },
- "gone": "The 30 issues that shipped in 2.10.5, closed with the release comment: #6585, #6583, #6581, #6579, #6573, #6570, #6567, #6561, #6560, #6550, #6542, #6527, #6523, #6517, #6516, #6511, #6496, #6492, #6491, #6478, #6469, #6463, #6462, #6461, #6440, #6345, #6328, #6323, #6273, #4892. Dropped 10-05 as closed: #6470 (closed by reporter 10-02 (Bandcamp back in search)), #6460 (closed 10-02), #6458 (auto-closed 10-03 (no reply)), #6394 (closed 10-02), #6380 (closed by OzGav 10-03 after menaker12 confirmed on beta), #6338 (closed by reporter 10-03 (workaround holds)). Dropped 10-05 08:40: #6517 (auto-closed when you merged server#6702 at 06:31 UTC; booked Fix to be Confirmed + milestone 2.10.6 from its backport-to-stable label). Booked 10-05 09:40 (not on the board): #6629 FtbC + 2.10.6 (server#6691, backport-to-stable), #6620 FtbC (server#6685, backportable, see follow-ups). Dropped 10-05 10:40: #6635 (closed 06:19 UTC after your 2.11 beta reply). #6026 closed 08:03 UTC by your server#5175 merge; card kept in Fix merged until the bookkeeping is queued. Dropped 10-05 14:00: #6636 (closed by Soukyuu 11:40 UTC after your works-as-designed reply and OzGav's follow-up; going back to LMS). Dropped 10-05 15:40: #6026 (bookkeeping landed 12:40 UTC: Fix to be Confirmed + milestone 2.11.0). Dropped 10-06 09:00: #6559 (closed 06:40 UTC with your reply after the AirConnect removal fixed sync; reporter asked to file new issues); #6224 (closed 06:35 UTC when you merged server#6715; booked Fix to be Confirmed, milestone 2.11.0 was already set (migration, no backport)). Dropped 10-06 09:40: #6373 (you closed it 07:11 UTC when server#6611 merged with backport-to-stable; milestone 2.10.6 was set, I added Fix to be Confirmed); #6440 (you closed it 07:10 UTC after explaining Spotify's 1.1x headroom for crossfades); #6616 (you closed it 07:10 UTC as fixed in 2.11, milestone 2.11.0). Dropped 10-06 12:55: #6617 (assigned to jdaberkow, who is iterating on the Deezer family-profile branch with budius). Dropped 10-06 14:40: #6633 (howels closed it at 12:04 UTC, user error: a duplicate HA entity without volume_level). Dropped 10-06 15:40: #6247 (you milestoned and closed it at 13:21 UTC). #6647 closed 14:06 UTC after frontend#2924 merged. Dropped 10-07 as closed: #6641 (you merged server#6726 17:32 UTC, milestone 2.10.6, closed; already in backport/2.10.6). Dropped 10-07 as closed: #6646 (frontend#2923 merged), #6524 (fixed by frontend#2900). Dropped 10-07 13:40: #4377 (you closed it 10:58 UTC; LaneaLucy replied 11:23 UTC that the internal Snapcast server showed it too). #6613 closed 10-08 by the reporter (PO token 2.0.1 + cookie fixed it). Dropped 10-08 13:40 as closed: #6662 (server#6760 merged 11:26 UTC, auto-closed; I set Fix to be Confirmed; no backport label, but it cherry-picks cleanly onto backport/2.10.6 incl. the aiosonos 0.1.14 bump).; #6611 (closed by the reporter 10-09 06:12 UTC, keeps the opt-out on their fork) Dropped 10-12 07:40: #5723 (OzGav closed it 10-10 00:03 UTC as fixed. The reporter split the player-type part into #6688); #6063 (you closed it 10-10 with the 2.10.6 release comment); #6154 (you closed it 10-10 with the 2.10.6 release comment); #6425 (you closed it 10-10 with the 2.10.6 release comment); #6487 (OzGav closed it 10-09 23:58 UTC after parski confirmed the fix); #6562 (you closed it 10-10 with the 2.10.6 release comment); #6570 (you closed it 10-10 with the 2.10.6 release comment); #6571 (you closed it 10-10 with the 2.10.6 release comment); #6624 (closed after server#5868 + server#6858 (MSX Bridge, backport-to-stable) merged 10-10); #6627 (you closed it with the 2.10.6 release comment. magdalar commented 10-11 16:52 UTC that pause still jumps the progress back on Sonos with Audiobookshelf, mostly cosmetic now (see follow-ups)); #6642 (Annikadk confirmed 2.10.6 fixes it and closed it 10-10); #6648 (you closed it 10-10 with the 2.10.6 release comment); #6658 (dentedbread closed it 10-11 11:48 UTC, no repro on 2.11.0b4); #6669 (you closed it 10-10 with the 2.10.6 release comment); #6676 (OzGav closed it 10-11 11:47 UTC as by design: both editions sit in one Local files source, so a rescan of one file drops the other file's link. Advice is a separate source per edition. Our triage-6676 fix branch was never pushed); #6683 (megawubs closed it 10-09 17:33 UTC: 2.10.6 changed Deezer family accounts to one ARL, and the new ARL works); #6659 (now assigned to OzGav, who is working it with dentedbread). Dropped 10-12 09:40: #6493 (you closed it 07:09 UTC, fixed in 2.11). Dropped 10-12 14:40: #6714 (closed by you after server#6910 merged), #6464 (closed by you after server#6613 merged), #6451 (closed by you after server#6528 merged). #6671 and #6481 closed 10-12. Dropped 10-12 16:40: #6722 (Hypopheralcus fixed the Nextcloud proxy setting after your reply and closed it 13:49 UTC). Dropped 10-13 07:40: #6724 (OzGav closed it 22:53 UTC: 4 GB host OOM, reporter stopped Frigate and Grafana and MA kept running). Dropped 10-13 09:40: #6721 (closed 06:40 UTC, jdaberkow had taken it over). Dropped 10-13 10:40: #6577 (you closed it 08:07 UTC, no flip since the last update; reopen if it happens after an HA integration update). Dropped 10-13 15:40: #6666 (lupurs confirmed 2.10.6 fixed it and closed 12:42 UTC). Dropped 10-14 11:40: #6406 (bot auto-closed 03:31 UTC after two reminders) and #6667 (you closed it 18:14 UTC as a side effect of #6645; server#6968 closed with it). Dropped 10-14 13:40: #6725 (whc2001 confirmed the fix on the DEV add-on and closed it 11:02 UTC; server#6810 backport call moved to follow-ups). Dropped 10-14 15:40: #6643 (Asrem2 traced the Voice PE dropouts to a busy 2.4 GHz Wi-Fi channel, 13 h clean on Sendspin after moving the AP, closed 13:34 UTC). Dropped 10-15 10:15: #6186 (endevour confirmed the latest beta fixes it and closed it 10-14 19:36 UTC); #6547 (bot auto-closed 10-15 03:31 UTC after two reminders); #6732 (you closed it 10-15 07:23 UTC as a duplicate). Dropped 10-19 as closed after the 2.10.7 release: #6759, #6704, #6712, #6655, #6601, #6528, #6744 (you closed them 10-18), #6729 (sydlexius confirmed chrisuthe's fix), #6679 (dekiesel: switching to parallel fixed it). Dropped 10-19 08:38: #6811 (assigned to OzGav 06:37 UTC, he is handling the Sendspin Opus stutter). New #6813 and #6814 (ChrisB85, kiwipaulrob) were assigned to OzGav on arrival, not on the board. Dropped 10-20 07:38: #6407 (bot auto-closed 03:32 UTC after two reminders); #6102 (bot auto-closed 03:32 UTC after two reminders, our draft server#6706 is still open (see follow-ups)); #6002 (bot auto-closed 03:32 UTC after two reminders); #6782 (OzGav closed it 01:24 UTC as a feature request (Jellyfin genres were never implemented)); #6653 (anthonws closed the discussion 21:23 UTC, no time to work on it); #6508 (you assigned marcelveldt 10-20 11:50 UTC). #6673 (you closed it 12:56 UTC after the 2.11 provider sharing reply); #6668 (you closed it 12:50 UTC, resolved with the recommended tagging procedure); #6552 (OzGav closed it 13:21 UTC after sragot confirmed server#6425 fixes it on 2.11.0b5). #6682 (assigned to stvncode 13:39 UTC); #6684 (assigned to stvncode 13:39 UTC); #6777 (you closed it 13:45 UTC as duplicate of #6776); #6785 (you closed it 14:34 UTC after frontend#3032 split the review key). Dropped 10-21 07:38: #6639 (bot auto-closed 10-21 03:32 UTC after two reminders); #6663 (limitless-code confirmed the DEV app fixes all scenarios (19:02 UTC) and you closed it 22:30 UTC; FtbC + 2.11.0 were set); #6823 (jo-che confirmed on dev and closed it 19:58 UTC). Dropped 10-21 12:40: #6720 (you posted the thanks from the board 09:50 UTC and closed it). Dropped 10-22 07:30: #6819 (closed as completed by OzGav 10-21 22:53 UTC). Dropped 10-22 07:30: #6395 (closed as not planned by musicassistant-bot 10-22 03:32 UTC). Dropped 10-22 09:30: #6772 (closed as completed by MarvinSchenkel 10-22 06:58 UTC). Dropped 10-22 10:00: #6671 (closed as completed by dekiesel 10-22 07:58 UTC). Dropped 10-22 14:30: #6841 (closed as completed by stormsnsnow 10-22 12:20 UTC). Dropped 10-22 14:30: #6844 (closed as completed by OzGav 10-22 12:11 UTC). Dropped 10-22 15:30: #6757 (closed as completed by zosopage1963 10-22 13:12 UTC). Dropped 10-23 07:30: #6023 (closed as completed by OzGav 10-22 16:21 UTC). Dropped 10-23 07:30: #6752 (closed as completed by OzGav 10-23 01:39 UTC). Dropped 10-23 15:30: #6837 (closed as completed by MarvinSchenkel 10-23 12:33 UTC). Dropped 10-23 16:19: #6839 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6833 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6822 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6675 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6748 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6749 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6751 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6758 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6808 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6807 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6793 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6778 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6797 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6774 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6815 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6849 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:30: #6645 (closed as completed by MarvinSchenkel 10-23 14:21 UTC). Dropped 10-26 07:30: #6821 (closed as completed by jo-che 10-24 15:31 UTC). Dropped 10-26 07:30: #6695 (closed as not planned by musicassistant-bot 10-25 03:33 UTC). Dropped 10-26 07:30: #6680 (closed as completed by OzGav 10-25 10:56 UTC). Dropped 10-26 07:30: #6694 (closed as completed by OzGav 10-23 22:53 UTC). Dropped 10-26 07:30: #6672 (closed as completed by OzGav 10-24 11:16 UTC). Dropped 10-26 07:30: #6490 (closed as completed by OzGav 10-24 11:14 UTC). Dropped 10-26 07:30: #6402 (closed as completed by OzGav 10-24 11:10 UTC). Dropped 10-26 07:30: #6299 (closed as completed by OzGav 10-24 11:10 UTC). Dropped 10-26 07:30: #6150 (closed as completed by OzGav 10-24 11:09 UTC). Dropped 10-26 07:30: #6738 (closed as completed by OzGav 10-23 22:50 UTC). Dropped 10-26 07:30: #6806 (closed as completed by Thyraz 10-24 12:41 UTC). Dropped 10-26 07:30: #6812 (closed as completed by OzGav 10-24 21:08 UTC). Dropped 10-26 07:30: #6798 (closed as completed by OzGav 10-24 11:20 UTC). Dropped 10-26 12:30: #6743 (closed as completed by flibustier 10-26 10:44 UTC). Dropped 10-27 07:30: #6685 (closed as not planned by musicassistant-bot 10-27 03:34 UTC). Dropped 10-27 07:30: #6856 (closed as completed by OzGav 10-26 22:51 UTC). Dropped 10-27 07:30: #6891 (closed as completed by OzGav 10-26 20:57 UTC). Dropped 10-27 08:30: #6894 (closed as completed by MarvinSchenkel 10-27 06:53 UTC). Dropped 10-27 15:30: #6882 (closed as completed by AkoreJepade 10-27 13:30 UTC). Dropped 10-27 15:30: #6899 (closed as completed by OzGav 10-27 13:51 UTC). Dropped 10-27 16:30: #6670 (closed as completed by mnestrud 10-27 14:51 UTC). Dropped 10-27 17:30: #6857 (closed as completed by MarvinSchenkel 10-27 16:07 UTC). Dropped 10-28 07:30: #6731 (closed as completed by OzGav 10-28 01:16 UTC). Dropped 10-28 17:30: #6897 (closed as completed by OzGav 10-28 16:06 UTC). Dropped 10-29 07:30: #6889 (closed as completed by OzGav 10-28 22:26 UTC). Dropped 10-29 08:30: #6706 (closed as duplicate by zsmisi 10-29 07:27 UTC). Dropped 10-29 15:30: #6901 (closed as completed by MarvinSchenkel 10-29 14:27 UTC). Dropped 10-29 16:30: #6879 (closed as completed by MarvinSchenkel 10-29 14:37 UTC). Dropped 10-30 07:30: #6728 (closed as not planned by musicassistant-bot 10-30 03:25 UTC). Dropped 10-30 07:30: #6794 (closed as completed by OzGav 10-29 22:23 UTC). Dropped 10-30 15:30: #6628 (closed as completed by OzGav 10-30 13:17 UTC). Closed 10-30 17:45 on release 2.10.9 with a closing comment by you: #6860 (server#7244), #6737 (server#7156), #6419 (server#7160); discussions #6727 (server#7114) and #6594 (server#7168) answered and closed as resolved. Dropped 11-02 07:30: #6602 (closed as completed by OzGav 10-30 22:10 UTC). Dropped 11-02 07:30: #6855 (closed as completed by LesPaul1962 10-31 12:53 UTC). Dropped 11-02 07:30: #6873 (closed as completed by OzGav 10-30 21:53 UTC). Dropped 11-02 07:30: #6870 (closed as completed by robsonke 10-31 07:25 UTC). Dropped 11-02 07:30: #6910 (closed as completed by OzGav 11-02 00:26 UTC). Dropped 11-02 07:30: #6927 (closed as completed by bryanbrews 10-30 22:43 UTC). Dropped 11-02 07:30: core#189474 (closed as completed by zweckj 10-31 06:24 UTC). Dropped 11-02 07:30: #6932 (closed as completed by OzGav 10-30 22:06 UTC). Dropped 11-02 07:30: #6933 (closed as completed by dylan09 10-31 14:51 UTC). Dropped 11-02 11:30: #6872 (closed as completed by OzGav 11-02 09:51 UTC). Dropped 11-02 12:30: #6786 (closed as completed by MarvinSchenkel 11-02 11:11 UTC). Dropped 11-03 13:30: #6975 (closed as completed by OzGav 11-03 11:40 UTC). Dropped 11-03 14:30: #6930 (closed as completed by OzGav 11-03 12:51 UTC). Dropped 11-04 07:30: #6762 (closed as not planned by musicassistant-bot 11-04 03:22 UTC). Dropped 11-04 07:30: #6303 (closed as not planned by musicassistant-bot 11-04 03:22 UTC). Dropped 11-04 07:30: #6799 (closed as not planned by musicassistant-bot 11-04 03:22 UTC). Dropped 11-04 07:30: #6816 (closed as not planned by musicassistant-bot 11-04 03:21 UTC). Dropped 11-04 07:30: #6828 (closed as not planned by musicassistant-bot 11-04 03:21 UTC). Dropped 11-05 07:30: #6817 (closed as not planned by musicassistant-bot 11-05 03:22 UTC). Dropped 11-05 07:30: #6773 (closed as not planned by musicassistant-bot 11-05 03:22 UTC). Dropped 11-05 07:30: #6942 (closed as completed by atomsk2000 11-04 19:04 UTC). Dropped 11-05 09:30: #6990 (closed as completed by OzGav 11-05 08:02 UTC). Dropped 11-06 07:30: #6840 (closed as not planned by musicassistant-bot 11-06 03:21 UTC). Dropped 11-06 07:30: #6847 (closed as not planned by musicassistant-bot 11-06 03:21 UTC). Dropped 11-06 15:30: #7006 (closed as completed by OzGav 11-06 13:51 UTC). Dropped 11-06 16:30: #6991 (closed as completed by OzGav 11-06 14:55 UTC). Dropped 11-06 16:30: #7004 (closed as completed by OzGav 11-06 14:41 UTC). Dropped 11-06 16:30: #7007 (closed as completed by OzGav 11-06 14:53 UTC). Dropped 11-09 07:30: #6836 (closed as completed by davidfi01 11-07 14:02 UTC). Dropped 11-09 07:30: #6512 (closed as not planned by musicassistant-bot 11-07 03:20 UTC). Dropped 11-09 07:30: #3744 (closed as not planned by musicassistant-bot 11-07 03:20 UTC). Dropped 11-09 07:30: #6885 (closed as not planned by musicassistant-bot 11-09 03:23 UTC). Dropped 11-09 12:30: #7039 (closed as completed by OzGav 11-09 11:13 UTC). Dropped 11-10 07:30: #6888 (closed as not planned by musicassistant-bot 11-10 03:21 UTC). Dropped 11-10 07:30: #6887 (closed as not planned by musicassistant-bot 11-10 03:21 UTC). Dropped 11-10 07:30: #7003 (closed as completed by OzGav 11-10 03:06 UTC). Dropped 11-10 10:30: #6922 (closed as completed by slm020 11-10 09:07 UTC). Dropped 11-10 10:30: #7050 (closed as completed by OzGav 11-10 08:32 UTC). Dropped 11-10 15:30: #7035 (closed as completed by konni 11-10 14:18 UTC). Dropped 11-11 15:30: #7057 (closed as completed by OzGav 11-11 13:41 UTC).",
+ "gone": "The 30 issues that shipped in 2.10.5, closed with the release comment: #6585, #6583, #6581, #6579, #6573, #6570, #6567, #6561, #6560, #6550, #6542, #6527, #6523, #6517, #6516, #6511, #6496, #6492, #6491, #6478, #6469, #6463, #6462, #6461, #6440, #6345, #6328, #6323, #6273, #4892. Dropped 10-05 as closed: #6470 (closed by reporter 10-02 (Bandcamp back in search)), #6460 (closed 10-02), #6458 (auto-closed 10-03 (no reply)), #6394 (closed 10-02), #6380 (closed by OzGav 10-03 after menaker12 confirmed on beta), #6338 (closed by reporter 10-03 (workaround holds)). Dropped 10-05 08:40: #6517 (auto-closed when you merged server#6702 at 06:31 UTC; booked Fix to be Confirmed + milestone 2.10.6 from its backport-to-stable label). Booked 10-05 09:40 (not on the board): #6629 FtbC + 2.10.6 (server#6691, backport-to-stable), #6620 FtbC (server#6685, backportable, see follow-ups). Dropped 10-05 10:40: #6635 (closed 06:19 UTC after your 2.11 beta reply). #6026 closed 08:03 UTC by your server#5175 merge; card kept in Fix merged until the bookkeeping is queued. Dropped 10-05 14:00: #6636 (closed by Soukyuu 11:40 UTC after your works-as-designed reply and OzGav's follow-up; going back to LMS). Dropped 10-05 15:40: #6026 (bookkeeping landed 12:40 UTC: Fix to be Confirmed + milestone 2.11.0). Dropped 10-06 09:00: #6559 (closed 06:40 UTC with your reply after the AirConnect removal fixed sync; reporter asked to file new issues); #6224 (closed 06:35 UTC when you merged server#6715; booked Fix to be Confirmed, milestone 2.11.0 was already set (migration, no backport)). Dropped 10-06 09:40: #6373 (you closed it 07:11 UTC when server#6611 merged with backport-to-stable; milestone 2.10.6 was set, I added Fix to be Confirmed); #6440 (you closed it 07:10 UTC after explaining Spotify's 1.1x headroom for crossfades); #6616 (you closed it 07:10 UTC as fixed in 2.11, milestone 2.11.0). Dropped 10-06 12:55: #6617 (assigned to jdaberkow, who is iterating on the Deezer family-profile branch with budius). Dropped 10-06 14:40: #6633 (howels closed it at 12:04 UTC, user error: a duplicate HA entity without volume_level). Dropped 10-06 15:40: #6247 (you milestoned and closed it at 13:21 UTC). #6647 closed 14:06 UTC after frontend#2924 merged. Dropped 10-07 as closed: #6641 (you merged server#6726 17:32 UTC, milestone 2.10.6, closed; already in backport/2.10.6). Dropped 10-07 as closed: #6646 (frontend#2923 merged), #6524 (fixed by frontend#2900). Dropped 10-07 13:40: #4377 (you closed it 10:58 UTC; LaneaLucy replied 11:23 UTC that the internal Snapcast server showed it too). #6613 closed 10-08 by the reporter (PO token 2.0.1 + cookie fixed it). Dropped 10-08 13:40 as closed: #6662 (server#6760 merged 11:26 UTC, auto-closed; I set Fix to be Confirmed; no backport label, but it cherry-picks cleanly onto backport/2.10.6 incl. the aiosonos 0.1.14 bump).; #6611 (closed by the reporter 10-09 06:12 UTC, keeps the opt-out on their fork) Dropped 10-12 07:40: #5723 (OzGav closed it 10-10 00:03 UTC as fixed. The reporter split the player-type part into #6688); #6063 (you closed it 10-10 with the 2.10.6 release comment); #6154 (you closed it 10-10 with the 2.10.6 release comment); #6425 (you closed it 10-10 with the 2.10.6 release comment); #6487 (OzGav closed it 10-09 23:58 UTC after parski confirmed the fix); #6562 (you closed it 10-10 with the 2.10.6 release comment); #6570 (you closed it 10-10 with the 2.10.6 release comment); #6571 (you closed it 10-10 with the 2.10.6 release comment); #6624 (closed after server#5868 + server#6858 (MSX Bridge, backport-to-stable) merged 10-10); #6627 (you closed it with the 2.10.6 release comment. magdalar commented 10-11 16:52 UTC that pause still jumps the progress back on Sonos with Audiobookshelf, mostly cosmetic now (see follow-ups)); #6642 (Annikadk confirmed 2.10.6 fixes it and closed it 10-10); #6648 (you closed it 10-10 with the 2.10.6 release comment); #6658 (dentedbread closed it 10-11 11:48 UTC, no repro on 2.11.0b4); #6669 (you closed it 10-10 with the 2.10.6 release comment); #6676 (OzGav closed it 10-11 11:47 UTC as by design: both editions sit in one Local files source, so a rescan of one file drops the other file's link. Advice is a separate source per edition. Our triage-6676 fix branch was never pushed); #6683 (megawubs closed it 10-09 17:33 UTC: 2.10.6 changed Deezer family accounts to one ARL, and the new ARL works); #6659 (now assigned to OzGav, who is working it with dentedbread). Dropped 10-12 09:40: #6493 (you closed it 07:09 UTC, fixed in 2.11). Dropped 10-12 14:40: #6714 (closed by you after server#6910 merged), #6464 (closed by you after server#6613 merged), #6451 (closed by you after server#6528 merged). #6671 and #6481 closed 10-12. Dropped 10-12 16:40: #6722 (Hypopheralcus fixed the Nextcloud proxy setting after your reply and closed it 13:49 UTC). Dropped 10-13 07:40: #6724 (OzGav closed it 22:53 UTC: 4 GB host OOM, reporter stopped Frigate and Grafana and MA kept running). Dropped 10-13 09:40: #6721 (closed 06:40 UTC, jdaberkow had taken it over). Dropped 10-13 10:40: #6577 (you closed it 08:07 UTC, no flip since the last update; reopen if it happens after an HA integration update). Dropped 10-13 15:40: #6666 (lupurs confirmed 2.10.6 fixed it and closed 12:42 UTC). Dropped 10-14 11:40: #6406 (bot auto-closed 03:31 UTC after two reminders) and #6667 (you closed it 18:14 UTC as a side effect of #6645; server#6968 closed with it). Dropped 10-14 13:40: #6725 (whc2001 confirmed the fix on the DEV add-on and closed it 11:02 UTC; server#6810 backport call moved to follow-ups). Dropped 10-14 15:40: #6643 (Asrem2 traced the Voice PE dropouts to a busy 2.4 GHz Wi-Fi channel, 13 h clean on Sendspin after moving the AP, closed 13:34 UTC). Dropped 10-15 10:15: #6186 (endevour confirmed the latest beta fixes it and closed it 10-14 19:36 UTC); #6547 (bot auto-closed 10-15 03:31 UTC after two reminders); #6732 (you closed it 10-15 07:23 UTC as a duplicate). Dropped 10-19 as closed after the 2.10.7 release: #6759, #6704, #6712, #6655, #6601, #6528, #6744 (you closed them 10-18), #6729 (sydlexius confirmed chrisuthe's fix), #6679 (dekiesel: switching to parallel fixed it). Dropped 10-19 08:38: #6811 (assigned to OzGav 06:37 UTC, he is handling the Sendspin Opus stutter). New #6813 and #6814 (ChrisB85, kiwipaulrob) were assigned to OzGav on arrival, not on the board. Dropped 10-20 07:38: #6407 (bot auto-closed 03:32 UTC after two reminders); #6102 (bot auto-closed 03:32 UTC after two reminders, our draft server#6706 is still open (see follow-ups)); #6002 (bot auto-closed 03:32 UTC after two reminders); #6782 (OzGav closed it 01:24 UTC as a feature request (Jellyfin genres were never implemented)); #6653 (anthonws closed the discussion 21:23 UTC, no time to work on it); #6508 (you assigned marcelveldt 10-20 11:50 UTC). #6673 (you closed it 12:56 UTC after the 2.11 provider sharing reply); #6668 (you closed it 12:50 UTC, resolved with the recommended tagging procedure); #6552 (OzGav closed it 13:21 UTC after sragot confirmed server#6425 fixes it on 2.11.0b5). #6682 (assigned to stvncode 13:39 UTC); #6684 (assigned to stvncode 13:39 UTC); #6777 (you closed it 13:45 UTC as duplicate of #6776); #6785 (you closed it 14:34 UTC after frontend#3032 split the review key). Dropped 10-21 07:38: #6639 (bot auto-closed 10-21 03:32 UTC after two reminders); #6663 (limitless-code confirmed the DEV app fixes all scenarios (19:02 UTC) and you closed it 22:30 UTC; FtbC + 2.11.0 were set); #6823 (jo-che confirmed on dev and closed it 19:58 UTC). Dropped 10-21 12:40: #6720 (you posted the thanks from the board 09:50 UTC and closed it). Dropped 10-22 07:30: #6819 (closed as completed by OzGav 10-21 22:53 UTC). Dropped 10-22 07:30: #6395 (closed as not planned by musicassistant-bot 10-22 03:32 UTC). Dropped 10-22 09:30: #6772 (closed as completed by MarvinSchenkel 10-22 06:58 UTC). Dropped 10-22 10:00: #6671 (closed as completed by dekiesel 10-22 07:58 UTC). Dropped 10-22 14:30: #6841 (closed as completed by stormsnsnow 10-22 12:20 UTC). Dropped 10-22 14:30: #6844 (closed as completed by OzGav 10-22 12:11 UTC). Dropped 10-22 15:30: #6757 (closed as completed by zosopage1963 10-22 13:12 UTC). Dropped 10-23 07:30: #6023 (closed as completed by OzGav 10-22 16:21 UTC). Dropped 10-23 07:30: #6752 (closed as completed by OzGav 10-23 01:39 UTC). Dropped 10-23 15:30: #6837 (closed as completed by MarvinSchenkel 10-23 12:33 UTC). Dropped 10-23 16:19: #6839 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6833 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6822 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6675 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6748 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6749 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6751 (closed as completed by MarvinSchenkel 10-23 14:18 UTC). Dropped 10-23 16:19: #6758 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6808 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6807 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6793 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6778 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6797 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6774 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6815 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:19: #6849 (closed as completed by MarvinSchenkel 10-23 14:19 UTC). Dropped 10-23 16:30: #6645 (closed as completed by MarvinSchenkel 10-23 14:21 UTC). Dropped 10-26 07:30: #6821 (closed as completed by jo-che 10-24 15:31 UTC). Dropped 10-26 07:30: #6695 (closed as not planned by musicassistant-bot 10-25 03:33 UTC). Dropped 10-26 07:30: #6680 (closed as completed by OzGav 10-25 10:56 UTC). Dropped 10-26 07:30: #6694 (closed as completed by OzGav 10-23 22:53 UTC). Dropped 10-26 07:30: #6672 (closed as completed by OzGav 10-24 11:16 UTC). Dropped 10-26 07:30: #6490 (closed as completed by OzGav 10-24 11:14 UTC). Dropped 10-26 07:30: #6402 (closed as completed by OzGav 10-24 11:10 UTC). Dropped 10-26 07:30: #6299 (closed as completed by OzGav 10-24 11:10 UTC). Dropped 10-26 07:30: #6150 (closed as completed by OzGav 10-24 11:09 UTC). Dropped 10-26 07:30: #6738 (closed as completed by OzGav 10-23 22:50 UTC). Dropped 10-26 07:30: #6806 (closed as completed by Thyraz 10-24 12:41 UTC). Dropped 10-26 07:30: #6812 (closed as completed by OzGav 10-24 21:08 UTC). Dropped 10-26 07:30: #6798 (closed as completed by OzGav 10-24 11:20 UTC). Dropped 10-26 12:30: #6743 (closed as completed by flibustier 10-26 10:44 UTC). Dropped 10-27 07:30: #6685 (closed as not planned by musicassistant-bot 10-27 03:34 UTC). Dropped 10-27 07:30: #6856 (closed as completed by OzGav 10-26 22:51 UTC). Dropped 10-27 07:30: #6891 (closed as completed by OzGav 10-26 20:57 UTC). Dropped 10-27 08:30: #6894 (closed as completed by MarvinSchenkel 10-27 06:53 UTC). Dropped 10-27 15:30: #6882 (closed as completed by AkoreJepade 10-27 13:30 UTC). Dropped 10-27 15:30: #6899 (closed as completed by OzGav 10-27 13:51 UTC). Dropped 10-27 16:30: #6670 (closed as completed by mnestrud 10-27 14:51 UTC). Dropped 10-27 17:30: #6857 (closed as completed by MarvinSchenkel 10-27 16:07 UTC). Dropped 10-28 07:30: #6731 (closed as completed by OzGav 10-28 01:16 UTC). Dropped 10-28 17:30: #6897 (closed as completed by OzGav 10-28 16:06 UTC). Dropped 10-29 07:30: #6889 (closed as completed by OzGav 10-28 22:26 UTC). Dropped 10-29 08:30: #6706 (closed as duplicate by zsmisi 10-29 07:27 UTC). Dropped 10-29 15:30: #6901 (closed as completed by MarvinSchenkel 10-29 14:27 UTC). Dropped 10-29 16:30: #6879 (closed as completed by MarvinSchenkel 10-29 14:37 UTC). Dropped 10-30 07:30: #6728 (closed as not planned by musicassistant-bot 10-30 03:25 UTC). Dropped 10-30 07:30: #6794 (closed as completed by OzGav 10-29 22:23 UTC). Dropped 10-30 15:30: #6628 (closed as completed by OzGav 10-30 13:17 UTC). Closed 10-30 17:45 on release 2.10.9 with a closing comment by you: #6860 (server#7244), #6737 (server#7156), #6419 (server#7160); discussions #6727 (server#7114) and #6594 (server#7168) answered and closed as resolved. Dropped 11-02 07:30: #6602 (closed as completed by OzGav 10-30 22:10 UTC). Dropped 11-02 07:30: #6855 (closed as completed by LesPaul1962 10-31 12:53 UTC). Dropped 11-02 07:30: #6873 (closed as completed by OzGav 10-30 21:53 UTC). Dropped 11-02 07:30: #6870 (closed as completed by robsonke 10-31 07:25 UTC). Dropped 11-02 07:30: #6910 (closed as completed by OzGav 11-02 00:26 UTC). Dropped 11-02 07:30: #6927 (closed as completed by bryanbrews 10-30 22:43 UTC). Dropped 11-02 07:30: core#189474 (closed as completed by zweckj 10-31 06:24 UTC). Dropped 11-02 07:30: #6932 (closed as completed by OzGav 10-30 22:06 UTC). Dropped 11-02 07:30: #6933 (closed as completed by dylan09 10-31 14:51 UTC). Dropped 11-02 11:30: #6872 (closed as completed by OzGav 11-02 09:51 UTC). Dropped 11-02 12:30: #6786 (closed as completed by MarvinSchenkel 11-02 11:11 UTC). Dropped 11-03 13:30: #6975 (closed as completed by OzGav 11-03 11:40 UTC). Dropped 11-03 14:30: #6930 (closed as completed by OzGav 11-03 12:51 UTC). Dropped 11-04 07:30: #6762 (closed as not planned by musicassistant-bot 11-04 03:22 UTC). Dropped 11-04 07:30: #6303 (closed as not planned by musicassistant-bot 11-04 03:22 UTC). Dropped 11-04 07:30: #6799 (closed as not planned by musicassistant-bot 11-04 03:22 UTC). Dropped 11-04 07:30: #6816 (closed as not planned by musicassistant-bot 11-04 03:21 UTC). Dropped 11-04 07:30: #6828 (closed as not planned by musicassistant-bot 11-04 03:21 UTC). Dropped 11-05 07:30: #6817 (closed as not planned by musicassistant-bot 11-05 03:22 UTC). Dropped 11-05 07:30: #6773 (closed as not planned by musicassistant-bot 11-05 03:22 UTC). Dropped 11-05 07:30: #6942 (closed as completed by atomsk2000 11-04 19:04 UTC). Dropped 11-05 09:30: #6990 (closed as completed by OzGav 11-05 08:02 UTC). Dropped 11-06 07:30: #6840 (closed as not planned by musicassistant-bot 11-06 03:21 UTC). Dropped 11-06 07:30: #6847 (closed as not planned by musicassistant-bot 11-06 03:21 UTC). Dropped 11-06 15:30: #7006 (closed as completed by OzGav 11-06 13:51 UTC). Dropped 11-06 16:30: #6991 (closed as completed by OzGav 11-06 14:55 UTC). Dropped 11-06 16:30: #7004 (closed as completed by OzGav 11-06 14:41 UTC). Dropped 11-06 16:30: #7007 (closed as completed by OzGav 11-06 14:53 UTC). Dropped 11-09 07:30: #6836 (closed as completed by davidfi01 11-07 14:02 UTC). Dropped 11-09 07:30: #6512 (closed as not planned by musicassistant-bot 11-07 03:20 UTC). Dropped 11-09 07:30: #3744 (closed as not planned by musicassistant-bot 11-07 03:20 UTC). Dropped 11-09 07:30: #6885 (closed as not planned by musicassistant-bot 11-09 03:23 UTC). Dropped 11-09 12:30: #7039 (closed as completed by OzGav 11-09 11:13 UTC). Dropped 11-10 07:30: #6888 (closed as not planned by musicassistant-bot 11-10 03:21 UTC). Dropped 11-10 07:30: #6887 (closed as not planned by musicassistant-bot 11-10 03:21 UTC). Dropped 11-10 07:30: #7003 (closed as completed by OzGav 11-10 03:06 UTC). Dropped 11-10 10:30: #6922 (closed as completed by slm020 11-10 09:07 UTC). Dropped 11-10 10:30: #7050 (closed as completed by OzGav 11-10 08:32 UTC). Dropped 11-10 15:30: #7035 (closed as completed by konni 11-10 14:18 UTC). Dropped 11-11 15:30: #7057 (closed as completed by OzGav 11-11 13:41 UTC). Dropped 11-12 07:30: #6998 (closed as completed by OzGav 11-11 22:27 UTC).",
  "actions_applied_at": "2026-11-09T13:17:40Z",
  "auto_post": {
   "enabled": true
@@ -8700,7 +8760,6 @@
   6996,
   6997,
   7001,
-  7008,
   7012,
   7013,
   7014,
@@ -8722,7 +8781,8 @@
   7049,
   7051,
   7055,
-  7057,
+  7060,
+  7062,
   191548
  ],
  "questions": [
