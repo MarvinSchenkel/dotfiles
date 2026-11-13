@@ -3407,8 +3407,8 @@
    },
    "summary": "Reported by Simanias (dev 10-26, Firefox on macOS, flow mode on a Raumfeld player): a click near the end of the seek bar within ~5 s after a track/stream start sometimes sends position 0 (4 of ~20 clicks); Chromium sent the right position in 13 tries. A server log line in players.cmd_seek confirms the frontend sends 0.",
    "fix": "",
-   "checked": "Not code-checked. Same symptom family as #6798, which your frontend#3031 ('Fix waveform progress bar seeking to the start on click') fixed; this is a Firefox-only, first-seconds remnant. Open frontend#2146 (dmoo500, waveform seek preview) touches the same component.",
-   "plan": "Your component: look at what the seek bar computes in the first seconds after a track start in Firefox (duration/width not ready yet?).",
+   "checked": "Not code-checked. Same symptom family as #6798, which your frontend#3031 ('Fix waveform progress bar seeking to the start on click') fixed; this is a Firefox-only, first-seconds remnant. Open frontend#2146 (dmoo500, waveform seek preview) touches the same component. | Repro try (11-13, blocked): Chrome on dev seeks correctly 20/20; Playwright Firefox won't start on this Mac.",
+   "plan": "Your component: look at what the seek bar computes in the first seconds after a track start in Firefox (duration/width not ready yet?). Unverified lead: PlayerTimeline.vue stopDragging seeks to tempTime, which starts at 0 and is only set in the wrappedCurTimeValue setter, so a valueCommit without a prior update:modelValue (Firefox?) sends 0.",
    "branch": "",
    "diff": "",
    "prs": [],
@@ -3419,7 +3419,8 @@
    "milestone": null,
    "action": "Simanias found a Firefox-only remnant of the seek-to-0 bug your frontend#3031 fixed: within ~5 s of a track start a click sends 0. Take it, or `repro 6890`.",
    "notes": [
-    "10-26 11:30 run: new issue from Simanias with a precise repro and server-side proof. Follow-up to your frontend#3031."
+    "10-26 11:30 run: new issue from Simanias with a precise repro and server-side proof. Follow-up to your frontend#3031.",
+    "11-13 repro backfill: repro blocked: needs a drivable Firefox (desktop Firefox, Linux Playwright Firefox, or Marvin by hand) (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6890.result.md)."
    ],
    "sync": {
     "at": "2026-11-13T10:30:09Z",
@@ -3451,7 +3452,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs a drivable Firefox (desktop Firefox, Linux Playwright Firefox, or Marvin by hand)"
   },
   {
    "n": 6896,
@@ -4883,18 +4885,19 @@
     "pr_draft": false
    },
    "summary": "markxroberts, 2.10.9: MA web UI in WebView on a HiGrace 10\" (Android 13) and Fire HD 10: no minimise button in the full-screen player; dragging the handle reloads the whole page (pull-to-refresh).",
-   "action": "Tablets lost the full-screen close button (phone layout on tablet UAs, #2375/#2473) and swipe-down reloads the page in WebView wrappers. One-line frontend fix: show the chevron when not phone-sized. Check with Marcel? Reply drafted (asks which app).",
-   "ask": "input",
+   "action": "Show the full-screen close chevron when the screen isn't phone-sized instead of hiding it for every mobileLayout.",
+   "ask": "fix",
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that explains it. Tablets get the phone-style full-screen player, where the drag handle replaces the close button. If the app showing Music Assistant reloads the page when you swipe down, there's no way left to close it. We'll look at bringing the close button back on tablets. Which app do you use on these tablets to show Music Assistant (for example the Home Assistant app or a kiosk browser), and does it have a pull-to-refresh setting turned on?",
    "prs": [],
    "fix": "",
-   "checked": "By design since #2375: the chevron renders only when !store.mobileLayout, and mobileLayout includes any tablet UA (store.ts:96-101). PanelDragHandle blocks Chrome's pull-to-refresh but can't stop a wrapper app's native refresh (unverified), leaving no way to close. No duplicate or open PR. A component test 'full-screen player has a tap-to-close control in mobileLayout' would have caught it.",
+   "checked": "By design since #2375: the chevron renders only when !store.mobileLayout, and mobileLayout includes any tablet UA (store.ts:96-101). PanelDragHandle blocks Chrome's pull-to-refresh but can't stop a wrapper app's native refresh (unverified), leaving no way to close. No duplicate or open PR. A component test 'full-screen player has a tap-to-close control in mobileLayout' would have caught it. | Repro (hw, 11-13): lab frontend in Chromium with Fire HD 10 and Android tablet UAs, stable and dev: no close chevron in the full-screen player (desktop UA at the same size has it); wrapper pull-to-refresh not covered.",
    "plan": "Frontend one-liner: show the chevron when the screen isn't phone-sized (v-if=!isPhoneSizedScreen()). Marcel wrote the tablet layout rule (#2473); Steven Travers the drag handle.",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-02 07:30 run: new issue (Opus subagent triage)."
+    "11-02 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6937.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -4926,8 +4929,8 @@
    },
    "regression": false,
    "domains": [],
-   "effort": 15,
-   "repro": "code",
+   "effort": 2,
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours"
   },
@@ -5098,19 +5101,20 @@
     "pr_draft": false
    },
    "summary": "CDrummond (#6602), 2.11.0.dev2026110204: users maA/maB, each with their own OpenSubsonic provider on one Navidrome library. maB saves a queue of their library track as an MA playlist; the track shows greyed out for maB, unless maA shares their provider.",
-   "action": "Real core bug (since #3387, also on stable): builtin playlists store one mapping per domain, picking the alphabetically first Subsonic instance, so the other user's track greys out. Fix: keep one mapping per instance (playlist entries grow a line per account) + test. OK to go (`fix 6964`)? Reply drafted.",
-   "ask": "input",
+   "action": "Keep one mapping per provider instance (not per domain) for the track, artist and album lines when saving a builtin playlist, with a regression test.",
+   "ask": "fix",
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the clear steps. When a track is saved to a Music Assistant playlist, only one Subsonic account is stored per track, and it's whichever account sorts first, not necessarily yours. The second user then sees the track as unavailable, which is why sharing the first provider makes it work. We'll look at storing each account in the playlist entry.",
    "prs": [],
    "fix": "",
-   "checked": "save_as_playlist -> builtin add_playlist_tracks -> library item with mappings for both instances (same item_id). media_item_to_playlist_item keeps one mapping per domain (seen_domains, since #3387); the sort key ends on instance id, so the alphabetically first instance wins, not the saving user's (reproduced in a scratch worktree). On read the stored mapping is 'available' (instance A loaded); frontend itemIsAvailable needs api.providers[instance], which maB lacks -> greyed. #6708/#7246 have no track-availability counterpart. Read-time per-user fix is fragile (shared playlist_tracks cache key). On 2.10.9 too, not a regression. Possibly the same for playlist artwork (unverified). Unit test with two same-domain instances would catch it.",
-   "plan": "PR: keep one mapping per provider instance (not per domain) in media_item_to_playlist_item + regression test. Changes the playlist file content (one line per account); old playlists keep the single mapping (re-save fixes). Reply drafted.",
+   "checked": "save_as_playlist -> builtin add_playlist_tracks -> library item with mappings for both instances (same item_id). media_item_to_playlist_item keeps one mapping per domain (seen_domains, since #3387); the sort key ends on instance id, so the alphabetically first instance wins, not the saving user's (reproduced in a scratch worktree). On read the stored mapping is 'available' (instance A loaded); frontend itemIsAvailable needs api.providers[instance], which maB lacks -> greyed. #6708/#7246 have no track-availability counterpart. Read-time per-user fix is fragile (shared playlist_tracks cache key). On 2.10.9 too, not a regression. Possibly the same for playlist artwork (unverified). Unit test with two same-domain instances would catch it. | Repro (hw, 11-13): dev only, two private filesystem_local instances (not Subsonic): the saved m3u keeps only the alphabetically first instance in #EXTPROV, #EXTARTIST and #EXTALBUM; stable 2.10.9 unverified (different access model).",
+   "plan": "PR: keep one mapping per provider instance (not per domain) in media_item_to_playlist_item + regression test. Changes the playlist file content (one line per account); old playlists keep the single mapping (re-save fixes). Reply drafted. Cover the #EXTARTIST and #EXTALBUM lines too. 'Also on 2.10.9' is unverified.",
    "diff": "",
    "waiting_on": null,
    "notes": [
     "11-02 13:30 run: new issue (Opus subagent triage).",
-    "11-03 07:30 run: OzGav pinged @khers. CDrummond: likely not OpenSubsonic-specific, any two unshared instances of one provider (matches the analysis: per-domain dedup in media_item_to_playlist_item)."
+    "11-03 07:30 run: OzGav pinged @khers. CDrummond: likely not OpenSubsonic-specific, any two unshared instances of one provider (matches the analysis: per-domain dedup in media_item_to_playlist_item).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6964.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -5144,8 +5148,8 @@
    "domains": [
     "builtin"
    ],
-   "effort": 15,
-   "repro": "code",
+   "effort": 2,
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours"
   },
@@ -5166,19 +5170,20 @@
     "pr_draft": false
    },
    "summary": "fuglphoenix, 2.10.9 HA add-on: playing a podcast (or an episode) queues it plus the following episodes; any later episode already played to the end starts at duration-0.5 s and ends at once. Kids' podcast replayed a lot, so most of the queue is unusable unless marked unplayed.",
-   "action": "Your #6503 (since 2.10.5): finished podcast episodes later in the queue resume 0.5 s before their end, because _get_resume_position ignores fully_played. One-check fix + regression test. Go (`fix 6972`)? Backport? Reply drafted.",
-   "ask": "input",
+   "action": "Make _get_resume_position return 0 for a fully played item, with a regression test in test_resume_on_advance.py.",
+   "ask": "fix",
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, your analysis matches the code. Episodes queued after the start episode keep the saved position of a finished play, and moving on in the queue resumes from it. This has been the case since 2.10.5. We'll fix it so a fully played episode starts from the beginning. Until then, starting the episode directly or marking it unplayed avoids it.",
    "prs": [],
    "fix": "",
-   "checked": "_apply_resume_row copies play history onto every episode (fully_played=True, resume_position_ms ~ duration). media_resolver resets only the start episode; queue_loader._get_resume_position never checks fully_played and returns resume-500 ms on advance (controller.py:1731) and play_index (:1289). Introduced by your #6503 (2.10.5). Nothing in 2.10.8..2.10.9 or on dev fixes it (#7292 bookmarks leaves it). No duplicate. A test_resume_on_advance case with a pre-finished item would have caught it.",
+   "checked": "_apply_resume_row copies play history onto every episode (fully_played=True, resume_position_ms ~ duration). media_resolver resets only the start episode; queue_loader._get_resume_position never checks fully_played and returns resume-500 ms on advance (controller.py:1731) and play_index (:1289). Introduced by your #6503 (2.10.5). Nothing in 2.10.8..2.10.9 or on dev fixes it (#7292 bookmarks leaves it). No duplicate. A test_resume_on_advance case with a pre-finished item would have caught it. | Repro (hw, 11-13): lab squeezelite + public podcast feed on stable and dev: fully played later episodes start at resume-0.5 s on next and on natural advance.",
    "plan": "PR: _get_resume_position returns 0 when media_item.fully_played (covers podcasts, audiobook fallback, provider progress) + regression test in test_resume_on_advance.py; optional: playback_tracker.py:793 also updates media_item.fully_played. Backport is your call.",
    "diff": "",
    "waiting_on": null,
    "notes": [
     "11-03 07:30 run: new issue (Opus subagent triage).",
-    "11-03 13:30 run: #6977 is the same resume-position area (explicit seek 0 treated as 'no seek'); one PR could fix both."
+    "11-03 13:30 run: #6977 is the same resume-position area (explicit seek 0 treated as 'no seek'); one PR could fix both.",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6972.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -5210,8 +5215,8 @@
    },
    "regression": false,
    "domains": [],
-   "effort": 15,
-   "repro": "code",
+   "effort": 2,
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours"
   },
@@ -5466,7 +5471,7 @@
     "pr_draft": false
    },
    "summary": "emilbarzin, 2.10.9 HA add-on, Denon Home 400 via HEOS with DLNA output, flow mode off: the track after one longer than ~410 s is cut at 27-31 s. Packet capture: speaker preloads the next /single/ URL (3.06 MB), stops reading ~7 min, then MA ends the response at 6.24 MB. Own code analysis + capture; offered verbose logs.",
-   "checked": "audio_buffer._monitor_inactivity clears a buffer once _last_access_time is >300 s old (checked every 30 s); _last_access_time only refreshes per chunk pull or is_valid(), so a reader stalled on HTTP backpressure never refreshes it. After clear(), _get raises AudioBufferEOF and get_raw_stream breaks, so the speaker gets a short valid track, logged only at VERBOSE. ~410 s threshold: prepare_next_audio_buffer at duration-60 calls is_valid() once, resetting the timer. Scratch repro (stalled reader, timeout 0.3 s) ends at 5/100 chunks; trial fix (count active readers, skip the clear while any are attached) passes it + 149 audio_buffer tests. Since #3507 (Mar 2026), not a regression; not DLNA-specific. #7306-#7308 unrelated (forced_content_length only). Side, unverified: Tidal /tidal-dash/ route lives 300 s + track, cached StreamDetails 600 s, may explain the reporter's 404 after a re-buffer. A unit test (stalled reader past the timeout still gets the whole track) would have caught it.",
+   "checked": "audio_buffer._monitor_inactivity clears a buffer once _last_access_time is >300 s old (checked every 30 s); _last_access_time only refreshes per chunk pull or is_valid(), so a reader stalled on HTTP backpressure never refreshes it. After clear(), _get raises AudioBufferEOF and get_raw_stream breaks, so the speaker gets a short valid track, logged only at VERBOSE. ~410 s threshold: prepare_next_audio_buffer at duration-60 calls is_valid() once, resetting the timer. Scratch repro (stalled reader, timeout 0.3 s) ends at 5/100 chunks; trial fix (count active readers, skip the clear while any are attached) passes it + 149 audio_buffer tests. Since #3507 (Mar 2026), not a regression; not DLNA-specific. #7306-#7308 unrelated (forced_content_length only). Side, unverified: Tidal /tidal-dash/ route lives 300 s + track, cached StreamDetails 600 s, may explain the reporter's 404 after a re-buffer. A unit test (stalled reader past the timeout still gets the whole track) would have caught it. | Repro try (11-13, blocked): lab gmediarender opens the next URL only ~1 s before the track ends, so the >300 s stalled reader never happens.",
    "plan": "PR: count readers in get_raw_stream (try/finally), skip the inactivity clear while any are attached + regression test. Core streams buffer lifetime, so check with Marcel (#3507/#4294 author). Tidal DASH route lifetime as a separate follow-up.",
    "action": "Note: the bug is core (audio_buffer inactivity clear), not DLNA-specific, so it hits any non-flow player that preloads and stalls; OzGav labelled it low-priority DLNA. Reporter also lists HEOS flow-mode problems (bit-perfect breaks, 3 s lead stutter) as separate issues. Go on the reader-count fix (`fix 6979`) or ask Marcel? Reply drafted.",
    "ask": "input",
@@ -5479,7 +5484,8 @@
    "notes": [
     "11-03 13:30 run: new issue (Opus subagent triage): reproduced in a scratch test.",
     "11-03 14:30 run: OzGav asked why DLNA instead of HEOS and called DLNA fixes low priority (also asked not to reply with AI). emilbarzin: moved off HEOS because HEOS forces flow mode: bit-perfect sample-rate breaks (13-50 s pauses) and start stutter with the 3 s NEAR_REALTIME lead; Atmos regressed earlier on HEOS. Asks whether to file the HEOS issues separately.",
-    "11-03 15:30 run: OzGav: MA has only ever played stereo; around 9 Sep Tidal started sending Atmos streams that failed to decode, so MA now requests the stereo versions. Told the reporter to file the HEOS problems as separate issues. The core buffer fix question is unchanged."
+    "11-03 15:30 run: OzGav: MA has only ever played stereo; around 9 Sep Tidal started sending Atmos streams that failed to decode, so MA now requests the stereo versions. Told the reporter to file the HEOS problems as separate issues. The core buffer fix question is unchanged.",
+    "11-13 repro backfill: repro blocked: needs a renderer that opens the next track early and stalls (HEOS/Denon on DLNA, flow mode off) (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6979.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -5515,7 +5521,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs a renderer that opens the next track early and stalls (HEOS/Denon on DLNA, flow mode off)"
   },
   {
    "n": 6977,
@@ -5772,7 +5779,7 @@
     "pr_draft": false
    },
    "summary": "marklam, 2.10.8 Docker on a Rock64 with the DB on a USB HDD, large analysed library: opening Settings > System > Audio Analysis locks the server with heavy random reads. Adding a covering index (item_id, provider, aa_provider_domain, media_type, analysis_version) fixed it locally.",
-   "checked": "Page calls audio_analysis/coverage per provider in parallel; each runs analysed, pending (NOT EXISTS checking analysis_version) and stale (analysis_version IS NULL OR < v) counts. Stable schema puts analysis_version after the large analysis_data blob with only the UNIQUE autoindex, so reading it walks the overflow chain (versions 0/1 are stored in the header, so Smart Fades at version 3 is the expensive one). On 2.10.x this runs on the main library connection, blocking everything; background scan candidates query has the same cost. Since server#3851 (May 2026), not a regression. Dev: #6377 separate audio_analysis.db connection + #6379 version before payload, much cheaper but still no index. Synthetic DB (6000 tracks): stable ~2.4 GB reads per Smart Fades call, dev ~90 MB, with the index <3 MB (covering index scans). An EXPLAIN QUERY PLAN unit test would have caught it.",
+   "checked": "Page calls audio_analysis/coverage per provider in parallel; each runs analysed, pending (NOT EXISTS checking analysis_version) and stale (analysis_version IS NULL OR < v) counts. Stable schema puts analysis_version after the large analysis_data blob with only the UNIQUE autoindex, so reading it walks the overflow chain (versions 0/1 are stored in the header, so Smart Fades at version 3 is the expensive one). On 2.10.x this runs on the main library connection, blocking everything; background scan candidates query has the same cost. Since server#3851 (May 2026), not a regression. Dev: #6377 separate audio_analysis.db connection + #6379 version before payload, much cheaper but still no index. Synthetic DB (6000 tracks): stable ~2.4 GB reads per Smart Fades call, dev ~90 MB, with the index <3 MB (covering index scans). An EXPLAIN QUERY PLAN unit test would have caught it. | Repro try (11-13, blocked): stable lab server shows the query shape (SCAN audio_analysis, ~62 overflow pages per smart_fades row) but 12 tracks answer in 4 ms.",
    "plan": "Dev PR: CREATE INDEX IF NOT EXISTS on audio_analysis(item_id, provider, aa_provider_domain, media_type, analysis_version) in create_analysis_tables (runs every open, no schema bump). Backport to 2.10.x needs a startup migration and pays one full chain walk; lean no.",
    "action": "Real perf bug (since #3851): the audio analysis coverage counts read analysis_version behind the blob without an index and, on 2.10.x, block the main DB connection. The reporter's covering index cuts reads from ~2.4 GB to <3 MB (synthetic). Dev already split the DB (#6377/#6379) but still has no index. Go on the dev index PR (`fix 6987`)? Backport? Reply drafted (asks to try 2.11.0b7).",
    "ask": "input",
@@ -5783,7 +5790,8 @@
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-04 13:30 run: new issue (Opus subagent triage): measured on a synthetic DB."
+    "11-04 13:30 run: new issue (Opus subagent triage): measured on a synthetic DB.",
+    "11-13 repro backfill: repro blocked: needs thousands of analysed tracks on a slow disk (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6987.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -5817,7 +5825,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs thousands of analysed tracks on a slow disk"
   },
   {
    "n": 7002,
@@ -7379,12 +7388,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that's enough to go on. Your log shows the Chromecast Audios are found through manually added IP addresses rather than normal discovery. That route likely reports them as display-capable, so they slip past the audio-only filter. This needs a code change on our side; no more logs needed.",
    "prs": [],
    "fix": "",
-   "checked": "Filter only checks cast_type != CHROMECAST. The audios come in via manual IPs (known_hosts); pychromecast's host path sets the type from display_supported, default True, while mDNS maps those models to audio. Same on 2.10.9. Unit-testable (host-path CastInfo).",
-   "plan": "Small PR: also skip models pychromecast lists as audio/group, or require display_supported explicitly.",
+   "checked": "Filter only checks cast_type != CHROMECAST. The audios come in via manual IPs (known_hosts); pychromecast's host path sets the type from display_supported, default True, while mDNS maps those models to audio. Same on 2.10.9. Unit-testable (host-path CastInfo). | Repro try (11-13, blocked): bench Nest Mini sends display_supported:false, so no dashboard appears even via manual IP.",
+   "plan": "Small PR: also skip models pychromecast lists as audio/group, or require display_supported explicitly. Root cause is narrower: manual IP plus firmware that omits display_supported (pychromecast defaults it to True).",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-09 07:30 run: new issue (Opus subagent triage)."
+    "11-09 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: repro blocked: needs a Chromecast Audio or 1st gen Home Mini (firmware that omits display_supported) (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7018.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -7421,7 +7431,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs a Chromecast Audio or 1st gen Home Mini (firmware that omits display_supported)"
   },
   {
    "n": 7017,
@@ -7507,18 +7518,19 @@
     "pr_draft": false
    },
    "summary": "randybell, 2.10.9 add-on: in a WiiM group, a muted speaker unmutes when the group volume changes from the MA UI. Compares to #5098 (Sendspin, fixed in 2.8).",
-   "action": "Likely WiiM firmware unmuting on an HTTP volume command. Confirm on your WiiM hardware; small provider fix after. Reply drafted (asks whether the speaker's own volume change also unmutes).",
-   "ask": "input",
+   "action": "Re-apply mute after volume_set on a muted WiiM (or use UPnP SetVolume if that keeps mute), with a test.",
+   "ask": "fix",
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks. One check to narrow this down: with one WiiM muted, if you change only that speaker's own volume (not the group), does it unmute as well?",
    "prs": [],
    "fix": "",
-   "checked": "MA doesn't unmute natively muted players on group volume; WiiM volume_set sends HTTP setPlayerCmd:vol while mute is UPnP SetMute, so firmware likely unmutes on a volume command (unconfirmed). Lab check possible with WiiM members.",
+   "checked": "MA doesn't unmute natively muted players on group volume; WiiM volume_set sends HTTP setPlayerCmd:vol while mute is UPnP SetMute, so firmware likely unmutes on a volume command (unconfirmed). Lab check possible with WiiM members. | Repro (hw, 11-13): bench WiiM Ultra alone and in a mixed sync group, stable and dev: the firmware clears mute on any HTTP volume command, even at the same level.",
    "plan": "Hardware check on your WiiM (Mancave); fix: re-apply mute after volume_set or use UPnP SetVolume.",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-09 07:30 run: new issue (Opus subagent triage)."
+    "11-09 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7015.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -7552,8 +7564,8 @@
    "domains": [
     "wiim"
    ],
-   "effort": 15,
-   "repro": "code",
+   "effort": 2,
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours"
   },
@@ -7714,20 +7726,21 @@
     "pr_draft": false
    },
    "summary": "schildbach, 2.11.0b8 Docker: ~4 s tracks (Coldplay 'G') stay in Never/Rarely played and never show in Recently played. Also says the diagnostics download button doesn't work.",
-   "action": "Old core rule: plays under 5 s are dropped, so very short tracks never count. OzGav is asking for logs; the drafted reply explains it needs none. Small playback-tracker fix, threshold is your call. Download-button side bug split out to desktop-app#250.",
-   "ask": "input",
+   "action": "Lower the 5 s played floor for short tracks with ~1 s tolerance against the last elapsed report, plus a tracker regression test.",
+   "ask": "fix",
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, no diagnostics needed for this one. Music Assistant ignores any track that played for less than 5 seconds (this is there to filter out skips), so a 4 second track never gets recorded as played. That's why it stays in Never / Rarely played and never shows up in Recently played.",
    "prs": [],
    "fix": "",
-   "checked": "seconds_played < 5 returns early (filters the 0 s bounce), so a 4 s track is never marked played; the not-current branch truncates to 75% < 90%. Since #4509, not a regression. Unit-testable. Side flag: diagnostics download broken on b8? unreported.",
-   "plan": "Core PR: floor min(5, duration - 1) (> 0) and 1 s tolerance in the not-current branch; you pick the threshold.",
+   "checked": "seconds_played < 5 returns early (filters the 0 s bounce), so a 4 s track is never marked played; the not-current branch truncates to 75% < 90%. Since #4509, not a regression. Unit-testable. Side flag: diagnostics download broken on b8? unreported. | Repro (hw, 11-13): lab squeezelite on stable and dev: a 4 s track plays to the end but last_played stays 0; the player's last elapsed report was 3.1-3.5 s.",
+   "plan": "Core PR: floor min(5, duration - 1) (> 0) and 1 s tolerance in the not-current branch; you pick the threshold. Last elapsed for a 4 s track was 3.07-3.47 s, so allow ~1 s tolerance against the last report (or use streamed seconds) rather than relying on min(5, duration-1) alone.",
    "diff": "",
    "waiting_on": null,
    "notes": [
     "11-09 07:30 run: new issue (Opus subagent triage).",
     "11-10 10:30 run: OzGav asked twice for logs; reporter: the diagnostics download button doesn't react (separate bug), attached a 4 s silent test file as a repro. The 5 s floor explains it without logs, so the drafted reply (no diagnostics needed) now also answers OzGav's ask.",
-    "11-10 11:30 run: reporter split the download-button problem into music-assistant/desktop-app#250 (so it's the desktop app, not the web frontend)."
+    "11-10 11:30 run: reporter split the download-button problem into music-assistant/desktop-app#250 (so it's the desktop app, not the web frontend).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7012.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -7758,8 +7771,8 @@
    },
    "regression": false,
    "domains": [],
-   "effort": 15,
-   "repro": "code",
+   "effort": 2,
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours"
   },
@@ -8246,18 +8259,19 @@
     "pr_draft": false
    },
    "summary": "timcappalli, 2.10.9 HA add-on: enters /ssl/fullchain.pem and /ssl/privkey.pem in Settings > System > Webserver, Verify says 'Invalid certificate or key format'; files exist with valid PEM headers. Points to #6551 (same, closed after re-entering paths).",
-   "action": "Real since 2.10.0 (#5035): Verify reads the saved config, not the form; with nothing saved it gets str(None) = 'None', skips the 'both required' check and fails to parse it as PEM. Diagnostics show the SSL settings were never saved. Small server PR (treat None as empty, 'save first' message) + a design question for Marcel: should the frontend save a dirty form before running a config action? Reply drafted (save, then verify).",
-   "ask": "input",
+   "action": "Treat an unsaved certificate/key as empty in handle_config_action and answer 'save first' instead of verifying the string 'None'.",
+   "ask": "fix",
    "badges": [],
    "prs": [],
    "diff": "",
    "waiting_on": null,
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, the diagnostics helped. The Verify button checks the saved settings, not what's typed in the form. Your diagnostics show the SSL settings were never saved, so Verify had nothing real to check, and the error message is misleading. Could you enter both paths, press Save, then open the Webserver settings again and press Verify? Once SSL is on, the server only answers on https, so you'll need to reopen it with an https:// address. Let us know if Verify still fails after saving.",
    "fix": "handle_config_action: str(self.get_config_value(CONF_SSL_CERTIFICATE) or '') and the same for the key (as setup does at :424); message 'Save the certificate and private key first, then press Verify'; 'save first' line in the verify_ssl description. Unit test: verify_ssl with unsaved config.",
-   "checked": "Reproduced the PEM lib error with 'None' content. Add-on maps ssl:ro; load_cert_chain accepts full chain, PKCS#8 RSA/EC and CRLF. ssl.py unchanged since 2.10.9 except #6771. No PR; #6551 same cause. Unit test would have caught it.",
+   "checked": "Reproduced the PEM lib error with 'None' content. Add-on maps ssl:ro; load_cert_chain accepts full chain, PKCS#8 RSA/EC and CRLF. ssl.py unchanged since 2.10.9 except #6771. No PR; #6551 same cause. Unit test would have caught it. | Repro (hw, 11-13): lab server on stable 2.10.9 and dev: Verify with nothing saved fails with the PEM format error, after saving the same files it passes.",
    "plan": "Small server PR; raise 'save before action' with Marcel (affects every config action). Owner: core webserver (Marcel wrote #5035).",
    "notes": [
-    "11-10 15:30 run: new issue (Opus subagent triage)."
+    "11-10 15:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7051.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -8288,8 +8302,8 @@
    },
    "regression": false,
    "domains": [],
-   "effort": 15,
-   "repro": "code",
+   "effort": 2,
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours"
   },
@@ -8323,10 +8337,11 @@
    "waiting_on": null,
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the clear report. The Home Assistant integration in 2026.11.1 only checks the \"Expose this player to Home Assistant\" setting when MA announces a player, not whether the player is enabled. A fix that also skips and cleans up disabled players was merged in Home Assistant core (home-assistant/core#190248); it isn't in 2026.11.1. On the MA side we found that disabled players are still announced at startup, and we'll look at that separately. Until then, turning off \"Expose this player to Home Assistant\" for the MediaMonkey player should keep it out of HA. Could you let us know if that works?",
    "fix": "register(): check the config-based player.enabled instead of player.state.enabled (state still has the model default True at that point). Unit test: register with disabled config, assert no PLAYER_ADDED.",
-   "checked": "Scratch unit test on dev: disabled player registered, PLAYER_ADDED sent, players/all empty. Same on 2.10.8/2.10.9. Player-split PRs target feature/player-split and keep the same check. No duplicates. Lab doesn't run HA.",
-   "plan": "Small core PR or fold into player split (Marcel).",
+   "checked": "Scratch unit test on dev: disabled player registered, PLAYER_ADDED sent, players/all empty. Same on 2.10.8/2.10.9. Player-split PRs target feature/player-split and keep the same check. No duplicates. Lab doesn't run HA. | Repro (hw, 11-13): lab DLNA universal player on stable and dev: disabled player sent as player_added (enabled=False) after a restart and logged as registered; only that player type tested.",
+   "plan": "Small core PR or fold into player split (Marcel). register() sits in the players controller the player split rewrites, so Marcel's call.",
    "notes": [
-    "11-11 07:30 run: new issue (Opus subagent triage)."
+    "11-11 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7055.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -8375,9 +8390,9 @@
     }
    ],
    "effort": 15,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
-   "fix_owner": "ours"
+   "fix_owner": "other"
   },
   {
    "n": 7060,
@@ -8402,12 +8417,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the frame capture, it made this easy to follow. Your reading matches the code. Right after a skip the server re-reads the queue position from what the Cast device reports. At that moment the device has only just been sent the new stream and still reports the old one, so the queue points back at the old item until the device catches up. This is in the server, not the UI, and it has been like this since 2.10.0.",
    "prs": [],
    "fix": "",
-   "checked": "play_media on Cast only sends LOAD and doesn't set current_media; the player is already PLAYING so the wait is skipped, transitioning clears and the tracker parses the old stream URL (old queue_item_id, old elapsed). Code since #5075 (2.10.0), unchanged on dev 49e9926690. Players that set current_media in play_media avoid it. No PR touches it. Unit test (rotate session, report old URL, index holds) or a lab Cast check sampling current_item after Next would catch it.",
+   "checked": "play_media on Cast only sends LOAD and doesn't set current_media; the player is already PLAYING so the wait is skipped, transitioning clears and the tracker parses the old stream URL (old queue_item_id, old elapsed). Code since #5075 (2.10.0), unchanged on dev 49e9926690. Players that set current_media in play_media avoid it. No PR touches it. Unit test (rotate session, report old URL, index holds) or a lab Cast check sampling current_item after Next would catch it. | Repro (hw, 11-13): bench Nest Mini on stable and dev, 6 of 6 skips: QUEUE_UPDATED goes back to the old item with old elapsed at +1.0 s for 0.55-0.75 s. Plain library tracks, not YTM-specific.",
    "plan": "Core tracker fix: ignore a stream URL whose session segment differs from queue.session_id. Core-creep rule: ask before writing it (Marcel's area).",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-12 07:30 run: new issue (Opus subagent triage)."
+    "11-12 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced on a running stack (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7060.result.md)."
    ],
    "effort": 15,
    "regression": false,
@@ -8442,9 +8458,9 @@
     },
     "checklist": null
    },
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
-   "fix_owner": "ours"
+   "fix_owner": "other"
   },
   {
    "n": 7065,
