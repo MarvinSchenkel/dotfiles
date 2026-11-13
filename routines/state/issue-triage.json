@@ -9215,7 +9215,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Squeezebox Radio freezes after 1-3 h: MA keeps 'playing' with a frozen position (no stall detection, underrun never resumed)",
-   "col": "info",
+   "col": "cantfix",
    "area": "aioslimproto client.py:304,636,899-912; server providers/squeezelite/player.py:431,551-570; provider.py:70-73",
    "since": "2026-11-13 13:30",
    "last": "OzGav 2026-11-13 12:09",
@@ -9227,9 +9227,9 @@
     "pr_draft": false
    },
    "summary": "wilfriedm02100-glitch, 2.10.9 add-on, Squeezebox Radio (community fw 9.0.1): after 1-3 h audio stops, MA/HA keep 'playing' with frozen position, keys dead; sometimes unavailable ~39 s then reconnects. Stable on LMS. Started before 2.10.9. OzGav asked for a Verbose log.",
-   "action": "Repro session running (MA side on slim-1: starve the stream, pause the container). OzGav's Verbose-log ask covers the reporter side. Nothing for you yet.",
-   "ask": null,
-   "effort": null,
+   "action": "Reproduced on stable and dev (MA side): after an output underrun MA keeps 'playing' with a frozen position and never rebuffers, and after a reconnect the queue stays idle. Fix spans aioslimproto (release) + server: hand to Marcel, or plan it? Side: Verbose needs a restart, and a stable provider-reload hang.",
+   "ask": "input",
+   "effort": 15,
    "regression": false,
    "domains": [
     "squeezelite"
@@ -9244,22 +9244,25 @@
    "reply": "",
    "prs": [],
    "fix": "",
-   "checked": "Radio answered heartbeats with a non-advancing position ~10 min before the 10 s receive timeout dropped it; MA has no frozen-position detection; STMo underrun -> BUFFERING shown as PLAYING, and aioslimproto's autostart recovery calls play() which returns unless paused, so nothing resumes (LMS rebuffers). Hypothesis. Debug only logs aioslimproto at INFO; Verbose needed. No duplicate (#6800 different).",
-   "plan": "If Verbose shows STMo around the freeze: aioslimproto fix to rebuffer and resume after an output underrun (LMS behaviour), plus MA-side stall detection.",
+   "checked": "Radio answered heartbeats with a non-advancing position ~10 min before the 10 s receive timeout dropped it; MA has no frozen-position detection; STMo underrun -> BUFFERING shown as PLAYING, and aioslimproto's autostart recovery calls play() which returns unless paused, so nothing resumes (LMS rebuffers). Hypothesis. Debug only logs aioslimproto at INFO; Verbose needed. No duplicate (#6800 different). | Repro (hw, 11-13, lab stable 2.10.9 + dev, software squeezelite slim-1, lab ICY radio): blocking only the stream port 60 s -> STMo underrun, MA stays 'playing' with elapsed frozen (29.6) for 107 s of silence and does nothing; squeezelite resumed by itself. Pausing the player container 40 s -> unavailable after ~10 s, reconnects, queue left idle (no resume).",
+   "plan": "aioslimproto (Marcel, release + pin): rebuffer/resume after an output underrun like LMS. Server: detect 'playing' with a frozen position and recover; resume the queue when a player reconnects mid-session. Separate small items: apply the Squeezelite log level without restart; look at the stable provider-reload hang. Lab check: starve the stream port, assert MA leaves 'playing' or rebuffers, and that the queue resumes after a reconnect.",
    "diff": "",
-   "waiting_on": "user",
-   "repro": "code",
+   "waiting_on": null,
+   "repro": "hw",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3Ad5ff455c-a628-42e0-844d-e2bdd9ef8bef",
     "title": "Repro: Squeezelite player stays playing with frozen position",
     "kind": "repro",
     "at": "2026-11-13 13:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3Ad5ff455c-a628-42e0-844d-e2bdd9ef8bef"
    },
    "notes": [
-    "11-13 13:30 run: new issue (Opus subagent triage). Repro session started."
-   ]
+    "11-13 13:30 run: new issue (Opus subagent triage). Repro session started.",
+    "11-13 repro result: hw on both refs (MA side; the Radio-specific non-recovery needs the real device). Side findings: Squeezelite Verbose only reaches aioslimproto after an MA restart (small UX bug); on stable config/providers/reload for Squeezelite hung (30 s timeout) twice and once left the reconnected player unregistered."
+   ],
+   "fix_size": "L",
+   "fix_owner": "other"
   }
  ],
  "design": [
@@ -9653,6 +9656,7 @@
   7069,
   7080,
   7083,
+  7084,
   7085
  ],
  "questions": [
