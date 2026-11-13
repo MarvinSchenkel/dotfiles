@@ -5054,13 +5054,14 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nTo add to OzGav's answer: playlists you create in Music Assistant don't record when an item was added, for tracks either, so \"Date added\" keeps the playlist order in both directions for any item in them.",
    "prs": [],
    "fix": "",
-   "checked": "Sorting is server-side (playlist_tracks -> apply_listing). _date_added returns 0.0 for None, stable sort keeps playlist order in both directions. Builtin playlists never set date_added for any item (m3u stores no added time), so 'Date added' is a no-op in every MA playlist, tracks too. Episodes have no library table. Server default is POSITION; the frontend's only quick chip is TIMESTAMP_ADDED, which is why it looks like the default. 2.11-only (sorting.py new). No duplicate/PR. Unit test 'each offered sort changes a builtin playlist's order' would catch it.",
+   "checked": "Sorting is server-side (playlist_tracks -> apply_listing). _date_added returns 0.0 for None, stable sort keeps playlist order in both directions. Builtin playlists never set date_added for any item (m3u stores no added time), so 'Date added' is a no-op in every MA playlist, tracks too. Episodes have no library table. Server default is POSITION; the frontend's only quick chip is TIMESTAMP_ADDED, which is why it looks like the default. 2.11-only (sorting.py new). No duplicate/PR. Unit test 'each offered sort changes a builtin playlist's order' would catch it. | Repro (hw, 11-13): lab dev, MA playlist with 3 tone tracks added one at a time: timestamp_added asc and desc both return playlist order, name sort works; the stored m3u has no added time.",
    "plan": "Design: (a) store an added time in each builtin m3u entry (EXTMA) and map it to date_added, or (b) don't offer TIMESTAMP_ADDED for MA playlists (sort options are per ListingType today). Reply drafted.",
    "diff": "",
    "waiting_on": null,
    "notes": [
     "11-02 13:30 run: new issue (Opus subagent triage).",
-    "11-02 14:30 run: OzGav explained episodes aren't in the DB (no date added) and that the 'Date added' chip is a shortcut, not active; chips are being removed in the beta. Draft trimmed to the remaining point (no added time in MA playlists for any item)."
+    "11-02 14:30 run: OzGav explained episodes aren't in the DB (no date added) and that the 'Date added' chip is a shortcut, not active; chips are being removed in the beta. Draft trimmed to the remaining point (no added time in MA playlists for any item).",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6965.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -5095,7 +5096,7 @@
     "builtin"
    ],
    "effort": 30,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours"
   },
@@ -5938,13 +5939,14 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed log, that helps a lot. Apple's server times out on the second page every time while the first page loads fine. That points at something in that part of your library tripping Apple's side, not at rate limiting. Right now one page failing stops the whole track sync, and we're looking at a fallback for that.\n\nOne question: did anything change around November 3? For example an MA update, or a batch of songs added to your Apple Music library?\n\nThe genre scanner error is a separate problem, and we'll track it on its own.",
    "prs": [],
    "fix": "",
-   "checked": "504 -> ResourceTemporarilyUnavailable, 8 retries on 1-64 s backoff; iter_all_items has no fallback, so one page aborts the listing. Track pages are 100 with include=catalog,albums,artists + include[songs]=artists,albums (#6990, 2.10.7). Same page failing for hours, no 429s: Apple's gateway choking on items 100-199 with expanded includes, not throttling. No dev change in paging (#6998/#6994 unrelated). Side bug: genre mapping scanner fails with 'query contains a null character' because genres.py:1786-1790 pastes raw genre names into SQL (NUL in a genre name); also on 2.10.9; unit-testable.",
+   "checked": "504 -> ResourceTemporarilyUnavailable, 8 retries on 1-64 s backoff; iter_all_items has no fallback, so one page aborts the listing. Track pages are 100 with include=catalog,albums,artists + include[songs]=artists,albums (#6990, 2.10.7). Same page failing for hours, no 429s: Apple's gateway choking on items 100-199 with expanded includes, not throttling. No dev change in paging (#6998/#6994 unrelated). Side bug: genre mapping scanner fails with 'query contains a null character' because genres.py:1786-1790 pastes raw genre names into SQL (NUL in a genre name); also on 2.10.9; unit-testable. | Repro try (11-13, blocked): the lab's apple-a set is a small test library; the 504 is data-specific upstream. The no-fallback paging and the genre NUL bug are unit-testable.",
    "plan": "Design (your provider): on a 504 that exhausts retries, refetch that window in smaller chunks (10x10), and for a single failing item drop include[songs] and use the per-track detail path; skipping would delete tracks from the library. Separate issue for the genre NUL / unbound SQL.",
    "diff": "",
    "waiting_on": null,
    "notes": [
     "11-06 07:30 run: new issue (Opus subagent triage).",
-    "11-09 07:30 run: Reporter reproduced on 2.11.0b8 too; same page (offset 100) since 11-03."
+    "11-09 07:30 run: Reporter reproduced on 2.11.0b8 too; same page (offset 100) since 11-03.",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7001.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -5981,7 +5983,8 @@
    "effort": 45,
    "repro": "code",
    "fix_size": "M",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs an Apple Music account with a very large library where Apple's gateway 504s on a me/library/songs page"
   },
   {
    "n": 6997,
@@ -7473,12 +7476,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this is a real gap. When playback starts while the speaker is off, the start fails and isn't retried once the speaker comes online. Until that's fixed, could you check whether this gets it going after powering the speaker on: stop AirPlay on the iPhone, wait about 15 seconds, then start it again?",
    "prs": [],
    "fix": "",
-   "checked": "Log: 'An empty group cannot play media' in _start_playback; start only on MA_PLAY_BEGIN, failed play_media never retried; shairport stays active until 10 s silence so no new event. #7435 (dev) powers on power-controlled players in play_media, may cover single players. Unit-testable.",
-   "plan": "Design: retry _start_playback when the target becomes available during an active session vs hiding the receiver; overlaps player-split work.",
+   "checked": "Log: 'An empty group cannot play media' in _start_playback; start only on MA_PLAY_BEGIN, failed play_media never retried; shairport stays active until 10 s silence so no new event. #7435 (dev) powers on power-controlled players in play_media, may cover single players. Unit-testable. | Repro (hw, 11-13): lab stable + dev, receiver on a sync group with lab-slim-1, cliairplay RAOP sender as iPhone: speaker off -> 'An empty group cannot play media', speaker back on -> nothing restarts (group idle, sender still streaming); stop/wait/reconnect works.",
+   "plan": "Design: retry _start_playback when the target becomes available during an active session vs hiding the receiver; overlaps player-split work. Repro: on a single player bound directly the failure differs: the reconnecting squeezelite re-registers under its default name, the receiver restarts its daemon for the rename and drops the sender session, so a retry-on-availability fix wouldn't cover that path (needs the rename not to restart the daemon).",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-09 07:30 run: new issue (Opus subagent triage)."
+    "11-09 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7017.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -7513,7 +7517,7 @@
     "airplay_receiver"
    ],
    "effort": 30,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours"
   },
@@ -7683,12 +7687,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks. The AirPlay Receiver source is hidden from \"Select source\" once something else plays, because Music Assistant can't start an AirPlay stream itself. Could you check whether this brings it back without removing the plugin: stop AirPlay on the iPhone, wait about 15 seconds, then connect and play again?",
    "prs": [],
    "fix": "",
-   "checked": "Receiver source is passive; frontend lists passive sources only while active, so 'Select source' disappears. iPhone session keeps shairport active (10 s), so a quick reconnect sends no new MA_PLAY_BEGIN. Backend select_source would work. Unit test on source flags or lab receiver scenario.",
-   "plan": "Design: report the source selectable while a client session is live, or show passive sources with a live session in the frontend.",
+   "checked": "Receiver source is passive; frontend lists passive sources only while active, so 'Select source' disappears. iPhone session keeps shairport active (10 s), so a quick reconnect sends no new MA_PLAY_BEGIN. Backend select_source would work. Unit test on source flags or lab receiver scenario. | Repro (hw, 11-13): lab stable 2.10.10 + dev, AirPlay Receiver on a Sendspin sync group with a pyatv RAOP sender: after select_source to the queue, the ⋮ menu drops 'Select source' (the frontend filter hides the passive receiver), while API select_source back to the receiver still works.",
+   "plan": "Design: report the source selectable while a client session is live, or show passive sources with a live session in the frontend. Repro: the server still lists the receiver and switching back works, so only the frontend hides it; either way the server must expose whether a client session is live, since passive alone can't tell. Lab can build a receiver scenario with pyatv atvremote --protocol raop.",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-09 07:30 run: new issue (Opus subagent triage)."
+    "11-09 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7013.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -7723,7 +7728,7 @@
     "airplay_receiver"
    ],
    "effort": 30,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours"
   },
