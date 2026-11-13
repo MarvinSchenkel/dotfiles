@@ -9059,8 +9059,8 @@
    "n": 7083,
    "repo": "music-assistant/support",
    "discussion": false,
-   "title": "ARD Sounds: account login always fails on 2.10.9; the setup dialog hides Google's real error code",
-   "col": "info",
+   "title": "ARD Sounds: account login fails because Google answers QUOTA_EXCEEDED to MA's password sign-in (hidden behind the generic error)",
+   "col": "cantfix",
    "area": "server providers/ard_audiothek/__init__.py:99-122 (_login, Firebase signInWithPassword); stable setup_flow.py:38, dev models/setup_flow.py:231 (LoginFailed translation hides the message)",
    "since": "2026-11-13 12:30",
    "last": "musicassistant-bot 2026-11-13 11:14",
@@ -9072,33 +9072,36 @@
     "pr_draft": false
    },
    "summary": "schuelli238, 2.10.9 add-on: ARD Sounds with an ARD account always shows 'Anmeldung fehlgeschlagen' though the login works on the ARD website; tried + alias and simple passwords. Nothing logged at DEBUG. Setup without an account works.",
-   "action": "Repro session running (does ARD account login work at all today, and what does Google answer). Meanwhile a reply is drafted asking how the account was created (email/password vs Google/Apple/ZDF login).",
-   "ask": null,
-   "effort": null,
+   "action": "Reproduced on lab stable + dev: ARD's Firebase sign-in returns QUOTA_EXCEEDED before checking credentials, and MA hides it behind the generic login error. Possibly broken for every MA user (per-IP not ruled out). Hand to jfeil (new login path + log the raw code) and post the reply?",
+   "ask": "input",
+   "effort": 10,
    "regression": false,
    "domains": [
     "ard_audiothek"
    ],
    "badges": [],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. At the moment the setup dialog shows the same generic message for every rejection from ARD's login service, so we can't see the actual reason yet. How did you create your ARD account: with an email address and password, or through \"Sign in with Google/Apple\" or a ZDF account?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report, and your credentials are fine. We tried the same login on a test server: ARD's sign-in service (Google Firebase) rejects the request with a \"quota exceeded\" error before it even checks the email and password, and Music Assistant shows that as a generic \"login failed\". We're looking into it with the ARD provider's maintainer. Until then the provider works without an account (radio, podcasts, search); only progress sync and subscriptions need the login.",
    "prs": [],
    "fix": "",
-   "checked": "No ARD provider change in 2.10.8..2.10.9; #7118 (blocked accounts:lookup removed) on stable and dev; a user confirmed login on 2.10.8 (10-23). Every Google error code becomes the generic login_failed text and nothing is logged, so the cause is unknown: wrong/federated account (no Firebase password) or a new ARD/Google block. Unit test asserting the Google code reaches the log would have exposed it.",
-   "plan": "After the repro: small PR (owner @jfeil) logging the raw Google error code / provider-specific LoginFailed messages.",
+   "checked": "No ARD provider change in 2.10.8..2.10.9; #7118 (blocked accounts:lookup removed) on stable and dev; a user confirmed login on 2.10.8 (10-23). Every Google error code becomes the generic login_failed text and nothing is logged, so the cause is unknown: wrong/federated account (no Firebase password) or a new ARD/Google block. Unit test asserting the Google code reaches the log would have exposed it. | Repro (hw, 11-13, lab stable 2.10.9 + dev, fake credentials): Firebase signInWithPassword answers 400 QUOTA_EXCEEDED ('Exceeded quota for signing in with passwords') before checking credentials; the setup flow shows the generic login error in 0.2-0.6 s and nothing is logged. The ARD site's current key is the same Firebase project and gets the same reply. Per-IP vs project-wide not proven (one WAN IP).",
+   "plan": "jfeil: log Google's raw error code and show a separate message for QUOTA_EXCEEDED (S); if the quota is project-wide for non-browser clients, move to the login path the ARD site uses (App Check/reCAPTCHA, accounts.ard.de/token) or a device-code flow (L). Swapping the API key doesn't help (same project). Lab/live check: one fake-credential login should return INVALID_LOGIN_CREDENTIALS.",
    "diff": "",
    "waiting_on": null,
-   "repro": "code",
+   "repro": "hw",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3A2784fdcc-410b-49b8-859d-76dc0f173cdc",
     "title": "Repro: ARD Sounds account login always fails",
     "kind": "repro",
     "at": "2026-11-13 12:35",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3A2784fdcc-410b-49b8-859d-76dc0f173cdc"
    },
    "notes": [
-    "11-13 12:30 run: new issue (Opus subagent triage). Repro session started (delegate_task)."
-   ]
+    "11-13 12:30 run: new issue (Opus subagent triage). Repro session started (delegate_task).",
+    "11-13 repro result: outcome hw: Google rejects every password sign-in from our IP with QUOTA_EXCEEDED; card's user-side theory was wrong. If project-wide for non-browser clients, ARD account login in MA is broken for everyone and needs another login path (site uses App Check/reCAPTCHA + accounts.ard.de/token). Logging the raw code confirmed useful."
+   ],
+   "fix_size": "L",
+   "fix_owner": "other"
   }
  ],
  "design": [
@@ -9487,7 +9490,8 @@
   7055,
   7060,
   7069,
-  7080
+  7080,
+  7083
  ],
  "questions": [
   {
