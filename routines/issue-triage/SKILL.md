@@ -82,7 +82,10 @@ Per new issue, run a triage.
 - Before calling something a user or config error, ask whether the user had any reasonable way to find the
   fix themselves. A design that works as intended but leaves the user in a dead end with no hint is a
   design gap that needs Marvin's call, so it goes to Reproduced, cannot fix with a row in `design`.
-- Only start working on a fix when the issue can be reproduced locally. If it is reproduced, spin up a
+- Every issue that describes a bug with enough detail to follow gets a real repro attempt, see
+  "Reproduction rules". Reading the code tells you where to look, it does not show the bug.
+- Only start working on a fix when the issue can be reproduced locally. A small fix of ours waits for
+  Marvin's `fix <n>`, see "Small fixes". Otherwise, if it is reproduced, spin up a
   subagent to fix it with the gogogo skill. A/B test the fix locally: remove the fix and confirm the issue
   comes back. Then submit a draft PR with the fix and babysit the PR until Bot-MArley approved the head.
   Assign Marvin to the related issue so other people do not pick it up.
@@ -142,8 +145,8 @@ Whenever you set an `ask`, also set these, which the attention page ranks on:
   (`["sonos_s1"]`, not `["sonos"]`).
 
 Every card whose `col` is `pr` or `cantfix` carries these three; a card without them gets them this run:
-- `repro`: `hw` when reproduced on a real speaker or app, `code` when only through a failing test, a
-  simulated device or reading the code.
+- `repro`: `hw` when a repro session showed the bug on a running server with a real speaker, a lab player
+  or the real app, `code` when only through a failing test, a simulated device or reading the code.
 - `fix_size`: `S` is one repo, about 30 changed lines or fewer outside tests, no new config entry and no
   release or pin bump of another package. `M` is one repo and more than that. `L` is several repos, a
   release of another package, or a design change.
@@ -151,9 +154,9 @@ Every card whose `col` is `pr` or `cantfix` carries these three; a card without 
   maintainer owns the code or has to cut a release, `contributor` the reporter or someone else offered or
   opened a PR.
 
-Small fixes. When `repro` is `hw`, `fix_size` is `S`, `fix_owner` is `ours` and the card has no session
-or PR of ours yet, set `ask` `fix` instead of `input`, with `effort` 2, and keep the card in `pr`. Marvin's
-only move is `fix <n>`. Every other reproduced card keeps its current ask.
+Small fixes. When `repro` is `hw`, `fix_size` is `S`, `fix_owner` is `ours` and the card has no fix
+session or PR of ours yet, set `ask` `fix` instead of `input`, with `effort` 2, and keep the card in `pr`.
+Marvin's only move is `fix <n>`. Every other reproduced card keeps its current ask.
 
 Links. Keep `links` on a card current: `[{"id": "music-assistant/support#6935", "rel": "duplicate_of" |
 "blocked_by" | "related" | "fixes", "src": "model"}]`, full `owner/repo#n` ids. `blocked_by` means the card
@@ -162,7 +165,41 @@ issue; a PR that fixes part of it stays `related`. Never link an advisory id.
 
 ## Reproduction rules
 
-You may use the following speakers for reproduction. All of them at most at 5% volume.
+A real repro takes longer than a run, so the run hands each attempt to a repro session and coordinates:
+
+- Start at most two repro sessions per run. First the issues triaged this run, then the cards with
+  `repro_try` `queued`, oldest first. An issue over the cap gets `repro_try` `queued`. Skip a card with a
+  `fix_thread` that is not `done`: a card holds one session at a time.
+- Start a session with `delegate_task`: `mode` `async`, `role` `test`, `target`
+  `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5"}`, title `Repro: <short issue title>`.
+  The child sees none of this thread, so the task tells it to read
+  `~/git/dotfiles/routines/issue-triage/REPRO.md` first and carries the URL and title of the issue or
+  discussion and the card's summary, area, domains, checked and plan.
+- Store the session on the card as `fix_thread` with `kind` `repro`, `title`, `at`, the child thread as
+  `id` and the `taskId` as `task`, and clear `repro_try`.
+- Until the session reports back, the card keeps the `col` the code gave it, with `repro` `code`, and no
+  fix work starts: no local fix diff and no fix subagent. A card whose only open question is whether the
+  bug is real carries no `ask` meanwhile, so it sits in In progress.
+- A session's completion wakes this thread with its result. Handle it like a reply. When the card's
+  `fix_thread` still carries that `task`, set `done` on it. Then record the outcome and rebuild.
+  - `hw`: set `repro` `hw` and add the stack and the evidence to `checked` in one or two lines. A bug
+    that showed on stable and not on dev is already fixed: the card goes to `dev`. Otherwise the rules
+    for a reproduced bug apply, "Small fixes" included.
+  - `norepro`: the steps ran on a real stack and it behaved correctly. Set `col` `norepro`, drop a
+    `local fix` badge, and draft a reply with `ask` `reply-info` that asks the reporter what differs in
+    their setup.
+  - `blocked`: no stack the session may use can show it. Keep `repro` `code` and set `repro_try`
+    `blocked: <what is missing>`, so no run tries it again. The card goes on under the code-only rule
+    in "New issues".
+  - Anything else (the session failed, was cancelled, or its message names no outcome): set `repro_try`
+    `blocked: session failed, <reason>`.
+- `repro <n>` from Marvin also clears `repro_try`.
+
+The sessions follow REPRO.md: the lab first, then a local throwaway server for frontend behaviour. They
+never use the speakers below. A bug that needs one of them comes back `blocked` with the device named,
+and Marvin can start `repro <n>` for it.
+
+For sessions Marvin starts, you may use the following speakers. All of them at most at 5% volume.
 
 At nighttime, 19:00 to 08:00:
 - Local web player, "This device"
@@ -352,7 +389,9 @@ filtered and opened: `[#6823](http://127.0.0.1:8765/issue-triage.html?q=6823#c-6
 
 Every session launched from this thread or the board (fix, repro, discussion) runs on Marvin's main Claude
 account: pass `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5"}` to
-`t3_thread_launch`. Never let it inherit this routine's `claudeAgent_claude_2` instance.
+`t3_thread_launch`. Never let it inherit this routine's `claudeAgent_claude_2` instance. The repro
+sessions a run starts on its own use `delegate_task` with the same account and model, see "Reproduction
+rules".
 
 Marvin acts on cards by replying in this thread. Handle the reply right away, outside the scheduled run.
 The attention thread forwards the commands Marvin gives there to this thread as plain messages in the same
@@ -443,6 +482,7 @@ board embedded, so earlier run notes still match.
       "ask": "reply-test | reply-info | reply-answer | fix | input | design | merge | nudge",
       "effort": 10,
       "repro": "hw | code",
+      "repro_try": "queued | blocked: <what is missing>",
       "fix_size": "S | M | L",
       "fix_owner": "ours | other | contributor",
       "regression": false,
