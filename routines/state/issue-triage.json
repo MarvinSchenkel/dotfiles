@@ -9163,18 +9163,24 @@
     "pr_draft": false
    },
    "summary": "dentedbread, 2.11.0.dev2026111303 Docker, Primare NP5 via DLNA (Universal Player, flow mode): about once per album at a track end playback repeats the current track or jumps; progress bar then sits at 100% while titles update. dev2026111203 was fine apart from #6970.",
-   "action": "Repro session running. Likely a new trigger for the #6658 family: the NP5 re-opens the flow URL at track boundaries (7 unrequested flow starts), MA restarts at the finished track and the tracker keeps the player's running elapsed. Suspect #7559 pacing for the 1203->1303 change; tell Marcel once the repro is in. Reply drafted (Debug logs), bot wrote last.",
-   "ask": null,
-   "effort": null,
+   "action": "Lab can't produce the NP5's mid-queue re-request (blocked). Two suspects for 1203->1303: #7559 pacing and #7560 resetting a stored HTTP profile. Reply drafted (HTTP profile question + Debug logs); bot wrote last so it's held. Give Marcel a heads-up?",
+   "ask": "reply-info",
+   "effort": 5,
    "regression": false,
    "domains": [
     "dlna"
    ],
-   "badges": [],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this helps. Your log shows the NP5 opening the stream again by itself a few times, right at the end of a track. When that happens, Music Assistant starts again at the track that is still marked as playing, which would explain both the repeat and the progress bar getting stuck. We don't know yet why the NP5 opens the stream again. Could you set the log level to Debug in the DLNA provider settings (\"Show advanced settings\", then \"Log level\") and under Settings → System → Streams, play an album until it repeats a track, and attach a new diagnostics report?",
+   "badges": [
+    [
+     "warn",
+     "Auto-post held: bot wrote last",
+     "auto held"
+    ]
+   ],
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this helps. Your log shows the NP5 opening the stream again by itself a few times, right at the end of a track. When that happens, Music Assistant starts again at the track that is still marked as playing, which would explain both the repeat and the progress bar getting stuck.\n\nTwo things would help us find why the NP5 does this:\n- Had you set a non-default HTTP profile on the NP5 before updating (for example for #6970)? The latest nightly replaced that setting, so it may have gone back to the default. Could you try turning on \"Requires a fixed content length\" in the NP5's DLNA settings and see if the repeats stop?\n- If they don't, set the log level to Debug in the DLNA provider settings (\"Show advanced settings\", then \"Log level\") and under Settings → System → Streams, play an album until it repeats a track, and attach a new diagnostics report.",
    "prs": [],
    "fix": "",
-   "checked": "7 'Start Queue Flow stream' without a user request; at 11:37:13/11:50:16 Qobuz reportStreamingEnd without next start, new flow 3 s later. _get_flow_start_item restarts at current_item (still the finished track); new empty flow_mode_stream_log while the player's elapsed keeps counting -> bar at 100% (unverified). #7549/#7550 don't cover mid-queue re-requests. 1203->1303 DLNA-relevant changes: #7559 pacing (1.0x after 10 s head start), #7560. Unit test (mid-session re-request with counting elapsed) or a lab forced-reconnect check would catch it.",
+   "checked": "7 'Start Queue Flow stream' without a user request; at 11:37:13/11:50:16 Qobuz reportStreamingEnd without next start, new flow 3 s later. _get_flow_start_item restarts at current_item (still the finished track); new empty flow_mode_stream_log while the player's elapsed keeps counting -> bar at 100% (unverified). #7549/#7550 don't cover mid-queue re-requests. 1203->1303 DLNA-relevant changes: #7559 pacing (1.0x after 10 s head start), #7560. Unit test (mid-session re-request with counting elapsed) or a lab forced-reconnect check would catch it. | Repro try (11-13, blocked): lab dev eba223ce2 and pre-#7559 44e320cd8b on dlna-1 (gmediarender): no repeat and no stuck bar; after a forced socket reset gmediarender stops (or retries with a failing Range request when fixed content length is on), so the suspected trigger can't be produced. Dev-only side note: 2 of 3 plays logged two 'Start Queue Flow stream' lines 6-7 ms apart at session start, harmless so far.",
    "plan": "After repro: tracker should not map a restarted flow onto the player's running elapsed; restart point at a boundary should be the next item; check #7559 pacing with Marcel.",
    "diff": "",
    "waiting_on": null,
@@ -9184,12 +9190,14 @@
     "title": "Repro: DLNA flow repeats a track and progress sticks at 100%",
     "kind": "repro",
     "at": "2026-11-13 13:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3A13ee80e2-8fbd-4b75-879f-93eaa2a9d28d"
    },
    "notes": [
-    "11-13 13:30 run: new issue (Opus subagent triage). Repro session started."
-   ]
+    "11-13 13:30 run: new issue (Opus subagent triage). Repro session started.",
+    "11-13 repro result: blocked. New candidate: #7560 dropped stored HTTP profile choices in 1303, so a non-default profile the reporter set on the NP5 (for #6970) silently reset; fits '1203 fine, 1303 broken' as well as #7559 pacing. Ask which profile they had and to try 'Requires a fixed content length'."
+   ],
+   "repro_try": "blocked: needs a DLNA renderer that re-opens the flow URL mid-queue without a Range header and keeps playing (gmediarender stops or retries with Range)"
   },
   {
    "n": 7084,
@@ -9632,7 +9640,8 @@
   7060,
   7069,
   7080,
-  7083
+  7083,
+  7085
  ],
  "questions": [
   {
