@@ -13,7 +13,7 @@
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1630",
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1730"
  ],
- "last_run": "2026-11-13 12:30 CET",
+ "last_run": "2026-11-13 13:30 CET",
  "columns": [
   [
    "info",
@@ -105,7 +105,7 @@
    "diff": "diff --git a/aioaudiobookshelf/schema/audio.py b/aioaudiobookshelf/schema/audio.py\nindex 28ade35..16fa8af 100644\n--- a/aioaudiobookshelf/schema/audio.py\n+++ b/aioaudiobookshelf/schema/audio.py\n@@ -44,7 +44,8 @@ class AudioTrack(_BaseModel):\n class AudioFile(_BaseModel):\n     \"\"\"Audiofile.\"\"\"\n \n-    index: int\n+    # null for podcast episodes abs scanned in before its v2.21.0\n+    index: int | None = None\n     ino: str\n     metadata: FileMetadata\n     added_at: Annotated[int, Alias(\"addedAt\")]\ndiff --git a/tests/test_podcasts.py b/tests/test_podcasts.py\nnew file mode 100644\nindex 0000000..dff6ea6\n--- /dev/null\n+++ b/tests/test_podcasts.py\n@@ -0,0 +1,100 @@\n+\"\"\"Tests for decoding podcast payloads.\"\"\"\n+\n+import json\n+from typing import Any\n+\n+from aioaudiobookshelf.schema.library import LibraryItemExpandedPodcast\n+\n+_FILE_METADATA = {\n+    \"filename\": \"episode1.mp3\",\n+    \"ext\": \".mp3\",\n+    \"path\": \"/podcasts/show1/episode1.mp3\",\n+    \"relPath\": \"episode1.mp3\",\n+    \"size\": 1000,\n+    \"mtimeMs\": 1700000000000,\n+    \"ctimeMs\": 1700000000000,\n+    \"birthtimeMs\": 0,\n+}\n+\n+\n+def _episode() -> dict[str, Any]:\n+    \"\"\"Build an episode as abs sends it for a file scanned in before abs v2.21.0.\"\"\"\n+    audio_file = {\n+        \"index\": None,\n+        \"ino\": \"2\",\n+        \"metadata\": _FILE_METADATA,\n+        \"addedAt\": 1700000000000,\n+        \"updatedAt\": 1700000000000,\n+        \"manuallyVerified\": False,\n+        \"exclude\": False,\n+        \"error\": None,\n+        \"format\": \"MP2/3 (MPEG audio layer 2/3)\",\n+        \"duration\": 60.0,\n+        \"bitRate\": 128000,\n+        \"codec\": \"mp3\",\n+        \"channels\": 2,\n+        \"channelLayout\": \"stereo\",\n+        \"mimeType\": \"audio/mpeg\",\n+    }\n+    return {\n+        \"libraryItemId\": \"item1\",\n+        \"podcastId\": \"podcast1\",\n+        \"id\": \"episode1\",\n+        \"index\": None,\n+        \"title\": \"Episode 1\",\n+        \"chapters\": [],\n+        \"addedAt\": 1700000000000,\n+        \"updatedAt\": 1700000000000,\n+        \"audioFile\": audio_file,\n+        \"audioTrack\": {\n+            \"index\": None,\n+            \"startOffset\": 0,\n+            \"duration\": 60.0,\n+            \"title\": \"episode1.mp3\",\n+            \"contentUrl\": \"/api/items/item1/file/2\",\n+            \"mimeType\": \"audio/mpeg\",\n+            \"metadata\": _FILE_METADATA,\n+        },\n+        \"duration\": 60.0,\n+        \"size\": 1000,\n+    }\n+\n+\n+def _podcast_item(episode: dict[str, Any]) -> bytes:\n+    item = {\n+        \"id\": \"item1\",\n+        \"ino\": \"1\",\n+        \"libraryId\": \"library1\",\n+        \"folderId\": \"folder1\",\n+        \"path\": \"/podcasts/show1\",\n+        \"relPath\": \"show1\",\n+        \"isFile\": False,\n+        \"addedAt\": 1700000000000,\n+        \"updatedAt\": 1700000000000,\n+        \"isMissing\": False,\n+        \"isInvalid\": False,\n+        \"mediaType\": \"podcast\",\n+        \"libraryFiles\": [],\n+        \"size\": 1000,\n+        \"media\": {\n+            \"id\": \"podcast1\",\n+            \"libraryItemId\": \"item1\",\n+            \"autoDownloadEpisodes\": False,\n+            \"maxEpisodesToKeep\": 0,\n+            \"maxNewEpisodesToDownload\": 3,\n+            \"tags\": [],\n+            \"size\": 1000,\n+            \"metadata\": {\"title\": \"Show 1\", \"genres\": [], \"explicit\": False},\n+            \"episodes\": [episode],\n+        },\n+    }\n+    return json.dumps(item).encode()\n+\n+\n+def test_an_episode_scanned_before_abs_2_21_has_no_audio_file_index() -> None:\n+    \"\"\"Abs never backfilled the null index of older scans, see support#6842.\"\"\"\n+    item = LibraryItemExpandedPodcast.from_json(_podcast_item(_episode()))\n+\n+    audio_file = item.media.episodes[0].audio_file\n+    assert audio_file is not None\n+    assert audio_file.index is None\n",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-26T22:53:17Z",
@@ -212,7 +212,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-03T22:45:38Z",
@@ -296,7 +296,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Tommatheussen",
      "at": "2026-11-04T15:10:44Z",
@@ -397,7 +397,7 @@
    "action": "amodig confirms WAV works where FLAC fails, asks (1) is WAV the recommended workaround for HEOS, (2) do you have a HEOS/Denon contact. janoj: still short stutters on b7 (also MP3 via Jellyfin). OzGav said it'll be closed soon. Your call: answer + keep open or close.",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "janoj",
      "at": "2026-10-25T12:02:51Z",
@@ -429,7 +429,7 @@
     ],
     "impact": {
      "affected": 3,
-     "idle_days": 18,
+     "idle_days": 19,
      "channel": "dev",
      "version": "2.11.0.dev2026100703"
     },
@@ -492,7 +492,7 @@
    "ask": "input",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "bdeprez",
      "at": "2026-10-13T20:17:14Z",
@@ -583,7 +583,7 @@
    "ask": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "jetpacktuxedo",
      "at": "2026-11-06T17:48:18Z",
@@ -690,7 +690,7 @@
    "summary": "2.10.x HA add-on, SMB Local files source with content type audiobooks, 23 books. Every nightly sync reports the same 682 chapter files of multi-file books as changed and re-parses them, though nothing on the share changed. The reporter traced it in code and would rather not attach diagnostics.",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-30T13:14:51Z",
@@ -778,7 +778,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "kiwipaulrob",
      "at": "2026-11-04T18:25:34Z",
@@ -878,7 +878,7 @@
    "action": "",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-10-20T11:17:32Z",
@@ -971,7 +971,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "S-Termi",
      "at": "2026-11-10T02:13:55Z",
@@ -1064,7 +1064,7 @@
    "ask": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "cedricmoers",
      "at": "2026-11-08T17:41:59Z",
@@ -1144,7 +1144,7 @@
    "ask": "input",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Geweldich",
      "at": "2026-09-30T11:09:20Z",
@@ -1291,7 +1291,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "pcc0x",
      "at": "2026-11-10T00:30:43Z",
@@ -1353,7 +1353,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-08-26T21:48:58Z",
@@ -1416,7 +1416,7 @@
    "ask": "design",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "skylerwshaw",
      "at": "2026-10-28T03:46:59Z",
@@ -1500,7 +1500,7 @@
    "ask": "merge",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-11-12T17:00:32Z",
@@ -1608,7 +1608,7 @@
    "ask": null,
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "cateim",
      "at": "2026-11-06T19:48:32Z",
@@ -1721,7 +1721,7 @@
    "ask": "design",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "suporte640",
      "at": "2026-10-19T00:58:04Z",
@@ -1799,7 +1799,7 @@
    "ask": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:07Z",
@@ -1819,7 +1819,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 12,
+     "idle_days": 13,
      "channel": "stable",
      "version": "2.10.7"
     },
@@ -1870,7 +1870,7 @@
    "action": "meggsico: device never shows in the Spotify app with zeroconf, but standalone go-librespot with device_auth works on the same network. Asks for a go-librespot bump past 0.9.0 and device_auth as an option in the Spotify Connect plugin. Roadmap answer is Marcel's; answer or hand off.",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "meggsico",
      "at": "2026-11-11T18:39:48Z",
@@ -1948,7 +1948,7 @@
    "action": "",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Vivi92821",
      "at": "2026-10-21T14:34:40Z",
@@ -2021,7 +2021,7 @@
    "action": "Confirmed root cause: Tidal's CDN drops TLS on a DASH segment, ffmpeg's dashdec skips it (~4 s) without retry and exits 0. Design with jozefKruszynski: Tidal fetches DASH segments itself with retry (feed ffmpeg), or at least log fragment failures as WARNING. Side call: backport #6833 (log level needs a restart on 2.10.x)?",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "ChangoMunk",
      "at": "2026-11-04T18:36:55Z",
@@ -2090,7 +2090,7 @@
    "ask": "design",
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-10-16T21:30:55Z",
@@ -2183,7 +2183,7 @@
     "done": true
    },
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "cooljimy84",
      "at": "2026-10-28T13:01:48Z",
@@ -2268,7 +2268,7 @@
     "11-05 07:30 run: bluerush2072-stack confirms on 2.10.9 with 2x Sonos Amp Multi (4 zones, one IP per amp): play_media to zone 2-4 starts zone 1 (UPnP GetTransportInfo: port 1400 PLAYING, the zone's 1700 STOPPED). Sonos app, AirPlay and HA's soco address zones correctly."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "bluerush2072-stack",
      "at": "2026-11-04T21:20:42Z",
@@ -2358,7 +2358,7 @@
     "11-13 07:30 run: Simanias' server#7180 merged to dev 11-13 (conflicts on stable, no backport label): FtbC + 2.11.0. Marcel's #7551 merged into feature/player-split, not dev."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Simanias",
      "at": "2026-10-24T12:46:43Z",
@@ -2447,7 +2447,7 @@
     "10-23 14:50: curl ran 1260 s clean against DR. Moved to Reproduced, cannot fix (pending repro) with an input ask."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "BlochHansen",
      "at": "2026-10-23T11:43:27Z",
@@ -2468,7 +2468,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 20,
+     "idle_days": 21,
      "channel": "stable",
      "version": "2.10.7"
     },
@@ -2515,7 +2515,7 @@
     "10-26 07:30 run: tagged discussion. Feature idea with a concrete proposal; design call for you."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-25T13:20:55Z",
@@ -2579,7 +2579,7 @@
     "10-27 16:30 run: GoatsAndMonkeys opened server#7247: the sync now writes synced genre names into the item's stored metadata.genres, so the genre scan cleanup keeps them. Picks 'trust the provider sync' for the design call; decide in review. Draft answer dropped."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "theomega",
      "at": "2026-10-25T14:02:42Z",
@@ -2656,7 +2656,7 @@
     "10-28 07:30 run: GoatsAndMonkeys opened draft server#7256 (generic: clear the provider's cache after a reconfigure, not YTM-only). Also linked from #6706. Draft answer dropped."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "philippecottier",
      "at": "2026-10-25T09:18:35Z",
@@ -2752,7 +2752,7 @@
     "11-12 07:30 run: anisjonischkeit: workaround held for a week; an early logout went away after taking the credentials from an incognito window (browser and MA reusing the same refresh token)."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "anisjonischkeit",
      "at": "2026-11-12T05:23:26Z",
@@ -2850,7 +2850,7 @@
     "11-02 07:30 run: cateim retested a88e3cc on the AudioCast AMP: elapsed within ±0.6 s after 5 s and 20 s pauses (stock -12.6/-10.7 s); 40 s pause unchanged (+3.6/+3.7 s, goes through the 30 s queue stop). Waiting on GoatsAndMonkeys to reopen server#7273."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "cateim",
      "at": "2026-10-30T18:00:46Z",
@@ -2921,7 +2921,7 @@
     "10-26 07:30 run: new issue (Opus subagent triage)."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-24T11:51:31Z",
@@ -3025,7 +3025,7 @@
     "11-12 12:30 run: server#7549 and server#7550 merged 10:55 UTC. Booked FtbC + 2.11.0 (both conflict on stable, no backport label)."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-11-11T16:06:19Z",
@@ -3130,7 +3130,7 @@
     "10-27 17:30 run: Verbose log analysed: receiver app keeps playing per its own logs while the amp is silent; nothing MA can see. Your call: hand to maximmaxim345."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "tueboesen",
      "at": "2026-10-27T16:00:51Z",
@@ -3201,7 +3201,7 @@
     "10-26 09:30 run: vertex0 sent solo/solo/grouped diagnostics; the real complaint is the ESP32 dropping out when grouped. Not auto-posting a follow-up: the next step is a judgement call between two tests."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "vertex0",
      "at": "2026-10-26T08:13:47Z",
@@ -3281,7 +3281,7 @@
     "11-02 07:30 run: GoatsAndMonkeys posted a test ask (10-31) for branch fix-6865-subgroup-member-drop: frees the native follower first after a leader switch so the Sonos member stays in the sync group. No PR yet; the design it picks gets reviewed when the PR opens. Off your list until the reporter tests."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:11Z",
@@ -3302,7 +3302,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 12,
+     "idle_days": 13,
      "channel": "stable",
      "version": "2.10.7"
     },
@@ -3351,7 +3351,7 @@
     "10-28 13:30 run: GoatsAndMonkeys opened server#7271 for this; your pick between the options moves to the PR review. Draft answer dropped."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "riskywhat",
      "at": "2026-10-24T13:40:54Z",
@@ -3423,7 +3423,7 @@
     "11-13 repro backfill: repro blocked: needs a drivable Firefox (desktop Firefox, Linux Playwright Firefox, or Marvin by hand) (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6890.result.md)."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Simanias",
      "at": "2026-10-26T09:40:39Z",
@@ -3499,7 +3499,7 @@
     "11-02 07:30 run: GoatsAndMonkeys posted a test ask (10-31) for branch fix-6896-member-start-keeps-group: a failed start on a member of a playing group leaves the group alone instead of stopping the member. No PR yet; the design it picks gets reviewed when the PR opens. Off your list until the reporter tests."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "GoatsAndMonkeys",
      "at": "2026-10-31T12:08:13Z",
@@ -3519,7 +3519,7 @@
     ],
     "impact": {
      "affected": 2,
-     "idle_days": 12,
+     "idle_days": 13,
      "channel": "stable",
      "version": "2.10.8"
     },
@@ -3574,7 +3574,7 @@
     "11-02 12:30 run: edg2s (2.10.9, Nest Audio over Cast, flow FLAC): speaker re-requests the same flow URL mid-stream twice (~3.5 min and ~2.8 min after start), each restarts the current track, then buffering and stop. Unverified guess: the 3.5 min FLAC ≈ 24 MiB matches the Android Cast cutoff from #6748, so the Nest Audio may not be covered by the per-model HTTP profile (#7245, in 2.10.9). 2.10.9 helpers.http_profile_entry (#7245): only model 'Google Home Speaker' (and Android TV receivers, groups) default to HTTP profile 2; a Nest Audio gets profile 3. A cheap test: edg2s sets the Nest Audio's HTTP profile to 2 and replays."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "edg2s",
      "at": "2026-11-02T11:13:47Z",
@@ -3643,7 +3643,7 @@
     "10-27 07:30 run: new issue (Opus subagent triage)."
    ],
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "adamlonsdale",
      "at": "2026-10-26T17:12:16Z",
@@ -3730,7 +3730,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "david-cd",
      "at": "2026-10-27T23:51:22Z",
@@ -3808,7 +3808,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "keesvw",
      "at": "2026-11-06T20:39:16Z",
@@ -3895,7 +3895,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "mattford63",
      "at": "2026-11-02T12:10:19Z",
@@ -3924,7 +3924,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 10,
+     "idle_days": 11,
      "channel": "stable",
      "version": "2.10.8"
     },
@@ -3970,7 +3970,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "spmason",
      "at": "2026-11-11T14:33:21Z",
@@ -4037,7 +4037,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Linds2K",
      "at": "2026-11-12T00:58:32Z",
@@ -4108,7 +4108,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "mattford63",
      "at": "2026-11-01T00:46:17Z",
@@ -4182,7 +4182,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "luucasiser",
      "at": "2026-11-01T13:17:08Z",
@@ -4255,7 +4255,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "iVolt1",
      "at": "2026-10-30T13:18:34Z",
@@ -4324,7 +4324,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Rob801801",
      "at": "2026-10-31T20:18:42Z",
@@ -4392,7 +4392,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "ViviBeri",
      "at": "2026-11-10T06:35:31Z",
@@ -4463,7 +4463,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Janos-Suto",
      "at": "2026-11-03T12:51:38Z",
@@ -4531,7 +4531,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-07T13:05:05Z",
@@ -4611,7 +4611,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "ChrisRawstone",
      "at": "2026-11-08T12:33:16Z",
@@ -4703,7 +4703,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "oneufus",
      "at": "2026-11-06T13:19:31Z",
@@ -4771,7 +4771,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "whitty",
      "at": "2026-11-01T10:39:51Z",
@@ -4839,7 +4839,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "whitty",
      "at": "2026-11-01T11:16:24Z",
@@ -4908,7 +4908,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "markxroberts",
      "at": "2026-10-31T14:11:48Z",
@@ -4985,7 +4985,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "sjbeeny",
      "at": "2026-11-02T08:36:37Z",
@@ -5056,7 +5056,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-02T13:00:41Z",
@@ -5076,7 +5076,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 10,
+     "idle_days": 11,
      "channel": "beta",
      "version": "2.11.0b7"
     },
@@ -5125,7 +5125,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "CDrummond",
      "at": "2026-11-03T05:59:42Z",
@@ -5194,7 +5194,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "fuglphoenix",
      "at": "2026-11-03T05:35:35Z",
@@ -5268,7 +5268,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "ChrisColotti",
      "at": "2026-11-10T12:28:29Z",
@@ -5288,7 +5288,7 @@
     ],
     "impact": {
      "affected": 3,
-     "idle_days": 2,
+     "idle_days": 3,
      "channel": "stable",
      "version": "2.10.9"
     },
@@ -5337,7 +5337,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-11-02T21:17:26Z",
@@ -5417,7 +5417,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "smartmatic",
      "at": "2026-11-13T10:20:39Z",
@@ -5496,7 +5496,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-03T13:34:52Z",
@@ -5581,7 +5581,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Boisti13",
      "at": "2026-11-03T19:39:55Z",
@@ -5659,7 +5659,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "nicksmart69",
      "at": "2026-11-03T17:42:37Z",
@@ -5734,7 +5734,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "PascalLaine1961",
      "at": "2026-11-04T09:57:50Z",
@@ -5802,7 +5802,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "marklam",
      "at": "2026-11-04T11:59:02Z",
@@ -5821,7 +5821,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 8,
+     "idle_days": 9,
      "channel": "stable",
      "version": "2.10.8"
     },
@@ -5870,7 +5870,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-12T15:44:16Z",
@@ -5940,7 +5940,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "El-Mar-K",
      "at": "2026-11-07T15:54:36Z",
@@ -6015,7 +6015,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "metzger100",
      "at": "2026-11-07T14:05:25Z",
@@ -6083,7 +6083,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Solobob01",
      "at": "2026-11-05T20:51:50Z",
@@ -6150,7 +6150,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "shadow38",
      "at": "2026-11-05T20:10:35Z",
@@ -6223,7 +6223,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "NaturalDevCR",
      "at": "2026-11-05T19:28:49Z",
@@ -6304,7 +6304,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Tobster77",
      "at": "2026-11-05T18:14:02Z",
@@ -6382,7 +6382,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-12T02:55:34Z",
@@ -6468,7 +6468,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "rmaher001",
      "at": "2026-11-09T05:52:04Z",
@@ -6535,7 +6535,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "brunoamui",
      "at": "2026-11-08T21:32:38Z",
@@ -6605,7 +6605,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "JMishler",
      "at": "2026-11-12T10:47:59Z",
@@ -6680,7 +6680,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "ivbeck",
      "at": "2026-11-11T19:46:11Z",
@@ -6768,7 +6768,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-11T13:58:26Z",
@@ -6864,7 +6864,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-09T11:50:42Z",
@@ -6951,7 +6951,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "jaymunro",
      "at": "2026-11-08T02:34:13Z",
@@ -7032,7 +7032,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "oepoemoepoe",
      "at": "2026-11-07T23:49:44Z",
@@ -7132,7 +7132,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-11-12T09:55:30Z",
@@ -7245,7 +7245,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Bobettemcnugget",
      "at": "2026-11-07T18:15:49Z",
@@ -7337,7 +7337,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Cr4zzyC4t",
      "at": "2026-11-09T15:39:10Z",
@@ -7406,7 +7406,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Paul-Vdp",
      "at": "2026-11-07T13:11:21Z",
@@ -7474,7 +7474,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Trekky12",
      "at": "2026-11-07T09:24:36Z",
@@ -7542,7 +7542,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "randybell",
      "at": "2026-11-07T01:55:12Z",
@@ -7616,7 +7616,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-11-12T08:26:46Z",
@@ -7684,7 +7684,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Trekky12",
      "at": "2026-11-06T21:33:46Z",
@@ -7754,7 +7754,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "schildbach",
      "at": "2026-11-10T09:40:51Z",
@@ -7829,7 +7829,7 @@
    ],
    "milestone": "2.10.7",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "racedo",
      "at": "2026-11-08T19:00:13Z",
@@ -7931,7 +7931,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "romany",
      "at": "2026-11-09T16:00:35Z",
@@ -8006,7 +8006,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "velisiska",
      "at": "2026-11-10T00:23:39Z",
@@ -8071,7 +8071,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "velisiska",
      "at": "2026-11-09T21:18:45Z",
@@ -8146,7 +8146,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Aleksandar896",
      "at": "2026-11-13T07:11:44Z",
@@ -8219,7 +8219,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-11-09T22:34:17Z",
@@ -8288,7 +8288,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "timcappalli",
      "at": "2026-11-10T13:49:49Z",
@@ -8358,7 +8358,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "Linwood-F",
      "at": "2026-11-10T23:35:31Z",
@@ -8445,7 +8445,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "dimitrystd",
      "at": "2026-11-12T01:36:51Z",
@@ -8544,7 +8544,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "mashgundash",
      "at": "2026-11-12T20:09:07Z",
@@ -8652,7 +8652,7 @@
    ],
    "milestone": "2.10.10",
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "AkoreJepade",
      "at": "2026-11-12T11:42:09Z",
@@ -8706,7 +8706,7 @@
     ],
     "impact": {
      "affected": 3,
-     "idle_days": 0,
+     "idle_days": 1,
      "channel": "stable",
      "version": "2.10.8"
     },
@@ -8754,7 +8754,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "fsecko1",
      "at": "2026-11-12T14:52:11Z",
@@ -8792,16 +8792,16 @@
    "col": "info",
    "area": "server providers/squeezelite/player.py:229-233,582,605-821; controllers/players/announcements.py:660-760; player_queues/controller.py:1014-1037; sync_group/player.py:536; aioslimproto 3.3.0 client.py:761-815 (butn/IR PAUSE -> toggle_pause)",
    "since": "2026-11-13 07:30",
-   "last": "MarvinSchenkel 2026-11-13 09:34",
+   "last": "MariuszLeszcom 2026-11-13 11:49",
    "gh": {
-    "login": "MarvinSchenkel",
-    "team": true,
-    "at": "2026-11-13T09:34:53Z",
+    "login": "MariuszLeszcom",
+    "team": false,
+    "at": "2026-11-13T11:49:09Z",
     "pr_open": false,
     "pr_draft": false
    },
    "summary": "MariuszLeszcom, 2.10.9 Docker: HA TTS announce on a WiiM Pro Plus via Squeezelite plays ~3 s, then MA sends strm p; player stays paused ~17 s until idle timeout. 24 of 63 replies, mostly when a play_media/media_stop hit <3 s earlier. pcaps of 5 incidents; also seen on 2.10.5.",
-   "action": "Log rules out MA's logged pause paths; likely a button/IR or JSON-RPC pause reaching aioslimproto from the WiiM/HA. Asked for the pcap + a Squeezelite Verbose log. Possible S hardening after: log such pauses and end the announcement on an unexpected pause.",
+   "action": "Reporter's pcap rules out a button/IR pause: only STAT frames (incl. STMd, STMs) before MA's PAUSE, every time 2.6-3.8 s after UNPAUSE. Points back at MA reacting to those STAT frames. Waiting for the Verbose log.",
    "ask": null,
    "badges": [
     [
@@ -8825,19 +8825,20 @@
    "notes": [
     "11-13 07:30 run: new issue (Opus subagent triage).",
     "11-13 10:30 run: Reporter posted a DEBUG log (incident 17:22:07) + diagnostics inline. Opus subagent: no MA log line between the stream finishing (08.036) and the WiiM reporting paused (13.288); cmd_pause, grouped sync paths and the WiiM provider ruled out; left are silent paths: butn/IR frame from the WiiM or a JSON-RPC/CLI pause via aioslimproto (2.10.9 ships 3.2.3), ~65% device/HA-triggered. MA-side hardening if so: log button/CLI pauses, end the announcement on an unexpected pause instead of waiting 17 s for idle.",
-    "11-13 10:30 run: Auto-posted (GPT Sol revise accepted): asks for the matching pcap and a Squeezelite Verbose log of the next incident. https://github.com/music-assistant/support/issues/7075#issuecomment-6849322366"
+    "11-13 10:30 run: Auto-posted (GPT Sol revise accepted): asks for the matching pcap and a Squeezelite Verbose log of the next incident. https://github.com/music-assistant/support/issues/7075#issuecomment-6849322366",
+    "11-13 13:30 run: Reporter: SlimProto pcap of the incident attached; in all 6 incidents the only WiiM->MA frames between strm UNPAUSE and MA's strm PAUSE are STAT (heartbeat, STMr, STMs, STMd), no BUTN/IR; PAUSE 2.6-3.8 s after UNPAUSE. JSON-RPC 9000/CLI 9090 unused. Button/IR ruled out; the pause now looks MA-originated (e.g. a reaction to STMd/STMs), not device-triggered. Verbose log of the next incident coming."
    ],
    "effort": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
-     "login": "MarvinSchenkel",
-     "at": "2026-11-13T09:34:53Z",
-     "team": true,
-     "url": "https://github.com/music-assistant/support/issues/7075#issuecomment-6849322366"
+     "login": "MariuszLeszcom",
+     "at": "2026-11-13T11:49:09Z",
+     "team": false,
+     "url": "https://github.com/music-assistant/support/issues/7075#issuecomment-6851973932"
     },
-    "reporter_new": false,
+    "reporter_new": true,
     "team_new": false,
     "closed": false,
     "pr": [],
@@ -8845,11 +8846,11 @@
     "after_test_ask_reporter": false,
     "labels": [
      "Squeezelite",
-     "waiting-for-user",
+     "needs-attention",
      "WiiM"
     ],
     "impact": {
-     "affected": 1,
+     "affected": 2,
      "idle_days": 0,
      "channel": "stable",
      "version": "2.10.9"
@@ -8902,14 +8903,14 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "jackzh5841",
      "at": "2026-11-13T11:03:45Z",
      "team": false,
      "url": "https://github.com/music-assistant/support/issues/7077#issuecomment-6850986546"
     },
-    "reporter_new": true,
+    "reporter_new": false,
     "team_new": false,
     "closed": false,
     "pr": [],
@@ -8967,7 +8968,7 @@
    "effort": null,
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "dmoo500",
      "at": "2026-11-13T08:35:06Z",
@@ -9040,7 +9041,7 @@
    "effort": 5,
    "milestone": null,
    "sync": {
-    "at": "2026-11-13T11:30:08Z",
+    "at": "2026-11-13T12:30:07Z",
     "last_human": {
      "login": "bytedealer",
      "at": "2026-11-13T05:34:46Z",
@@ -9076,24 +9077,24 @@
    "col": "cantfix",
    "area": "server providers/ard_audiothek/__init__.py:99-122 (_login, Firebase signInWithPassword); stable setup_flow.py:38, dev models/setup_flow.py:231 (LoginFailed translation hides the message)",
    "since": "2026-11-13 12:30",
-   "last": "musicassistant-bot 2026-11-13 11:14",
+   "last": "OzGav 2026-11-13 12:04",
    "gh": {
-    "login": "schuelli238",
-    "team": false,
-    "at": "2026-11-13T11:08:50Z",
+    "login": "OzGav",
+    "team": true,
+    "at": "2026-11-13T12:04:13Z",
     "pr_open": false,
     "pr_draft": false
    },
    "summary": "schuelli238, 2.10.9 add-on: ARD Sounds with an ARD account always shows 'Anmeldung fehlgeschlagen' though the login works on the ARD website; tried + alias and simple passwords. Nothing logged at DEBUG. Setup without an account works.",
-   "action": "Reproduced on lab stable + dev: ARD's Firebase sign-in returns QUOTA_EXCEEDED before checking credentials, and MA hides it behind the generic login error. Possibly broken for every MA user (per-IP not ruled out). Hand to jfeil (new login path + log the raw code) and post the reply?",
-   "ask": "input",
-   "effort": 10,
+   "action": "OzGav already handed it to jfeil. Post our lab finding (Firebase answers QUOTA_EXCEEDED before checking credentials, MA hides it) so jfeil has the cause.",
+   "ask": "reply-answer",
+   "effort": 5,
    "regression": false,
    "domains": [
     "ard_audiothek"
    ],
    "badges": [],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report, and your credentials are fine. We tried the same login on a test server: ARD's sign-in service (Google Firebase) rejects the request with a \"quota exceeded\" error before it even checks the email and password, and Music Assistant shows that as a generic \"login failed\". We're looking into it with the ARD provider's maintainer. Until then the provider works without an account (radio, podcasts, search); only progress sync and subscriptions need the login.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nSome detail for @jfeil from a test server: ARD's sign-in service (Google Firebase `signInWithPassword` with the key in the provider) answers `400 QUOTA_EXCEEDED: Exceeded quota for signing in with passwords` before it checks the email and password, on 2.10.9 and on the current dev build. Music Assistant turns that into the generic \"login failed\" message and doesn't log it. The key the ARD website uses today belongs to the same Firebase project and gets the same answer, so swapping keys won't help. @schuelli238 your credentials are fine; the provider still works without an account for radio, podcasts and search.",
    "prs": [],
    "fix": "",
    "checked": "No ARD provider change in 2.10.8..2.10.9; #7118 (blocked accounts:lookup removed) on stable and dev; a user confirmed login on 2.10.8 (10-23). Every Google error code becomes the generic login_failed text and nothing is logged, so the cause is unknown: wrong/federated account (no Firebase password) or a new ARD/Google block. Unit test asserting the Google code reaches the log would have exposed it. | Repro (hw, 11-13, lab stable 2.10.9 + dev, fake credentials): Firebase signInWithPassword answers 400 QUOTA_EXCEEDED ('Exceeded quota for signing in with passwords') before checking credentials; the setup flow shows the generic login error in 0.2-0.6 s and nothing is logged. The ARD site's current key is the same Firebase project and gets the same reply. Per-IP vs project-wide not proven (one WAN IP).",
@@ -9111,10 +9112,135 @@
    },
    "notes": [
     "11-13 12:30 run: new issue (Opus subagent triage). Repro session started (delegate_task).",
-    "11-13 repro result: outcome hw: Google rejects every password sign-in from our IP with QUOTA_EXCEEDED; card's user-side theory was wrong. If project-wide for non-browser clients, ARD account login in MA is broken for everyone and needs another login path (site uses App Check/reCAPTCHA + accounts.ard.de/token). Logging the raw code confirmed useful."
+    "11-13 repro result: outcome hw: Google rejects every password sign-in from our IP with QUOTA_EXCEEDED; card's user-side theory was wrong. If project-wide for non-browser clients, ARD account login in MA is broken for everyone and needs another login path (site uses App Check/reCAPTCHA + accounts.ard.de/token). Logging the raw code confirmed useful.",
+    "11-13 13:30 run: OzGav: 'ARD may have changed their login system', pinged @jfeil; asked the reporter whether the website login now needs a reCAPTCHA. Handing to jfeil is done; our QUOTA_EXCEEDED finding isn't on the thread yet."
    ],
    "fix_size": "L",
-   "fix_owner": "other"
+   "fix_owner": "other",
+   "milestone": null,
+   "sync": {
+    "at": "2026-11-13T12:30:07Z",
+    "last_human": {
+     "login": "OzGav",
+     "at": "2026-11-13T12:04:13Z",
+     "team": true,
+     "url": "https://github.com/music-assistant/support/issues/7083#issuecomment-6852319420"
+    },
+    "reporter_new": false,
+    "team_new": true,
+    "closed": false,
+    "pr": [],
+    "test_ask": null,
+    "after_test_ask_reporter": false,
+    "labels": [
+     "bug",
+     "upstream issue",
+     "waiting-for-user"
+    ],
+    "impact": {
+     "affected": 1,
+     "idle_days": 0,
+     "channel": "stable",
+     "version": "2.10.9"
+    },
+    "checklist": null
+   }
+  },
+  {
+   "n": 7085,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "DLNA (Primare NP5) on nightly 1303: renderer re-opens the flow at a track boundary, MA restarts at the finished track (repeat) and the progress bar sticks at 100%",
+   "col": "info",
+   "area": "server controllers/streams/controller.py:2564 (_get_flow_start_item, #6608); streams/audio.py:2581-2582; player_queues/playback_tracker.py:341-410; #7559 flow pacing, #7560",
+   "since": "2026-11-13 13:30",
+   "last": "musicassistant-bot 2026-11-13 12:27",
+   "gh": {
+    "login": "dentedbread",
+    "team": false,
+    "at": "2026-11-13T12:17:38Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "dentedbread, 2.11.0.dev2026111303 Docker, Primare NP5 via DLNA (Universal Player, flow mode): about once per album at a track end playback repeats the current track or jumps; progress bar then sits at 100% while titles update. dev2026111203 was fine apart from #6970.",
+   "action": "Repro session running. Likely a new trigger for the #6658 family: the NP5 re-opens the flow URL at track boundaries (7 unrequested flow starts), MA restarts at the finished track and the tracker keeps the player's running elapsed. Suspect #7559 pacing for the 1203->1303 change; tell Marcel once the repro is in. Reply drafted (Debug logs), bot wrote last.",
+   "ask": null,
+   "effort": null,
+   "regression": false,
+   "domains": [
+    "dlna"
+   ],
+   "badges": [],
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this helps. Your log shows the NP5 opening the stream again by itself a few times, right at the end of a track. When that happens, Music Assistant starts again at the track that is still marked as playing, which would explain both the repeat and the progress bar getting stuck. We don't know yet why the NP5 opens the stream again. Could you set the log level to Debug in the DLNA provider settings (\"Show advanced settings\", then \"Log level\") and under Settings → System → Streams, play an album until it repeats a track, and attach a new diagnostics report?",
+   "prs": [],
+   "fix": "",
+   "checked": "7 'Start Queue Flow stream' without a user request; at 11:37:13/11:50:16 Qobuz reportStreamingEnd without next start, new flow 3 s later. _get_flow_start_item restarts at current_item (still the finished track); new empty flow_mode_stream_log while the player's elapsed keeps counting -> bar at 100% (unverified). #7549/#7550 don't cover mid-queue re-requests. 1203->1303 DLNA-relevant changes: #7559 pacing (1.0x after 10 s head start), #7560. Unit test (mid-session re-request with counting elapsed) or a lab forced-reconnect check would catch it.",
+   "plan": "After repro: tracker should not map a restarted flow onto the player's running elapsed; restart point at a boundary should be the next item; check #7559 pacing with Marcel.",
+   "diff": "",
+   "waiting_on": null,
+   "repro": "code",
+   "fix_thread": {
+    "id": "thread:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3A13ee80e2-8fbd-4b75-879f-93eaa2a9d28d",
+    "title": "Repro: DLNA flow repeats a track and progress sticks at 100%",
+    "kind": "repro",
+    "at": "2026-11-13 13:40",
+    "done": false,
+    "task": "node:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3A13ee80e2-8fbd-4b75-879f-93eaa2a9d28d"
+   },
+   "notes": [
+    "11-13 13:30 run: new issue (Opus subagent triage). Repro session started."
+   ]
+  },
+  {
+   "n": 7084,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "Squeezebox Radio freezes after 1-3 h: MA keeps 'playing' with a frozen position (no stall detection, underrun never resumed)",
+   "col": "info",
+   "area": "aioslimproto client.py:304,636,899-912; server providers/squeezelite/player.py:431,551-570; provider.py:70-73",
+   "since": "2026-11-13 13:30",
+   "last": "OzGav 2026-11-13 12:09",
+   "gh": {
+    "login": "OzGav",
+    "team": true,
+    "at": "2026-11-13T12:09:00Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "wilfriedm02100-glitch, 2.10.9 add-on, Squeezebox Radio (community fw 9.0.1): after 1-3 h audio stops, MA/HA keep 'playing' with frozen position, keys dead; sometimes unavailable ~39 s then reconnects. Stable on LMS. Started before 2.10.9. OzGav asked for a Verbose log.",
+   "action": "Repro session running (MA side on slim-1: starve the stream, pause the container). OzGav's Verbose-log ask covers the reporter side. Nothing for you yet.",
+   "ask": null,
+   "effort": null,
+   "regression": false,
+   "domains": [
+    "squeezelite"
+   ],
+   "badges": [
+    [
+     "info",
+     "Waiting for user",
+     "waiting"
+    ]
+   ],
+   "reply": "",
+   "prs": [],
+   "fix": "",
+   "checked": "Radio answered heartbeats with a non-advancing position ~10 min before the 10 s receive timeout dropped it; MA has no frozen-position detection; STMo underrun -> BUFFERING shown as PLAYING, and aioslimproto's autostart recovery calls play() which returns unless paused, so nothing resumes (LMS rebuffers). Hypothesis. Debug only logs aioslimproto at INFO; Verbose needed. No duplicate (#6800 different).",
+   "plan": "If Verbose shows STMo around the freeze: aioslimproto fix to rebuffer and resume after an output underrun (LMS behaviour), plus MA-side stall detection.",
+   "diff": "",
+   "waiting_on": "user",
+   "repro": "code",
+   "fix_thread": {
+    "id": "thread:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3Ad5ff455c-a628-42e0-844d-e2bdd9ef8bef",
+    "title": "Repro: Squeezelite player stays playing with frozen position",
+    "kind": "repro",
+    "at": "2026-11-13 13:40",
+    "done": false,
+    "task": "node:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3Ad5ff455c-a628-42e0-844d-e2bdd9ef8bef"
+   },
+   "notes": [
+    "11-13 13:30 run: new issue (Opus subagent triage). Repro session started."
+   ]
   }
  ],
  "design": [
