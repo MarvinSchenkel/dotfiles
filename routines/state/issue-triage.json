@@ -3767,7 +3767,7 @@
    "n": 6903,
    "repo": "music-assistant/support",
    "discussion": false,
-   "title": "Spotify authorization blocked by Cloudflare on the hosted callback",
+   "title": "Spotify authorization blocked by Cloudflare on the hosted callback: WAF SSRF rule blocks state URLs in 100.64.0.0/10 (Tailscale/CGNAT)",
    "col": "cantfix",
    "area": "music-assistant.io public/callback (Cloudflare Pages); server helpers/oauth.py:13,21",
    "since": "2026-10-28 07:30",
@@ -3780,8 +3780,8 @@
     "pr_draft": false
    },
    "summary": "BsnizND, 2.10.8 Docker bridge network with a hand-set published address: Spotify sign-in got Cloudflare 'you have been blocked' on https://music-assistant.io/callback (Ray ID a514b4ed1b739d47, 10-27 21:14 UTC). OzGav: use host networking, send a new Ray ID if still blocked; reporter agreed.",
-   "action": "",
-   "ask": null,
+   "action": "Reproduced: Cloudflare's WAF blocks the OAuth callback whenever MA's base URL is a 100.64.0.0/10 (Tailscale/CGNAT) address. Fix is a /callback WAF exception on the music-assistant.io zone: pass to Marcel with Ray a59d90f5ee6bd5a5?",
+   "ask": "input",
    "badges": [
     [
      "muted",
@@ -3797,13 +3797,14 @@
    "reply": "",
    "prs": [],
    "fix": "",
-   "checked": "HOSTED_CALLBACK_URL = music-assistant.io/callback (helpers/oauth.py:13, dev + stable), used by spotify setup_flow.py:769 (dev) / :728 (stable). Callback page is static in music-assistant.io public/callback/index.html (Marcel's #922/#923), hosted on Cloudflare Pages. A 'you have been blocked' page is a Cloudflare firewall rule, not code. Cause unproven (address change vs bot protection on an assistant-driven browser). No duplicates.",
-   "plan": "Waits on the reporter's host-network retry. Optional: ask whoever runs the music-assistant.io Cloudflare account (likely Marcel) to look up Ray ID a514b4ed1b739d47 before it ages out.",
+   "checked": "HOSTED_CALLBACK_URL = music-assistant.io/callback (helpers/oauth.py:13, dev + stable), used by spotify setup_flow.py:769 (dev) / :728 (stable). Callback page is static in music-assistant.io public/callback/index.html (Marcel's #922/#923), hosted on Cloudflare Pages. A 'you have been blocked' page is a Cloudflare firewall rule, not code. Cause unproven (address change vs bot protection on an assistant-driven browser). No duplicates. | Repro (hw, 11-13, live music-assistant.io/callback with a Chrome UA): any query param holding a URL to 100.64.0.0/10 (CGNAT/Tailscale) or 169.254.0.0/16 gets Cloudflare's 403 block (Ray a59d90f5ee6bd5a5); 10.x/172.x/192.168.x and hostnames pass. MA puts its base_url in state, so a 100.x base URL is blocked every time.",
+   "plan": "Add a WAF skip/exception for /callback on the music-assistant.io Cloudflare zone (the page only forwards client side); Ray a59d90f5ee6bd5a5 names the rule. Owner: whoever runs the Cloudflare account (likely Marcel). Fallback on our side: base64url-encode state in helpers/oauth.py + public/callback/index.html (breaks cached pages). Synthetic check: hit /callback with a 100.x state.",
    "diff": "",
    "waiting_on": null,
    "notes": [
     "10-28 07:30 run: new issue (Opus subagent triage).",
-    "11-09 07:30 run: Another reporter (keesvw, 2.10.9 add-on, Chrome on LAN): same Cloudflare block on the callback."
+    "11-09 07:30 run: Another reporter (keesvw, 2.10.9 add-on, Chrome on LAN): same Cloudflare block on the callback.",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6903.result.md). Cause is a Cloudflare managed WAF (SSRF/metadata) rule, not bot protection or Docker networking; keesvw (100.100.1.x) and likely BsnizND (Tailscale 100.x) hit it."
    ],
    "milestone": null,
    "sync": {
@@ -3836,9 +3837,10 @@
    "domains": [
     "spotify"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
-   "fix_owner": "other"
+   "fix_owner": "other",
+   "effort": 5
   },
   {
    "n": 6907,
@@ -4312,12 +4314,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. The error is a bug in the Bluesound provider: when the NAD doesn't answer Music Assistant's first status request during startup, setup crashes and the player never gets added. That code didn't change between 2.10.8 and 2.10.9, so the trigger is most likely the NAD not responding in time on those two 2.10.9 starts. We'll fix the crash so the player gets added anyway and comes back once it responds.\n\nTo see why it didn't respond, could you go to the Bluesound provider settings, enable \"Show advanced settings\", set \"Log level\" to \"Debug\", restart on 2.10.9 and attach the log lines containing `status check failed`?",
    "prs": [],
    "fix": "",
-   "checked": "Not a 2.10.9 code regression: nothing in 2.10.8..2.10.9 touches the path; scratch repro fails the same on 2.10.8, 2.10.9 and dev. BluesoundPlayer.__init__ only declares sync_status; if the first client.status() raises (pyblu 5 s timeout), the except branch calls update_state(), whose input snapshot (#4579, 2.10.0) reads synced_to -> self.sync_status.leader -> AttributeError; setup() escapes, the player is never registered, no retry until the next mDNS event. Likely the NAD was slow on those two starts. Fix verified in scratch (repro passes, bluesound tests pass, mypy clean): sync_status: SyncStatus | None = None plus None guards in synced_to/group props. Unit-testable (status() raising during setup); lab only with a BluOS device.",
+   "checked": "Not a 2.10.9 code regression: nothing in 2.10.8..2.10.9 touches the path; scratch repro fails the same on 2.10.8, 2.10.9 and dev. BluesoundPlayer.__init__ only declares sync_status; if the first client.status() raises (pyblu 5 s timeout), the except branch calls update_state(), whose input snapshot (#4579, 2.10.0) reads synced_to -> self.sync_status.leader -> AttributeError; setup() escapes, the player is never registered, no retry until the next mDNS event. Likely the NAD was slow on those two starts. Fix verified in scratch (repro passes, bluesound tests pass, mypy clean): sync_status: SyncStatus | None = None plus None guards in synced_to/group props. Unit-testable (status() raising during setup); lab only with a BluOS device. | Repro try (11-13, blocked): no BluOS device on the bench or as a lab player type.",
    "plan": "Small PR: optional sync_status + guards + regression test (setup with status() raising still registers). Owner @cyanogenbot. Reply drafted (explains + asks for the 'status check failed' debug lines).",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-02 07:30 run: new issue (Opus subagent triage)."
+    "11-02 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6948.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -4353,7 +4356,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "other"
+   "fix_owner": "other",
+   "repro_try": "blocked: needs a BluOS device (Bluesound/NAD) on the lab bench, plus a way to fail its first status call at setup"
   },
   {
    "n": 6936,
@@ -7919,10 +7923,11 @@
    "waiting_on": null,
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report, your analysis is right. The \"Listen live\" list builds Radio 4 (and Radio Scotland/Wales) with the network id `bbc_radio_four`, while the station lookup expects the service id `bbc_radio_fourfm`. It's the same problem as #6891. The library fix for that hasn't reached Music Assistant yet. We'll follow up here once a fix is in.",
    "fix": "providers/bbc_sounds/__init__.py:755 and :781 use station.id instead of station.item_id (matches folders view :714 and adaptor :318/:337); unit test in tests/providers/bbc_sounds/test_browse.py that Listen live ids resolve via get_radio. Needs one real Radio 4 play to confirm.",
-   "checked": "Same code on 2.10.8/2.10.9/dev; dev pins auntie-sounds 2.0.9. Upstream main has an unreleased 'correct Radio 4 ID' fix inside the breaking 2.1 rewrite (v2.1.0b15); upstream issue kieranhogg/auntie-sounds#27 open. No server PR. Unit test would have caught it; lab can't (BBC API).",
-   "plan": "Small provider PR now or wait for the 2.1 bump; owner @kieranhogg.",
+   "checked": "Same code on 2.10.8/2.10.9/dev; dev pins auntie-sounds 2.0.9. Upstream main has an unreleased 'correct Radio 4 ID' fix inside the breaking 2.1 rewrite (v2.1.0b15); upstream issue kieranhogg/auntie-sounds#27 open. No server PR. Unit test would have caught it; lab can't (BBC API). | Repro (hw, 11-13, lab stable 2.10.9 + dev, BBC Sounds without login, lab-sendspin-1): Listen Live gives bbc_radio_four/_scotland/_wales; item_by_uri, play_media and favourites fail 'not found'; bbc_radio_fourfm plays.",
+   "plan": "Small provider PR now or wait for the 2.1 bump; owner @kieranhogg. Lab can verify: add bbc_sounds via the setup flow and play the Listen Live Radio 4 item.",
    "notes": [
-    "11-09 17:30 run: new issue (Opus subagent triage)."
+    "11-09 17:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7045.result.md). BBC Sounds works in the lab without an account, so a lab check of the fix is possible."
    ],
    "milestone": null,
    "sync": {
@@ -7965,7 +7970,7 @@
     "bbc_sounds"
    ],
    "effort": 15,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "other"
   },
@@ -8204,12 +8209,13 @@
    "reply": "",
    "prs": [],
    "fix": "",
-   "checked": "Confirmed on dev: group_members only rebuilt at setup and on GROUPS_CHANGED; pyheos re-sends GROUPS_CHANGED after reconnect only if get_groups() was called, MA never calls it; PLAYERS_CHANGED refreshes availability only. Recovery remove_group errors -9 (DEBUG only). Not fixed on dev. HEOS unit test (reconnect without GROUPS_CHANGED) would catch it.",
+   "checked": "Confirmed on dev: group_members only rebuilt at setup and on GROUPS_CHANGED; pyheos re-sends GROUPS_CHANGED after reconnect only if get_groups() was called, MA never calls it; PLAYERS_CHANGED refreshes availability only. Recovery remove_group errors -9 (DEBUG only). Not fixed on dev. HEOS unit test (reconnect without GROUPS_CHANGED) would catch it. | Repro try (11-13, blocked): no HEOS device on the bench; heos has no lab coverage.",
    "plan": "Small HEOS fix: call get_groups() once at setup (so pyheos re-emits GROUPS_CHANGED on reconnect) or rebuild groups on PLAYERS_CHANGED. Owner @Tommatheussen.",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-10 07:30 run: new issue (Opus subagent triage)."
+    "11-10 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7046.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -8246,7 +8252,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "other"
+   "fix_owner": "other",
+   "repro_try": "blocked: needs two HEOS players (e.g. Denon Home) on the lab bench and a way to drop the HEOS CLI connection"
   },
   {
    "n": 7051,
@@ -9449,6 +9456,7 @@
   6890,
   6892,
   6895,
+  6903,
   6905,
   6911,
   6916,
