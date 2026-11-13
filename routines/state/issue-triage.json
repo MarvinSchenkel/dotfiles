@@ -747,8 +747,8 @@
    },
    "summary": "2.10.5 HA add-on, huge library (58k artists, 64k albums, 284k tracks, 1117 playlists). The web UI hangs on every client because music/artists/count and other library commands never answer, while providers/players commands do. Nothing in the log, ~50% CPU. The hourly \"Reconcile duplicate albums\" task sat on \"Searching for albums needing reconciliation\" and had failed before with [Errno 2] on files under an old SMB share. Cancelling the task didn't help, a restart did.",
    "fix": "",
-   "checked": "Opus subagent, 2.10.5 = origin/dev on this path. All library queries share one aiosqlite connection with locking_mode=exclusive (music/database.py:187, helpers/database.py:246), so one long query blocks every count and library_items call. The slow-query warning only fires with PYTHONDEVMODE. Cancelling the task doesn't stop SQL already running on the connection thread (no interrupt()). The candidate query in _reconcile_duplicate_albums (metadata/controller.py:504, dev :610) uses _duplicate_album_sibling_guard: ORDER BY RANDOM() evaluates every album, each with an EXISTS over every other album with the same search_name. Same-title albums without a shared artist never short-circuit, so cost grows with the square of the biggest same-title group. #6236 removed exactly this pattern for tracks. Synthetic benchmark with the real dev schema and 64k albums: normal titles 0.03-0.18 s, 2000x \"Greatest Hits\" 1.1 s, 6000x 8.9 s. On HAOS with a 1.3 GB cache DB, minutes are plausible. Separate bug: FileNotFoundError isn't in the per-album error tuple (dev _SCAN_ITEM_ERRORS :100), so one missing file fails the whole run and the next hour runs the heavy query again. The diagnostics were taken 15 min after the restart, so they don't show the wedge.",
-   "plan": "Options: (1) cap the album candidate query like #6236 did for tracks (titles held by more than one provider, non-empty search_name, max 200 rows per title, or a CTE prefilter). My lean, plus (2) add OSError to the per-item error tuple. (3) Longer term: interrupt() watchdog or a separate read connection so maintenance queries can't block the UI, own design.",
+   "checked": "Opus subagent, 2.10.5 = origin/dev on this path. All library queries share one aiosqlite connection with locking_mode=exclusive (music/database.py:187, helpers/database.py:246), so one long query blocks every count and library_items call. The slow-query warning only fires with PYTHONDEVMODE. Cancelling the task doesn't stop SQL already running on the connection thread (no interrupt()). The candidate query in _reconcile_duplicate_albums (metadata/controller.py:504, dev :610) uses _duplicate_album_sibling_guard: ORDER BY RANDOM() evaluates every album, each with an EXISTS over every other album with the same search_name. Same-title albums without a shared artist never short-circuit, so cost grows with the square of the biggest same-title group. #6236 removed exactly this pattern for tracks. Synthetic benchmark with the real dev schema and 64k albums: normal titles 0.03-0.18 s, 2000x \"Greatest Hits\" 1.1 s, 6000x 8.9 s. On HAOS with a 1.3 GB cache DB, minutes are plausible. Separate bug: FileNotFoundError isn't in the per-album error tuple (dev _SCAN_ITEM_ERRORS :100), so one missing file fails the whole run and the next hour runs the heavy query again. The diagnostics were taken 15 min after the restart, so they don't show the wedge. | Repro (hw, 11-13, lab stable 2.10.10 + dev eba223ce28, 6000 same-title one-track albums on filesystem_local): during metadata_album_reconciliation_v1 artists/count and albums/library_items take ~31 s while players/providers answer in 2 ms; tasks/cancel doesn't stop the running SQL (next count 30.7 s). No slow-query log.",
+   "plan": "Cap the album candidate query like #6236 did for tracks (titles held by >1 provider, non-empty search_name, max rows per title or a CTE prefilter), so a large same-title group can't block the shared connection; also record that a run found nothing so the hourly task doesn't repeat the full scan. Plus OSError in the per-item error tuple. Longer term: interrupt() watchdog or a separate read connection. Lab check: time music/albums/count during a reconcile run on a generated same-title library.",
    "branch": "",
    "diff": "",
    "prs": [
@@ -773,9 +773,10 @@
     "10-15 10:40 run: kiwipaulrob: one of their own agents cancelled Reconcile duplicate albums on 10-08 20:03 UTC and switched the schedule off, so it hasn't run for six days. Since then: 10-11 17:29 a backlog (40 pending, 20 filesystem syncs running, cache DB 1.85 GB), restart 19:20; 10-13 19:04 idle, counts and library_items answer in 0.00-0.02 s. The 10-11 episode had no album reconcile, so the slowdown also follows the other hourly tasks (MusicBrainz link, missing-metadata scan) and big filesystem syncs, which fits the single exclusive DB connection more than one query. They offer to re-enable the task and capture a freeze with debug logging. Last 'No such file' error 10-13 06:54 from the remote share.",
     "10-20 14:38 run: you posted the reply (12:16 UTC): yes to the controlled repro (album reconcile back on, debug log + diagnostics at the next freeze), and the MusicBrainz-link and missing-metadata scans join the fix scope. Fix waits for that log; design row stays.",
     "10-26 10:30 run: tamas-unter (09:01 UTC) has the same freezes (search/browse too, not just login) with a large library full of untagged 'unknown artist'/'Track 01.wav' files, offers to help, couldn't get logs from the UI.",
-    "11-05 07:30 run: kiwipaulrob: album reconcile still off since 10-08, box idle and fast on 2.10.9; offers a monitored repro window."
+    "11-05 07:30 run: kiwipaulrob: album reconcile still off since 10-08, box idle and fast on 2.10.9; offers a monitored repro window.",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6674.result.md). Worse than the card's benchmark (31 s vs 8.9 s) and paid on every hourly run even when nothing qualifies (no last_refresh written)."
    ],
-   "action": "",
+   "action": "Reproduced on stable and dev: the album reconcile candidate query blocks every library command for ~31 s on a 6000-album same-title library, every hourly run, and cancel doesn't stop it. Your fix (M, cap the query like #6236): go?",
    "milestone": null,
    "sync": {
     "at": "2026-11-13T12:30:07Z",
@@ -820,9 +821,12 @@
      "src": "model"
     }
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "ask": "input",
+   "effort": 10,
+   "waiting_on": null
   },
   {
    "n": 6500,
@@ -1706,7 +1710,7 @@
    },
    "summary": "2.11.0.dev2026101803, Docker, Soloist, Sendspin speakers A, B, C with sync groups G1=A+B and G2=A+B+C. Switching the Connect device from C to G2 leaves C out; follow-up measurements show G1->G2 dissolves G2 with dynamic members, and with static members G2->G1 / G2->C fail instead. Any handoff where old and new device share speakers breaks.",
    "fix": "",
-   "checked": "provider.py:1043-1051: SESSION_INACTIVE on the old daemon immediately schedules _schedule_pause_stop -> cmd_stop(prev_player) (provider.py:916-925, 873-890) with no check whether that player (or its members) is about to be claimed by another daemon. SESSION_ACTIVE on the new daemon schedules a debounced play_media (provider.py:1026-1041, 946-960) that powers the sync group. Nothing orders or reconciles the two across daemons, so the stop of C / G1 / G2 lands on players the new group just took. Matches the reporter's logs (no protocol set on Cozinha, Idle-grace dissolve 10 s after start). Not reproduced locally (needs real group players).",
+   "checked": "provider.py:1043-1051: SESSION_INACTIVE on the old daemon immediately schedules _schedule_pause_stop -> cmd_stop(prev_player) (provider.py:916-925, 873-890) with no check whether that player (or its members) is about to be claimed by another daemon. SESSION_ACTIVE on the new daemon schedules a debounced play_media (provider.py:1026-1041, 946-960) that powers the sync group. Nothing orders or reconciles the two across daemons, so the stop of C / G1 / G2 lands on players the new group just took. Matches the reporter's logs (no protocol set on Cozinha, Idle-grace dissolve 10 s after start). Not reproduced locally (needs real group players). | Repro try (11-13, blocked): needs three Spotify Connect plugin devices paired once from a Spotify app on the lab account (spotify-a).",
    "plan": "Needs a design for cross-daemon handoff: e.g. before the old daemon's pause-stop runs, skip it when the player no longer holds this daemon's audio source session (mass.players.get_audio_source_session) or is a member/leader of a group another daemon is starting, and let the new daemon's play_media await overlapping pending pause-stops. Solve together with support#6796.",
    "branch": "",
    "diff": "",
@@ -1715,7 +1719,8 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the extra measurements, they line up with the code. When the old Connect device goes inactive, Music Assistant stops its player right away, and that stop is not coordinated with the new device starting its group. If the two share speakers, the stop hits the speakers the new group just took. Fixing this needs a proper handoff between the two Spotify Connect devices, so it needs a bit of design work first. We'll look at it together with #6796.",
    "bookkeeping": [],
    "notes": [
-    "10-19 07:38 run: new issue. Real, needs a design call or isn't ours."
+    "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6810.result.md)."
    ],
    "action": "Decide how the Connect provider should hand off between devices that share speakers (skip vs. order the old session's stop), then reply.",
    "ask": "design",
@@ -1754,7 +1759,8 @@
    "effort": 30,
    "repro": "code",
    "fix_size": "M",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs three Spotify Connect plugin devices paired once from a Spotify app on the lab account (spotify-a)"
   },
   {
    "n": 6796,
@@ -2075,7 +2081,7 @@
    },
    "summary": "After switching from filesystem to Emby (DB reset, same FLAC files), migrating an old MA playlist to MA picks Qobuz tracks or skips tracks instead of using the Emby copies; Exact/Same recording/Best effort give different results. 2.11.0b5, Docker.",
    "fix": "",
-   "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live.",
+   "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run.",
    "plan": "Decide whether migrate-to-MA should search local/non-streaming providers like import does: pass search_non_streaming_without_mapping=True in _resolve_migration_track for builtin, and decide whether local matches should be preferred over streaming ones. Separately, Emby could parse ProviderIds (MusicBrainz) to make library matching stronger.",
    "branch": "",
    "diff": "",
@@ -2084,7 +2090,8 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed steps and screenshots. When migrating to a Music Assistant playlist, local sources like Emby are only used if the track is already recognised in your library; otherwise only streaming providers get searched, so Qobuz wins or the track is skipped. Emby also doesn't give us MusicBrainz or ISRC ids, which makes that library match weaker. The three match modes giving different results is expected, they accept different levels of certainty. We need to look at letting migration search local providers too.",
    "bookkeeping": [],
    "notes": [
-    "10-19 07:38 run: new issue. Real, needs a design call or isn't ours."
+    "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6776.result.md)."
    ],
    "action": "Decide if playlist migration to Music Assistant should search and prefer local providers (Emby/filesystem), then post the reply.",
    "ask": "design",
@@ -2122,7 +2129,8 @@
    "effort": 30,
    "repro": "code",
    "fix_size": "M",
-   "fix_owner": "ours"
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs an Emby library (or untagged local files) next to Qobuz in one lab music run"
   },
   {
    "n": 6845,
@@ -8062,12 +8070,14 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the clear report and logs. The code on the current dev branch still treats the account being taken over by another device as a stream error, so the queue skips to the next track, which takes the account back. We'll look at stopping the queue in that case, like a pause from the Spotify app already does.",
    "prs": [],
    "fix": "",
-   "checked": "Device-lost is raised as a stream error (_fail), which audio.py turns into a skip; the next item starts a new Soloist run. 9 cycles in diagnostics. Present on 2.10.9 and dev; #7408/#7409 etc. don't cover it. No PR. Unit test: _observe_device_active(active=False) on a live run should stop, not skip.",
+   "checked": "Device-lost is raised as a stream error (_fail), which audio.py turns into a skip; the next item starts a new Soloist run. 9 cycles in diagnostics. Present on 2.10.9 and dev; #7408/#7409 etc. don't cover it. No PR. Unit test: _observe_device_active(active=False) on a live run should stop, not skip. | Repro try (11-13, blocked): needs a second Spotify Connect client signed in to the lab account (spotify-a) to take playback over.",
    "plan": "Stop the queue (keeps resume position) when the device is taken mid-item, before the stream layer moves on (stop then _fail, or a distinct error mapped to stop). Marcel's Soloist code.",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-10 07:30 run: new issue (Opus subagent triage)."
+    "11-10 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7048.result.md).",
+    "11-13 repro backfill: The stable attempt broke spotify-a's library.db (account-set schema gap); the session restored it from backup."
    ],
    "milestone": null,
    "sync": {
@@ -8104,7 +8114,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "other"
+   "fix_owner": "other",
+   "repro_try": "blocked: needs a second Spotify Connect client signed in to the lab account (spotify-a) to take playback over"
   },
   {
    "n": 7047,
@@ -9573,6 +9584,7 @@
   6329,
   6528,
   6664,
+  6674,
   6709,
   6739,
   6776,
