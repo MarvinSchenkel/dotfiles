@@ -27,9 +27,10 @@ real. A frontend bug counts when the real frontend shows it in a browser against
    `lab/docs/players.md`. CLI: `/Users/marvin/git/music-assistant/lab/bin/lab`. `lab status` shows the
    capacity, which other sessions share. `lab run --ref <ref> --providers <list> --keep` leaves a
    server up that you can drive, see the runbook on kept runs. `lab hw status` lists the bench
-   devices. Streaming providers run on the lab's own accounts. Use the ref the reporter is on (`stable`
-   for a release, `dev` for a nightly), and when the bug shows on stable, check `dev` too. Release
-   every run you kept (`lab release <run id>`) before you finish.
+   devices. Use the ref the reporter is on (`stable` for a release, `dev` for a nightly), and when the
+   bug shows on stable, check `dev` too. Streaming providers run on the lab's own accounts, and those
+   runs use `--ref dev` only: every ref shares one account library, and a stable server downgrades it
+   and crashes. Release every run you kept (`lab release <run id>`) before you finish.
 2. A local throwaway server, for what the lab cannot show: frontend behaviour in a browser. Load the
    `verify-music-assistant` skill and follow it as written. Never start it inside a scratchpad or temp
    directory, and do not check out, pull or switch branches in a shared checkout. Stop the server when
