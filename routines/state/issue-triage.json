@@ -756,7 +756,7 @@
    "since": "2026-09-27 marathon",
    "summary": "Repeated announcements on a HEOS speaker (Denon Home 150) play 1x, 2x, 3x. HEOS `browse/play_stream` appends to the device queue and starts playback at qid 1, MA's queue cleanup always keeps the \"current\" entry (so one stale MA entry survives every session) and the queue-connection `get_queue` is answered ~20s late, so cleanup never catches up. Every stale entry points at the same per-player `/announcement/{player_id}.mp3` URL, which serves the new announcement, so the device plays it once per queue entry; virtual repro goes red with `[1, 2, 3]`.",
    "fix": "None. The fix means bringing back HEOS queue clearing (reworked before in #3932) and depends on real-device timing, or a controller-wide announcement URL change. This needs a decision with Tommatheussen. The plan is above.",
-   "checked": "A/B: A=n/a B=n/a A2=n/a",
+   "checked": "A/B: A=n/a B=n/a A2=n/a | Repro try (11-13, blocked): no HEOS device or emulator in the lab.",
    "plan": "Checked on origin/dev 3e1d945d0. `play_media` only calls `play_url` (`browse/play_stream`, which appends). `_cleanup_heos_queue` keeps `now_playing.queue_id` and runs only while `PLAYING`. The announcement URL is stable per player (`/announcement/{player_id}.{fmt}`). So the cause holds.\n\nWhy this isn't implemented unattended:\n- Option 1 (keep the max qid and `player_play_queue` to it) does not fix the captured timeline on its own. `get_queue` on the queue connection answered after ~20s, which is after the next announcement's `play_stream`, so the \"newest\" qid is already stale when cleanup runs. A jump mid-announcement could also cut or restart the clip. Whether that is audible can only be checked on a real HEOS device.\n- Option 2 (non-blocking `player_clear_queue` on the queue connection once MA playback reaches STOP) is the likely core fix. But it brings back queue clearing, which Tommatheussen reworked several times (ghost items, then #3932 because it blocked volume commands). Whether a clear on the secondary connection is fast enough, and doesn't race the next `play_stream`, is device behaviour we can't check here.\n- Option 3 (a nonce per announcement in the URL, 404 on mismatch) is a controller change that affects every player provider. A maintainer should decide that.\n\nProposed direction, to agree with Tommatheussen:\n1. HEOS: on transition to STOP/idle while `_ma_controls_playback`, schedule `player_clear_queue` on `_heos_queue` (fire-and-forget, logged on HeosError). Cancel it if a new `play_media` starts first.\n2. HEOS: in `play_media`, if a clear is still in flight, await it (with a short timeout) before `play_url`, so the new stream lands on an empty queue at qid 1.\n3. Keep `_cleanup_heos_queue` for multi-item flow sessions. Optionally switch it to keep the max qid.\n4. Optional/separate: make announcement URLs unique per announcement (controller side), so stale queue entries on any player 404 instead of replaying the new clip.\nRegression test: extend `tests/providers/heos/test_repro_6400.py` (fake device with delayed `get_queue`) to assert `[1, 1, 1]`.",
    "branch": "triage-6400, unchanged (/Users/marvin/git/music-assistant/server-worktrees/triage-6400)",
    "diff": "",
@@ -769,7 +769,8 @@
     "10-26 07:30 run: Tommatheussen answered the ping with an approach (clear queue, announce, restore). Waiting on him; answer draft dropped.",
     "11-04 16:30 run: Tommatheussen pointed MrHollowX at the #6835 heos-skip-fix branch, though he doesn't expect it to fix the announcement repeats.",
     "11-09 07:30 run: New reporter cedricmoers (2.10.9, two Denon Home 150): every announcement plays twice; HEOS re-requests the URL after the end and MA serves it again until unregister (duration+10 s). Suggests serve-once per GET or HEOS stop after first playthrough. Hasn't tried the 11-04 workaround branch yet.",
-    "11-13 14:30 run: OzGav asked Tommatheussen what to do (OP MIA) and cedricmoers to try the beta."
+    "11-13 14:30 run: OzGav asked Tommatheussen what to do (OP MIA) and cedricmoers to try the beta.",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6400.result.md)."
    ],
    "last": "OzGav 2026-11-13 12:47",
    "gh": {
@@ -818,7 +819,8 @@
    ],
    "repro": "code",
    "fix_size": "M",
-   "fix_owner": "other"
+   "fix_owner": "other",
+   "repro_try": "blocked: needs a HEOS device (Denon Home 150 or similar) on the lab bench"
   },
   {
    "n": 6329,
@@ -829,8 +831,8 @@
    "last": "Geweldich 2026-09-30 11:09",
    "summary": "Marcel's merged fixes cover normal playback; the reporter says repeat-one still cuts and today added that it also happens sporadically at the end of an album with repeat all. Two behaviours on origin/dev 48feb34df fit the 09-15 log. (1) stream_feeder.py:285 waits for current_item.queue_item_id == item_id_in_buffer before preload/enqueue; with repeat-one the ids already match, so enqueue_next + refresh_cloud_queue (sonos/player.py:593) fire about 5 s before the audible boundary, mid gapless handover. The third loop in the log ends with ERROR_LSE right at the boundary. (2) build_cloud_queue_window serves repeated items under the same wire id (qid@generation): [X@g, X@g] for repeat-one, and duplicate ids at the wrap of an album of 8 tracks or fewer on repeat all. Sonos likely expects unique item ids per cloud queue (not checked against the spec).",
    "fix": "",
-   "checked": "Read the 09-15 repeat-one debug log vs the 09-11 normal log. Four scratch unit tests on origin/dev (not committed) confirm both behaviours: repeat-one window ['track0@0','track0@0'], duplicate ids in the 8-track repeat-all wrap window, immediate enqueue with a matching id, a wait with a different id. Not reproduced on hardware, so the link from these behaviours to the audible cut is medium confidence.",
-   "plan": "Marcel owns this issue. Hand him the two findings: gate the boundary wait on something other than queue_item_id when the next item is the same item (e.g. a buffer/stream session id), and give repeated items unique wire ids in the cloud queue window.",
+   "checked": "Read the 09-15 repeat-one debug log vs the 09-11 normal log. Four scratch unit tests on origin/dev (not committed) confirm both behaviours: repeat-one window ['track0@0','track0@0'], duplicate ids in the 8-track repeat-all wrap window, immediate enqueue with a matching id, a wait with a different id. Not reproduced on hardware, so the link from these behaviours to the audible cut is medium confidence. | Repro (hw, 11-13, bench Sonos Play:1 native, stable 2.10.11 x3 + dev x1): with repeat one the cloud queue window serves ['A','A'] under one wire id and MA enqueues 'next' ~1.3 s after start, never refills; the Sonos plays the item twice then goes idle (repeat-off control correct). Audible cut on long tracks not checkable (no capture on the bench).",
+   "plan": "Marcel owns this issue. Hand him the two findings: gate the boundary wait on something other than queue_item_id when the next item is the same item (e.g. a buffer/stream session id), and give repeated items unique wire ids in the cloud queue window. Repro confirms finding (2) on hardware: duplicate wire ids in the repeat-one window, and MA never advances so the window isn't refilled. Lab bench check: repeat-one short tone on sonos-1, assert still playing after 3x duration.",
    "branch": "",
    "diff": "",
    "prs": [],
@@ -850,7 +852,8 @@
    "bookkeeping": [],
    "notes": [
     "Not on the board before: Marcel has been handling it (8 merged server PRs cross-reference it). No assignee on the issue, so it passed the filter.",
-    "The draft question only matters if Marcel wants the repeat-all path confirmed; the repeat-one log already shows the pattern."
+    "The draft question only matters if Marcel wants the repeat-all path confirmed; the repeat-one log already shows the pattern.",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6329.result.md). Symptom on short tracks is 'repeat one stops after two plays'; the immediate enqueue timing applies when the track is shorter than the preload lead. Repeat-all on a <=8 track album not tested yet (Tone Album Three would cover it)."
    ],
    "gh": {
     "login": "Geweldich",
@@ -859,7 +862,7 @@
     "pr_open": false,
     "pr_draft": false
    },
-   "action": "Decide whether to pass the repeat-one early enqueue to Marcel or fix it ourselves. The draft question only matters if he wants the repeat-all case confirmed.",
+   "action": "Reproduced on a bench Sonos (stable + dev): repeat-one serves the same item twice under one wire id and stops after two plays. Marcel owns it: hand him the two findings (unique wire ids per repeated item, boundary wait not keyed on queue_item_id) or fix it ourselves?",
    "ask": "input",
    "milestone": null,
    "sync": {
@@ -961,7 +964,7 @@
     "sonos"
    ],
    "effort": 15,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "other"
   },
@@ -4322,12 +4325,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nNot a bug, uploads were never synced. The library sync only reads your library albums, songs and subscriptions, and search runs without your account, so uploads only show up through playlists. The docs list this under known issues.\n\nA PR that adds upload sync is welcome. The open points from the #5180 review still apply: sync uploaded albums and songs only and leave `get_library_artists()` out (see #6952), add an upload branch to `get_artist` with `get_library_upload_artist`, and handle uploads without a linked artist. You can reopen #5180 or start a fresh PR.",
    "prs": [],
    "fix": "",
-   "checked": "Library sync reads only library albums/songs/subscriptions/playlists; no get_library_upload_* in sync. Uploads only handled when an album page opens (#3156). Search runs without the account on purpose. Docs list it as a known issue. #5180 (upload sync) closed 10-12 for no follow-up; open review points: drop get_library_artists, upload branch in get_artist via get_library_upload_artist, uploads without linked artist, docstrings, keep isAvailable/likeStatus.",
-   "plan": "Your provider: invite a PR for upload sync (reopen #5180 or new) or keep as known limitation. Reply drafted assuming the PR is welcome.",
+   "checked": "Library sync reads only library albums/songs/subscriptions/playlists; no get_library_upload_* in sync. Uploads only handled when an album page opens (#3156). Search runs without the account on purpose. Docs list it as a known issue. #5180 (upload sync) closed 10-12 for no follow-up; open review points: drop get_library_artists, upload branch in get_artist via get_library_upload_artist, uploads without linked artist, docstrings, keep isAvailable/likeStatus. | Repro (hw, 11-13, lab dev, ytm-a): the account's one upload never reaches the library or search after a full sync (644 library tracks, upload absent; library_only and global search miss it), while music/tracks/get on its videoId resolves it (artist 'Music Library Uploads'). Album/artist side not shown (no tagged uploads on ytm-a).",
+   "plan": "Your provider: invite a PR for upload sync (reopen #5180 or new) or keep as known limitation. Reply drafted assuming the PR is welcome. Repro: untagged uploads resolve to the artist 'Music Library Uploads'; the upload-sync PR must decide how to map those (matches the open #5180 review point).",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-02 07:30 run: new issue (Opus subagent triage)."
+    "11-02 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6953.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -4363,7 +4367,7 @@
     "ytmusic"
    ],
    "effort": 30,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "contributor"
   },
@@ -6355,12 +6359,13 @@
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up. The 10 s wait for the player to report playing in the announcement flow lines up with the gaps you measured, so a parent that only catches up after the clip ends would explain it. Looking forward to the PR against `dev`. One ask: please include a log from stock showing which protocol player updates arrive during the clip (the ones that keep pushing the debounced parent update back), so we can confirm that part.",
    "prs": [],
    "fix": "",
-   "checked": "Parent refresh is a 0.25 s debounce reset on every update, so steady updates keep pushing it back; announcements wait up to 10 s for PLAYING. Which updates keep resetting it is unproven; their e14d1ed refreshes immediately on playback_state change of the active output protocol. No PR yet. Unit/lab-testable.",
+   "checked": "Parent refresh is a 0.25 s debounce reset on every update, so steady updates keep pushing it back; announcements wait up to 10 s for PLAYING. Which updates keep resetting it is unproven; their e14d1ed refreshes immediately on playback_state change of the active output protocol. No PR yet. Unit/lab-testable. | Repro try (11-13, blocked): lab stable, static sync_group of two Sendspin players, 8 announcements: idle-to-next-playing 2.5 s every pair, no 8-16 s gap; parent followed within 0.25-0.5 s. Narrows it to the universal-player/protocol path (on_protocol_player_updated + the 0.25 s debounce), not sync group or the announcement flow. Side: the member sendspin-2 reported playing ~4 s late on every announcement (harmless here).",
    "plan": "Wait for their PR; Marcel reviews (core player state). Ask for a stock log of the protocol updates during the clip.",
    "diff": "",
    "waiting_on": null,
    "notes": [
-    "11-09 07:30 run: new issue (Opus subagent triage)."
+    "11-09 07:30 run: new issue (Opus subagent triage).",
+    "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/7028.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -6395,7 +6400,8 @@
    "effort": 15,
    "repro": "code",
    "fix_size": "M",
-   "fix_owner": "contributor"
+   "fix_owner": "contributor",
+   "repro_try": "blocked: needs a universal player whose active output protocol is Sendspin (e.g. HA Voice PE on the bench); plain lab Sendspin sync groups don't show it"
   },
   {
    "n": 7027,
