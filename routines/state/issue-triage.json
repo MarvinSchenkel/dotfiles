@@ -7506,14 +7506,14 @@
     "pr_draft": false
    },
    "summary": "dentedbread, nightly (plain dev 11-14), Primare NP5 over DLNA: the player disappears while music keeps playing; restart or disable/enable fixes it.",
-   "action": "Repro session running. Likely MA bug: one timed-out subscription renewal leaves the DLNA player unavailable for good (async-upnp-client 0.49 no longer retries). Small fix in poll(). Reply drafted.",
-   "ask": null,
-   "effort": null,
+   "action": "Fix in DLNA poll(): when a forced ping succeeds but the device is marked unavailable after a failed subscription renewal, reconnect it (what disable/enable does), with a unit test.",
+   "ask": "fix",
+   "effort": 2,
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nLooked at your diagnostics. The NP5 was still talking to Music Assistant when it disappeared, so this looks like a problem on our side rather than your hardware: when one subscription renewal times out, the player gets marked unavailable and doesn't recover until a disable/enable. Could you set the DLNA provider log level to Debug so the next time shows the subscription failure and what follows?",
    "prs": [],
    "fix": "",
-   "checked": "Diagnostics: available false while eventing true and last_seen 13 s; earlier three 'Failed (re-)subscribing … Timeout' 6 s apart. Library sets profile_device.available False on a failed renewal and nothing resets it; forced ping succeeds so MA never reconnects; SSDP rediscovery returns early. 0.49 (#7067, nightlies since 10-17) no longer retries timeouts. Player split not involved (not on dev). Code finding.",
+   "checked": "Diagnostics: available false while eventing true and last_seen 13 s; earlier three 'Failed (re-)subscribing … Timeout' 6 s apart. Library sets profile_device.available False on a failed renewal and nothing resets it; forced ping succeeds so MA never reconnects; SSDP rediscovery returns early. 0.49 (#7067, nightlies since 10-17) no longer retries timeouts. Player split not involved (not on dev). Code finding. | Repro (hw, 11-14, lab dev, dlna-1 gmediarender): a ~7 s pause of the renderer across the first subscription renewal (polls untouched) left lab-dlna-1 unavailable in MA at 13:01:48 while gmediarender kept writing audio. A longer pause that also fails a poll makes MA reconnect over SSDP (~2 min) and hides it. Persistence through polls/SSDP and the disable/enable recovery were still being checked.",
    "plan": "In poll(): when a forced ping succeeds but profile_device.available is False, reconnect the device (what disable/enable does). Unit test in tests/providers/dlna/test_device_state.py style.",
    "diff": "",
    "waiting_on": null,
@@ -7521,10 +7521,11 @@
    "domains": [
     "dlna"
    ],
-   "repro": "code",
+   "repro": "hw",
    "notes": [
     "11-14 13:30 run: new issue (Opus subagent triage).",
-    "11-14 repro: session ended mid-way (dev run booting) with no outcome. Its code read refines the trigger: the player reads the stale 'unavailable' flag only after an event or a command, so it shows after the next play/volume command, not on the 30 s poll."
+    "11-14 repro: session ended mid-way (dev run booting) with no outcome. Its code read refines the trigger: the player reads the stale 'unavailable' flag only after an event or a command, so it shows after the next play/volume command, not on the 30 s poll.",
+    "11-14 repro: reproduced on dev (session continuation)."
    ],
    "fix_size": "S",
    "fix_owner": "ours",
@@ -7535,8 +7536,7 @@
     "at": "2026-11-14 15:05",
     "done": true,
     "task": "node:delegated-task:command%3Amcp%3A67ac49c2-674c-447c-bce5-5b9741343035%3Adelegate-task%3Ae9769c1d-9dd6-4686-8a08-a164d69c92f3"
-   },
-   "repro_try": "blocked: session failed, it ended while its dev lab run was still booting and named no outcome (a continuation may still report)"
+   }
   },
   {
    "n": 7092,
@@ -7849,7 +7849,8 @@
   7080,
   7084,
   7094,
-  7097
+  7097,
+  7100
  ],
  "questions": [
   {
