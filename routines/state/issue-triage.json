@@ -7506,15 +7506,15 @@
     "pr_draft": false
    },
    "summary": "dentedbread, nightly (plain dev 11-14), Primare NP5 over DLNA: the player disappears while music keeps playing; restart or disable/enable fixes it.",
-   "action": "Fix in DLNA poll(): when a forced ping succeeds but the device is marked unavailable after a failed subscription renewal, reconnect it (what disable/enable does), with a unit test.",
+   "action": "Fix in the DLNA provider: after a failed subscription renewal, re-validate the device (reconnect or resubscribe once a ping succeeds) instead of copying the library's stuck 'unavailable' flag, with a unit test.",
    "ask": "fix",
    "effort": 2,
    "badges": [],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nLooked at your diagnostics. The NP5 was still talking to Music Assistant when it disappeared, so this looks like a problem on our side rather than your hardware: when one subscription renewal times out, the player gets marked unavailable and doesn't recover until a disable/enable. Could you set the DLNA provider log level to Debug so the next time shows the subscription failure and what follows?",
    "prs": [],
    "fix": "",
-   "checked": "Diagnostics: available false while eventing true and last_seen 13 s; earlier three 'Failed (re-)subscribing … Timeout' 6 s apart. Library sets profile_device.available False on a failed renewal and nothing resets it; forced ping succeeds so MA never reconnects; SSDP rediscovery returns early. 0.49 (#7067, nightlies since 10-17) no longer retries timeouts. Player split not involved (not on dev). Code finding. | Repro (hw, 11-14, lab dev, dlna-1 gmediarender): a ~7 s pause of the renderer across the first subscription renewal (polls untouched) left lab-dlna-1 unavailable in MA at 13:01:48 while gmediarender kept writing audio. A longer pause that also fails a poll makes MA reconnect over SSDP (~2 min) and hides it. Persistence through polls/SSDP and the disable/enable recovery were still being checked.",
-   "plan": "In poll(): when a forced ping succeeds but profile_device.available is False, reconnect the device (what disable/enable does). Unit test in tests/providers/dlna/test_device_state.py style.",
+   "checked": "Diagnostics: available false while eventing true and last_seen 13 s; earlier three 'Failed (re-)subscribing … Timeout' 6 s apart. Library sets profile_device.available False on a failed renewal and nothing resets it; forced ping succeeds so MA never reconnects; SSDP rediscovery returns early. 0.49 (#7067, nightlies since 10-17) no longer retries timeouts. Player split not involved (not on dev). Code finding. | Repro (hw, 11-14, lab dev, dlna-1 gmediarender): a ~7 s pause of the renderer across the first subscription renewal (polls untouched) left lab-dlna-1 unavailable in MA at 13:01:48 while gmediarender kept writing audio. A longer pause that also fails a poll makes MA reconnect over SSDP (~2 min) and hides it. Persistence through polls/SSDP and the disable/enable recovery were still being checked. Final: one failed AVTransport renewal is enough (the others renewed); the player went unavailable at the next event-driven update (~30 s after play) while audio kept flowing, stayed unavailable through polls and an SSDP rescan ('already connected'), and disable/enable restored it. Stable (0.48 with retries) not tried.",
+   "plan": "Fix in the DLNA provider: re-validate availability instead of only copying profile_device.available, e.g. after a successful ping reset/reconnect when the library marked the device offline, or resubscribe the failed service. Don't rely on the forced-poll path (when the poll also stalls MA disconnects and SSDP recovers). Unit test with a mocked DmrDevice: available False after a failed resubscribe, later poll succeeds, then an event arrives, expect available.",
    "diff": "",
    "waiting_on": null,
    "regression": false,
@@ -7525,7 +7525,8 @@
    "notes": [
     "11-14 13:30 run: new issue (Opus subagent triage).",
     "11-14 repro: session ended mid-way (dev run booting) with no outcome. Its code read refines the trigger: the player reads the stale 'unavailable' flag only after an event or a command, so it shows after the next play/volume command, not on the 30 s poll.",
-    "11-14 repro: reproduced on dev (session continuation)."
+    "11-14 repro: reproduced on dev (session continuation).",
+    "11-14 repro final: hw on dev, persistence and disable/enable recovery confirmed."
    ],
    "fix_size": "S",
    "fix_owner": "ours",
