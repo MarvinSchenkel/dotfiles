@@ -1127,8 +1127,8 @@
    "last": "skylerwshaw 2026-10-28 03:46",
    "summary": "For jpaju's Bluesound devices the root cause is known: BluOS reports its volume only over AirPlay 2 MRP, and MA listens to DACP only (airplay-cli sends volumeUpdates=false and never dispatches MRP volume messages). The Denon (AirPlay 1) works since the 2.10 rewrite, and HomePods are ignored on purpose. Supporting BluOS means an MRP volume feature in airplay-cli, not a server bugfix. Salanki's report is a different bug: a Sonos Move on the Sendspin to AirPlay bridge gets a stale stored volume applied at bridge startup. Salanki says it still happens on 2.10. No team reply since 08-12.",
    "fix": "",
-   "checked": "Root cause from the 09-01 investigation (memory). No airplay-cli or server change since that adds MRP volume handling. 10-28 skylerwshaw (HomePod 2, 2.10.8 Docker macvlan): the Active-Remote claim is wrong: the id is derived from the player id (airplay/helpers.py:354-371, stream.py:135, passed as --activeremote :1059-1062), lookup provider.py:1048-1056; three values = three player ids (the HomePod's locally administered id may rotate) or other senders. Even when matched, ignore_volume_reports returns True for every Apple device regardless of the toggle (player.py:829-832), so provider.py:1122 drops every dmcp.device-volume; MRP pushes are ignored while streaming (control_player.py:1082-1083). The 'Ignore volume reports' toggle does nothing on Apple devices. | Repro try (11-13, blocked): only homepod-1 advertises AirPlay on the bench and its volume can't be driven from the device side unattended. HomePod case needs no device: ignore_volume_reports returns True for every Apple device (airplay/player.py:823-833).",
-   "plan": "If wanted: in airplay-cli, subscribe volumeUpdates=true and send MRP VOLUME_DID_CHANGE into the status stream so it reaches player.update_volume_from_device(). Move salanki's Sonos bridge case to its own issue.",
+   "checked": "Root cause from the 09-01 investigation (memory). No airplay-cli or server change since that adds MRP volume handling. 10-28 skylerwshaw (HomePod 2, 2.10.8 Docker macvlan): the Active-Remote claim is wrong: the id is derived from the player id (airplay/helpers.py:354-371, stream.py:135, passed as --activeremote :1059-1062), lookup provider.py:1048-1056; three values = three player ids (the HomePod's locally administered id may rotate) or other senders. Even when matched, ignore_volume_reports returns True for every Apple device regardless of the toggle (player.py:829-832), so provider.py:1122 drops every dmcp.device-volume; MRP pushes are ignored while streaming (control_player.py:1082-1083). The 'Ignore volume reports' toggle does nothing on Apple devices. | Repro try (11-13, blocked): only homepod-1 advertises AirPlay on the bench and its volume can't be driven from the device side unattended. HomePod case needs no device: ignore_volume_reports returns True for every Apple device (airplay/player.py:823-833). | Bench retry (11-14, blocked): wiim-1 advertises only _linkplay/_googlecast/_qobuz-connect/_tidalconnect, no _airplay/_raop; only the HomePod and lab shairport speak AirPlay.",
+   "plan": "If wanted: in airplay-cli, subscribe volumeUpdates=true and send MRP VOLUME_DID_CHANGE into the status stream so it reaches player.update_volume_from_device(). Move salanki's Sonos bridge case to its own issue. Bench route if AirPlay gets switched on for wiim-1 in the WiiM Home app: kept run with wiim-1 + airplay provider, AirPlay output, change volume via httpapi.asp setPlayerCmd:vol:N and check MA's volume_level. Unchecked: whether lab shairport can send a DACP volume change (a stand-in for the DACP path, not BluOS/MRP).",
    "branch": "",
    "diff": "",
    "prs": [],
@@ -1138,7 +1138,8 @@
    "notes": [
     "2026-10-02: BluOS needs MRP volume support in airplay-cli; salanki's Sonos bridge case is separate.",
     "10-28 07:30 run: skylerwshaw's HomePod report analysed: Active-Remote isn't per session; Apple volume reports are ignored by design and the toggle does nothing for Apple. Old draft dropped; redraft after your design call.",
-    "11-13 repro backfill (recorded 11-14): repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/5018.result.md)."
+    "11-13 repro backfill (recorded 11-14): repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/5018.result.md).",
+    "11-14 bench retry: still blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/5018.result.md)."
    ],
    "gh": {
     "login": "skylerwshaw",
@@ -1185,7 +1186,7 @@
    "repro": "code",
    "fix_size": "L",
    "fix_owner": "ours",
-   "repro_try": "blocked: needs a non-Apple AirPlay 2 receiver whose volume can be changed on the device (Bluesound, or wiim-1 with AirPlay on)"
+   "repro_try": "blocked: needs a Bluesound or another non-Apple AirPlay speaker whose volume can be changed on the device (the bench WiiM Ultra advertises no AirPlay)"
   },
   {
    "n": 6756,
@@ -4318,8 +4319,8 @@
     "pr_draft": false
    },
    "summary": "emilbarzin, 2.10.9 HA add-on, Denon Home 400 via HEOS with DLNA output, flow mode off: the track after one longer than ~410 s is cut at 27-31 s. Packet capture: speaker preloads the next /single/ URL (3.06 MB), stops reading ~7 min, then MA ends the response at 6.24 MB. Own code analysis + capture; offered verbose logs.",
-   "checked": "audio_buffer._monitor_inactivity clears a buffer once _last_access_time is >300 s old (checked every 30 s); _last_access_time only refreshes per chunk pull or is_valid(), so a reader stalled on HTTP backpressure never refreshes it. After clear(), _get raises AudioBufferEOF and get_raw_stream breaks, so the speaker gets a short valid track, logged only at VERBOSE. ~410 s threshold: prepare_next_audio_buffer at duration-60 calls is_valid() once, resetting the timer. Scratch repro (stalled reader, timeout 0.3 s) ends at 5/100 chunks; trial fix (count active readers, skip the clear while any are attached) passes it + 149 audio_buffer tests. Since #3507 (Mar 2026), not a regression; not DLNA-specific. #7306-#7308 unrelated (forced_content_length only). Side, unverified: Tidal /tidal-dash/ route lives 300 s + track, cached StreamDetails 600 s, may explain the reporter's 404 after a re-buffer. A unit test (stalled reader past the timeout still gets the whole track) would have caught it. | Repro try (11-13, blocked): lab gmediarender opens the next URL only ~1 s before the track ends, so the >300 s stalled reader never happens.",
-   "plan": "PR: count readers in get_raw_stream (try/finally), skip the inactivity clear while any are attached + regression test. Core streams buffer lifetime, so check with Marcel (#3507/#4294 author). Tidal DASH route lifetime as a separate follow-up.",
+   "checked": "audio_buffer._monitor_inactivity clears a buffer once _last_access_time is >300 s old (checked every 30 s); _last_access_time only refreshes per chunk pull or is_valid(), so a reader stalled on HTTP backpressure never refreshes it. After clear(), _get raises AudioBufferEOF and get_raw_stream breaks, so the speaker gets a short valid track, logged only at VERBOSE. ~410 s threshold: prepare_next_audio_buffer at duration-60 calls is_valid() once, resetting the timer. Scratch repro (stalled reader, timeout 0.3 s) ends at 5/100 chunks; trial fix (count active readers, skip the clear while any are attached) passes it + 149 audio_buffer tests. Since #3507 (Mar 2026), not a regression; not DLNA-specific. #7306-#7308 unrelated (forced_content_length only). Side, unverified: Tidal /tidal-dash/ route lives 300 s + track, cached StreamDetails 600 s, may explain the reporter's 404 after a re-buffer. A unit test (stalled reader past the timeout still gets the whole track) would have caught it. | Repro try (11-13, blocked): lab gmediarender opens the next URL only ~1 s before the track ends, so the >300 s stalled reader never happens. | Bench retry (11-14, blocked, stable 2.10.11): Sonos Play:1 native and WiiM Ultra over DLNA (flow off) both open the next track's connection ~9-10 s before the end, so no stalled reader; track 2 not cut. Play:1s answer UPnP with 403 (likely Sonos UPnP setting off) and are ignored by the DLNA provider.",
+   "plan": "PR: count readers in get_raw_stream (try/finally), skip the inactivity clear while any are attached + regression test. Core streams buffer lifetime, so check with Marcel (#3507/#4294 author). Tidal DASH route lifetime as a separate follow-up. Lab guard options: a small HTTP-client lab role that opens the next /single/ URL at once and stalls, or a Denon/HEOS unit on the bench; the unit test stays the realistic guard.",
    "action": "Note: the bug is core (audio_buffer inactivity clear), not DLNA-specific, so it hits any non-flow player that preloads and stalls; OzGav labelled it low-priority DLNA. Reporter also lists HEOS flow-mode problems (bit-perfect breaks, 3 s lead stutter) as separate issues. Go on the reader-count fix (`fix 6979`) or ask Marcel? Reply drafted.",
    "ask": "input",
    "badges": [],
@@ -4332,7 +4333,8 @@
     "11-03 13:30 run: new issue (Opus subagent triage): reproduced in a scratch test.",
     "11-03 14:30 run: OzGav asked why DLNA instead of HEOS and called DLNA fixes low priority (also asked not to reply with AI). emilbarzin: moved off HEOS because HEOS forces flow mode: bit-perfect sample-rate breaks (13-50 s pauses) and start stutter with the 3 s NEAR_REALTIME lead; Atmos regressed earlier on HEOS. Asks whether to file the HEOS issues separately.",
     "11-03 15:30 run: OzGav: MA has only ever played stereo; around 9 Sep Tidal started sending Atmos streams that failed to decode, so MA now requests the stereo versions. Told the reporter to file the HEOS problems as separate issues. The core buffer fix question is unchanged.",
-    "11-13 repro backfill: repro blocked: needs a renderer that opens the next track early and stalls (HEOS/Denon on DLNA, flow mode off) (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6979.result.md)."
+    "11-13 repro backfill: repro blocked: needs a renderer that opens the next track early and stalls (HEOS/Denon on DLNA, flow mode off) (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6979.result.md).",
+    "11-14 bench retry: still blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6979.result.md)."
    ],
    "milestone": null,
    "sync": {
@@ -4369,7 +4371,7 @@
    "repro": "code",
    "fix_size": "S",
    "fix_owner": "ours",
-   "repro_try": "blocked: needs a renderer that opens the next track early and stalls (HEOS/Denon on DLNA, flow mode off)"
+   "repro_try": "blocked: needs a renderer that opens the next track URL right after SetNextAVTransportURI and then stalls >5 min (Denon/HEOS); WiiM Ultra (DLNA) and Sonos Play:1 (native) open it ~10 s before the end, and the Play:1s refuse DLNA with 403"
   },
   {
    "n": 6983,
