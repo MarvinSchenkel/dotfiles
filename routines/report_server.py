@@ -1,7 +1,8 @@
 """Serve the routine reports on localhost and post draft replies from the issue-triage and pr-review pages.
 
 Replaces `python3 -m http.server` in the local.routine-reports LaunchAgent. GET serves the report pages
-with the action token and the posted state filled in. POST /api/issue-triage/post and /api/pr-review/post
+with the action token and the posted state filled in, and renders `.md` repro write-ups as HTML (`?raw=1` for
+the text). POST /api/issue-triage/post and /api/pr-review/post
 post a card's draft reply, or the edited text sent with it, with `gh` after checking that the page is
 current and nobody commented since the draft, and append the post to a log the routine folds back into its state.
 POST /api/attention/done marks or unmarks an attention row as done; marks older than a day drop on each write.
@@ -24,6 +25,8 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional, Tuple
 from urllib.parse import unquote, urlsplit
+
+import repro_page
 
 TRIAGE_POST = "/api/issue-triage/post"
 PRR_POST = "/api/pr-review/post"
@@ -120,7 +123,11 @@ class Handler(BaseHTTPRequestHandler):
             data = f.read()
         ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
         if path.endswith(".md"):
-            ctype = "text/plain; charset=utf-8"  # browsers download text/markdown instead of showing it
+            if "raw=1" in urlsplit(self.path).query.split("&"):
+                ctype = "text/plain; charset=utf-8"  # browsers download text/markdown instead of showing it
+            else:
+                data = repro_page.render(data.decode("utf-8", "replace")).encode()
+                ctype = "text/html; charset=utf-8"
         elif path.endswith(".html"):
             logs = {"__POSTED__": self.cfg.log, "__PR_REVIEW_POSTED__": self.cfg.prr_log}
             data = data.replace(b"__ACTION_TOKEN__", TOKEN.encode())
