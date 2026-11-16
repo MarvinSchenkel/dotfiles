@@ -4,6 +4,7 @@ Replaces `python3 -m http.server` in the local.routine-reports LaunchAgent. GET 
 with the action token and the posted state filled in. POST /api/issue-triage/post and /api/pr-review/post
 post a card's draft reply, or the edited text sent with it, with `gh` after checking that the page is
 current and nobody commented since the draft, and append the post to a log the routine folds back into its state.
+POST /api/attention/done marks or unmarks an attention row as done; marks older than a day drop on each write.
 
 Runs on the system /usr/bin/python3 (3.9), stdlib only.
 """
@@ -17,14 +18,17 @@ import re
 import secrets
 import shutil
 import subprocess
+import tempfile
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional, Tuple
 from urllib.parse import unquote, urlsplit
 
 TRIAGE_POST = "/api/issue-triage/post"
 PRR_POST = "/api/pr-review/post"
+DONE_POST = "/api/attention/done"
+DONE_TTL = timedelta(hours=24)
 PRR_PAGE = "pr-review.html"
 # Posted-state placeholders per page; any other page gets the issue-triage one.
 PLACEHOLDERS = {PRR_PAGE: ("__PR_REVIEW_POSTED__",), "attention.html": ("__POSTED__", "__PR_REVIEW_POSTED__")}
@@ -37,6 +41,7 @@ MAX_COMMENT = 65_000
 NOTE_HEADER = "> [!NOTE]"
 TOKEN = secrets.token_urlsafe(24)
 POST_LOCK = threading.Lock()
+DONE_LOCK = threading.Lock()  # separate, so a Done click never waits behind a gh post
 
 ISSUE_QUERY = """query($owner: String!, $name: String!, $n: Int!) {
   repository(owner: $owner, name: $name) {
@@ -85,11 +90,12 @@ def main() -> None:
     ap.add_argument("--log", default="~/.claude-teamB/routine-state/issue-triage-actions.jsonl")
     ap.add_argument("--prr-state", default="~/git/dotfiles/routines/state/pr-review.json")
     ap.add_argument("--prr-log", default="~/.claude-teamB/routine-state/pr-review-actions.jsonl")
+    ap.add_argument("--done", default="~/.claude-teamB/routine-state/attention-done.json")
     ap.add_argument("--dry-run", action="store_true", help="check everything but skip the GitHub write")
     args = ap.parse_args()
-    for key in ("dir", "state", "log", "prr_state", "prr_log"):
+    for key in ("dir", "state", "log", "prr_state", "prr_log", "done"):
         setattr(args, key, os.path.realpath(os.path.expanduser(getattr(args, key))))
-    for log in (args.log, args.prr_log):
+    for log in (args.log, args.prr_log, args.done):
         os.makedirs(os.path.dirname(log), exist_ok=True)
     Handler.cfg = args
     Handler.origins = {f"http://127.0.0.1:{args.port}", f"http://localhost:{args.port}"}
@@ -119,12 +125,15 @@ class Handler(BaseHTTPRequestHandler):
             for placeholder in PLACEHOLDERS.get(os.path.basename(path), ("__POSTED__",)):
                 posted = json.dumps(_posted(logs[placeholder])).replace("<", "\\u003c")
                 data = data.replace(placeholder.encode(), posted.encode())
+            if os.path.basename(path) == "attention.html":
+                data = data.replace(b"__ATTENTION_DONE__", json.dumps(_done_marks(self.cfg.done)).encode())
             ctype = "text/html; charset=utf-8"
         self._send(200, data, ctype)
 
     def do_POST(self) -> None:
-        poster = {TRIAGE_POST: _post, PRR_POST: _post_pr}.get(urlsplit(self.path).path)
-        if not poster:
+        path = urlsplit(self.path).path
+        poster = {TRIAGE_POST: _post, PRR_POST: _post_pr}.get(path)
+        if not poster and path != DONE_POST:
             self._json(404, {"ok": False, "error": "Unknown endpoint"})
             return
         if self.headers.get("Origin") not in self.origins or not hmac.compare_digest(
@@ -136,6 +145,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(415, {"ok": False, "error": "Send application/json"})
             return
         try:
+            if not poster:
+                row_id, done = self._done_request()
+                with DONE_LOCK:
+                    _mark_done(self.cfg.done, row_id, done)
+                self._json(200, {"ok": True})
+                return
             req = self._request()
             with POST_LOCK:
                 url = poster(self.cfg, *req)
@@ -146,11 +161,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _request(self) -> Tuple[str, int, str, Optional[str]]:
         """Parse and validate the POST body."""
-        length = int(self.headers.get("Content-Length") or 0)
-        if not 0 < length <= MAX_BODY:
-            raise Refused(400, "Bad request body")
+        body = self._body()
         try:
-            body = json.loads(self.rfile.read(length))
             repo, n, digest, text = body["repo"], body["n"], body["hash"], body.get("body")
         except (ValueError, KeyError, TypeError, AttributeError):
             raise Refused(400, "Bad request body")
@@ -164,6 +176,26 @@ class Handler(BaseHTTPRequestHandler):
             if not text.lstrip().startswith(NOTE_HEADER):
                 raise Refused(400, "Keep the [!NOTE] header at the top")
         return repo, n, digest, text
+
+    def _done_request(self) -> Tuple[str, bool]:
+        """Parse and validate a Done body."""
+        body = self._body()
+        if not isinstance(body, dict):
+            raise Refused(400, "Bad request body")
+        row_id, done = body.get("id"), body.get("done")
+        if not (isinstance(row_id, str) and 0 < len(row_id) <= 200 and isinstance(done, bool)):
+            raise Refused(400, "Bad request body")
+        return row_id, done
+
+    def _body(self) -> object:
+        """Read the JSON request body."""
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= MAX_BODY:
+            raise Refused(400, "Bad request body")
+        try:
+            return json.loads(self.rfile.read(length))
+        except ValueError:
+            raise Refused(400, "Bad request body")
 
     def _file(self, url_path: str) -> Optional[str]:
         """Map a URL path to a file in the report dir, or None."""
@@ -346,6 +378,29 @@ def _log_entries(log: str) -> list:
     except FileNotFoundError:
         pass
     return entries
+
+
+def _mark_done(path: str, row_id: str, done: bool) -> None:
+    """Set or clear a row's done mark, dropping marks older than DONE_TTL, and swap the file in atomically."""
+    cutoff = datetime.now(timezone.utc) - DONE_TTL
+    marks = {k: v for k, v in _done_marks(path).items() if _ts(v) > cutoff}
+    if done:
+        marks[row_id] = _now()
+    else:
+        marks.pop(row_id, None)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".attention-done.")
+    with os.fdopen(fd, "w") as f:
+        json.dump(marks, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def _done_marks(path: str) -> dict:
+    """Done marks by row id, or {} before the first one."""
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
 
 
 def _ts(value: str) -> datetime:

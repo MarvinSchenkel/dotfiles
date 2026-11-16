@@ -74,3 +74,20 @@ def test_expanded_row_has_the_commands_of_every_member_and_the_queue_keeps_its_s
     html = build.render(rows[:1], _meta({}))
     assert 'data-cmd="fix support#1"' in html and 'data-cmd="snooze server#2 3d"' in html
     assert [q["id"] for q in build.queue(rows, "pr-review")] == [carded.id]
+
+
+def test_a_done_mark_crosses_the_row_out_and_leaves_the_budget() -> None:
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post",
+              last_activity=NOW - timedelta(hours=1))
+    row = _row(ask)
+    done = build.done_ids([row], {ask.id: "2026-11-11T09:00:00Z"})
+    html = build.render([row], {**_meta({}), "done": done})
+    assert done == {ask.id}
+    assert '<details class="row done"' in html and 'aria-pressed="true">Undo</button>' in html
+    assert "<b>0 rows today</b>" in html
+
+
+def test_a_done_mark_older_than_the_last_activity_is_ignored() -> None:
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post",
+              last_activity=NOW)
+    assert build.done_ids([_row(ask)], {ask.id: "2026-11-11T08:00:00Z"}) == set()

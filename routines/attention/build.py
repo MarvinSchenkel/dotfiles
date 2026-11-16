@@ -22,6 +22,7 @@ import rank
 from rank import Ask, Row, Tier, short_id
 
 OUT = Path("~/.claude-teamB/routine-reports/attention.html").expanduser()
+DONE = Path("~/.claude-teamB/routine-state/attention-done.json").expanduser()  # written by report_server.py
 TOP_TIERS = (Tier.ACT, Tier.UNBLOCK)
 SECTIONS = ("Today", "Later", "Blocked", "Snoozed", "Parked")
 # Date-only stamps (security-inbox, lab-deep) count from local midnight, hence the slack past their cadence.
@@ -90,7 +91,8 @@ def build(
     handled = _handled(previous) | ({handled_by: now} if handled_by else {})
     rows = _rank(state_dir, cache_path, now, handled)
     build_id = f"{now.astimezone(UTC):%Y%m%dT%H%M%SZ}"
-    collect.write_atomic(out, render(rows, page_meta(rows, state_dir, cache_path, now, build_id, stale)))
+    done = done_ids(rows, collect.read_json(DONE))
+    collect.write_atomic(out, render(rows, page_meta(rows, state_dir, cache_path, now, build_id, stale, done)))
     data = {"id": build_id, "top": top_ids(rows)}
     if handled:
         data["handled"] = {src: at.astimezone(UTC).isoformat() for src, at in handled.items()}
@@ -150,14 +152,28 @@ def row_lines(rows: list[Row]) -> list[dict]:
     return out
 
 
-def page_meta(rows: list[Row], state_dir: Path, cache_path: Path, now: datetime, build_id: str, stale: bool) -> dict:
-    """What the page shows besides the rows: build id, budget, source ages and the stale flag."""
+def done_ids(rows: list[Row], marks: dict[str, str]) -> set[str]:
+    """Ids of the rows Marvin marked done on the page, unless someone was active on them after the mark."""
+    done = set()
+    for row in rows:
+        if mark := marks.get(row.id):
+            last = _last_activity(row)
+            if last is None or last <= datetime.fromisoformat(mark):
+                done.add(row.id)
+    return done
+
+
+def page_meta(
+    rows: list[Row], state_dir: Path, cache_path: Path, now: datetime, build_id: str, stale: bool,
+    done: set[str] = frozenset(),
+) -> dict:
+    """What the page shows besides the rows: build id, budget, source ages, the stale flag and the done rows."""
     ages = {source: collect.last_run(state) for source, state in collect.load_states(state_dir).items()}
     fetched = collect.read_json(cache_path).get("fetched_at")
     ages["github"] = datetime.fromisoformat(fetched.replace("Z", "+00:00")) if fetched else None
     return {
-        "build_id": build_id, "now": now, "budget_used": sum(r.effort for r in _today(rows)),
-        "budget": rank.CUT_MIN, "ages": ages, "stale": stale,
+        "build_id": build_id, "now": now, "budget_used": sum(r.effort for r in _today(rows) if r.id not in done),
+        "budget": rank.CUT_MIN, "ages": ages, "stale": stale, "done": done,
     }
 
 
@@ -166,11 +182,12 @@ def render(rows: list[Row], meta: dict) -> str:
     by_section: dict[str, list[Row]] = {name: [] for name in SECTIONS}
     for row in rows:
         by_section[_section(row)].append(row)
-    page = _Page(rows, meta["now"].astimezone(collect.LOCAL).date())
+    done = meta.get("done", frozenset())
+    page = _Page(rows, meta["now"].astimezone(collect.LOCAL).date(), done)
     late = late_sources(meta)
     today, later = by_section["Today"], by_section["Later"]
     body = [
-        _header(meta, today, late),
+        _header(meta, [row for row in today if row.id not in done], late),
         f'<section class="today" aria-label="Today">{page.groups(today, lead=True) or EMPTY_TODAY}</section>',
     ]
     if later:
@@ -211,8 +228,9 @@ def draft_hash(text: str) -> str:
 class _Page:
     """Renders rows; knows every row on the page so links between rows stay on the page."""
 
-    def __init__(self, rows: list[Row], today: date) -> None:
+    def __init__(self, rows: list[Row], today: date, done: set[str] = frozenset()) -> None:
         self.today = today
+        self.done = done
         self.number = {row.id: n for n, row in enumerate((r for r in rows if r.state == "live"), 1)}
         self.anchor = {ask.id: _slug(row.id) for row in rows for ask in row.members}
         self.anchor.update({row.id: _slug(row.id) for row in rows})
@@ -251,11 +269,16 @@ class _Page:
             bits.append(f'<span class="t">{escape(act.title)}</span>')
         est = '<span class="est"> est.</span>' if act.effort is None else ""
         body = self._batch_body(row) if row.rule == "batch" else self._body(row)
+        done = row.id in self.done
+        last = _last_activity(row)
+        last_attr = f' data-last="{last.isoformat()}"' if last else ""
         return (
-            f'<details class="row" id="r-{_slug(row.id)}" data-id="{escape(row.id)}">'
+            f'<details class="row{" done" * done}" id="r-{_slug(row.id)}" data-id="{escape(row.id)}"{last_attr}>'
             f'<summary><span class="num" aria-hidden="true">{self.number.get(row.id, "")}</span><span class="main">'
-            f'<span class="act">{escape(row.action)}</span><span class="meta">{chips}{" · ".join(bits)}</span></span>'
-            f'<span class="eff">{row.effort} min{est}</span><span class="chev" aria-hidden="true"></span></summary>'
+            f'<span class="act">{escape(row.action)}</span><span class="meta">{chips}{" · ".join(bits)}</span>'
+            f'<span class="perr derr" role="status"></span></span><span class="eff">{row.effort} min{est}</span>'
+            f'<button class="done-btn" type="button" data-done aria-pressed="{str(done).lower()}">'
+            f'{"Undo" if done else "Done"}</button><span class="chev" aria-hidden="true"></span></summary>'
             f'<div class="body">{body}</div></details>'
         )
 
@@ -322,6 +345,11 @@ def _top(row: Row) -> bool:
 def _today(rows: list[Row]) -> list[Row]:
     """Live rows above the cut line."""
     return [row for row in rows if row.state == "live" and not row.cut]
+
+
+def _last_activity(row: Row) -> datetime | None:
+    """Newest human activity over the row's members."""
+    return max((ask.last_activity for ask in row.members if ask.last_activity), default=None)
 
 
 def _section(row: Row) -> str:
@@ -535,7 +563,7 @@ ol.rows > li + li { border-top: 1px solid var(--border); }
 ol.rows > li:has(> .row[open]), ol.rows > li:has(> .row[open]) + li { border-top-color: transparent; }
 
 .row { border: 1px solid transparent; border-radius: var(--radius); }
-.row > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 10px;
+.row > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto 10px;
   gap: 0 12px; align-items: baseline; padding: 11px 12px; border-radius: var(--radius); }
 .row > summary::-webkit-details-marker { display: none; }
 .row:not([open]) > summary:hover { background: var(--accent); }
@@ -555,6 +583,12 @@ details[open] > summary > .chev { transform: rotate(45deg); }
 .today .act { font-weight: 600; }
 .today .eff { color: var(--foreground); }
 .today .chip.due { color: var(--foreground); }
+.done-btn { font: 600 11.5px var(--font-sans); padding: 2px 9px; border-radius: 5px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.done-btn:hover { color: var(--foreground); border-color: var(--muted-foreground); }
+.row.done > summary > :not(.done-btn) { opacity: .45; }
+.row.done .act { text-decoration: line-through; }
+.derr:empty { display: none; }
 .today .chip.late { background: var(--destructive-surface); border-color: transparent; color: var(--destructive); }
 
 .row[open] { background: var(--card); border-color: var(--border); margin: 8px 0; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
@@ -620,7 +654,7 @@ footer h2 { font: 600 11px var(--font-sans); text-transform: uppercase; letter-s
   .wrap { gap: 32px; }
   h1 { font-size: 24px; }
   .gh, .later > h2 { padding-inline: 4px; }
-  .row > summary { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 10px; padding-inline: 4px; }
+  .row > summary { grid-template-columns: 16px minmax(0, 1fr) auto auto; gap: 0 10px; padding-inline: 4px; }
   .row > summary > .chev { display: none; }
   .row[open] > summary { padding-inline: 10px; }
   .body { padding: 12px; }
@@ -641,6 +675,9 @@ let POSTED = {"issue-triage": {}, "pr-review": {}};
 try { POSTED["issue-triage"] = __POSTED__; } catch (e) {}
 try { POSTED["pr-review"] = __PR_REVIEW_POSTED__; } catch (e) {}
 const ENDPOINT = {"issue-triage": "/api/issue-triage/post", "pr-review": "/api/pr-review/post"};
+// Done marks as the server holds them now; they win over the build's, which can predate a click.
+let DONE = null;
+try { DONE = __ATTENTION_DONE__; } catch (e) {}
 function store(f, k, v) { try { return v === undefined ? f().getItem(k) : v === null ? f().removeItem(k) : f().setItem(k, v); } catch (e) { return null; } }
 const local = () => localStorage, session = () => sessionStorage;
 // Same keys as the issue-triage and pr-review pages, so an edit started there shows up here.
@@ -685,6 +722,29 @@ document.addEventListener("input", e => {
   store(local, key(button(t)), dirty(t) ? t.value : null);
   mark(t);
 });
+function setDone(d, on) {
+  const b = d.querySelector("button[data-done]");
+  d.classList.toggle("done", on); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "Undo" : "Done";
+}
+if (DONE) document.querySelectorAll("details.row").forEach(d => {
+  const at = DONE[d.dataset.id];
+  setDone(d, !!at && (!d.dataset.last || Date.parse(at) >= Date.parse(d.dataset.last)));
+});
+async function toggleDone(b) {
+  const d = b.closest("details.row"), err = d.querySelector(".derr"), on = !d.classList.contains("done");
+  err.textContent = ""; setDone(d, on);
+  try {
+    const r = await fetch("/api/attention/done", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Action-Token": TOKEN},
+      body: JSON.stringify({id: d.dataset.id, done: on}),
+    });
+    const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
+    if (j.ok) return;
+    err.textContent = j.error || "HTTP " + r.status;
+  } catch (e) { err.textContent = "The report server did not answer: " + e.message; }
+  setDone(d, !on);
+}
 function show(id) {
   const d = document.getElementById(id);
   if (!d || !d.matches("details.row")) return;
@@ -696,6 +756,8 @@ function show(id) {
 document.addEventListener("click", e => {
   const pb = e.target.closest("button[data-post]");
   if (pb) { post(pb); return; }
+  const db = e.target.closest("button[data-done]");
+  if (db) { e.preventDefault(); toggleDone(db); return; }  // inside <summary>, so keep the row from toggling
   const rv = e.target.closest("a[data-revert]");
   if (rv) {
     e.preventDefault();
