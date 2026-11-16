@@ -6939,7 +6939,7 @@
    "n": 7094,
    "repo": "music-assistant/support",
    "discussion": false,
-   "title": "Loudness Analysis loops on 2.10.x with ReplayGain write-back on: the tag re-import overwrites the v2 measurement with a v1 row (fixed on dev by #6188); write-back also bumps 'Recently added'",
+   "title": "Loudness Analysis loops on 2.10.x with ReplayGain write-back on: the tag re-import overwrites the v2 measurement with a v1 row (fixed on dev by #6188)",
    "col": "dev",
    "area": "stable controllers/streams/audio_analysis.py:410,638-676 (set_track_loudness, analysis_version default 1); providers/loudness_analysis/provider.py:51,98-118; filesystem_local/__init__.py:1187,2546-2555; helpers.py:229 (dev :234, created_at from ctime); albums.py:669",
    "since": "2026-11-14 13:30",
@@ -6952,7 +6952,7 @@
     "pr_draft": false
    },
    "summary": "jacksaturn, 2.10.9: Loudness Analysis coverage keeps swinging between ~100% and ~21%; old albums keep showing up in 'Recently added'.",
-   "action": "Repro session running. OzGav already explained it to the reporter. Open: a small 2.10.x fix (skip tag loudness when a measurement exists) or leave it for 2.11 (#6188).",
+   "action": "Reproduced on stable, fixed on dev (#6188). Small 2.10.x fix (skip tag loudness when a measurement exists) or leave it for 2.11? The 'Recently added' side bug didn't reproduce from a tag rewrite.",
    "ask": "input",
    "effort": 10,
    "badges": [],
@@ -6964,8 +6964,8 @@
     }
    ],
    "fix": "",
-   "checked": "With write-back on: the scan writes the REPLAYGAIN tag (mtime changes), the next sync re-parses the file and set_track_loudness stores the tag under loudness_analysis at version 1, overwriting the v2 measurement, so the track is pending again. Dev fixed by #6188 (separate provider_loudness domain, no backport). Dev leftover: tag-only tracks stay pending forever (cheap). Separate dev+stable bug: created_at falls back to ctime on Linux, so any tag write bumps the album's timestamp_added. Unit test would have caught it.",
-   "plan": "Stable: return early in set_track_loudness when a loudness_analysis row exists (~3 lines + test), or backport #6188 (bigger). Workaround: turn write-back off. Separate issue for the ctime-based date_added on dev.",
+   "checked": "With write-back on: the scan writes the REPLAYGAIN tag (mtime changes), the next sync re-parses the file and set_track_loudness stores the tag under loudness_analysis at version 1, overwriting the v2 measurement, so the track is pending again. Dev fixed by #6188 (separate provider_loudness domain, no backport). Dev leftover: tag-only tracks stay pending forever (cheap). Separate dev+stable bug: created_at falls back to ctime on Linux, so any tag write bumps the album's timestamp_added. Unit test would have caught it. | Repro (hw, 11-16, lab stable 6ab5bfa + dev 923d398, local tones, write-back on): after a scan coverage is 19/0 pending with v2 rows and the tag written; one music/sync on stable -> pending 8, rows back at v1 (repeats with new files); dev stays pending 0 with separate provider_loudness rows (#6188 works). The 'Recently added' side bug did NOT show from a tag rewrite (timestamp_added kept); instead adding new files to an existing album moved its timestamp_added until the next sync. Unconfirmed, needs its own repro.",
+   "plan": "Stable: return early in set_track_loudness when a loudness_analysis row exists (~3 lines + test), or backport #6188 (bigger); workaround: write-back off (OzGav told the reporter). 'Recently added' part unconfirmed (tag rewrite didn't move timestamp_added in the lab; new files on an existing album did, until the next sync); separate repro if the reporter pushes it.",
    "diff": "",
    "waiting_on": null,
    "regression": false,
@@ -6973,11 +6973,12 @@
     "loudness_analysis",
     "filesystem_local"
    ],
-   "repro": "code",
+   "repro": "hw",
    "notes": [
     "11-14 13:30 run: new issue (Opus subagent triage).",
     "11-16 07:30 run: Reporter confirmed the mechanism: with the FLAC/MP3 sync schedules off the analysis reached 100%; one manual FLAC sync sent it back to 44% with all 5450 files pending. OzGav opened server#7767 (ready: accept ReplayGain gain tags without a space before dB), the side issue. The core loop (2.10.x, fixed on dev by #6188) still needs your call on a stable fix.",
-    "11-16 08:30 run: OzGav explained the mechanism to the reporter (write-back changes the file, the next sync replaces the measurement with the tag loudness, track goes pending) and said both gain formats are now accepted (#7767). Our reply covered by him and dropped. Repro session started (queued)."
+    "11-16 08:30 run: OzGav explained the mechanism to the reporter (write-back changes the file, the next sync replaces the measurement with the tag loudness, track goes pending) and said both gain formats are now accepted (#7767). Our reply covered by him and dropped. Repro session started (queued).",
+    "11-16 repro: hw on stable, fixed on dev; side bug dropped as unconfirmed."
    ],
    "fix_size": "S",
    "fix_owner": "ours",
@@ -7022,7 +7023,7 @@
     "title": "Repro: Loudness Analysis loops after ReplayGain write-back",
     "kind": "repro",
     "at": "2026-11-16 08:35",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A7cf04a15-a9df-4827-adfa-8569b1a8dd2d%3Adelegate-task%3Aaafeb038-b4df-4f23-8acd-95b5d3230d9b"
    }
   },
