@@ -119,7 +119,9 @@ class Handler(BaseHTTPRequestHandler):
         with open(path, "rb") as f:
             data = f.read()
         ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
-        if path.endswith(".html"):
+        if path.endswith(".md"):
+            ctype = "text/plain; charset=utf-8"  # browsers download text/markdown instead of showing it
+        elif path.endswith(".html"):
             logs = {"__POSTED__": self.cfg.log, "__PR_REVIEW_POSTED__": self.cfg.prr_log}
             data = data.replace(b"__ACTION_TOKEN__", TOKEN.encode())
             for placeholder in PLACEHOLDERS.get(os.path.basename(path), ("__POSTED__",)):

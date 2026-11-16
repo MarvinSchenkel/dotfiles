@@ -23,6 +23,7 @@ from rank import Ask, Row, Tier, short_id
 
 OUT = Path("~/.claude-teamB/routine-reports/attention.html").expanduser()
 DONE = Path("~/.claude-teamB/routine-state/attention-done.json").expanduser()  # written by report_server.py
+REPROS = OUT.parent / "repros"  # repro write-ups the issue-triage routine saves, named by _repro_file
 TOP_TIERS = (Tier.ACT, Tier.UNBLOCK)
 SECTIONS = ("Today", "Later", "Blocked", "Snoozed", "Parked")
 # Date-only stamps (security-inbox, lab-deep) count from local midnight, hence the slack past their cadence.
@@ -430,6 +431,8 @@ def _item(ask: Ask, effort: int | None = None) -> str:
         parts.append(f'<span class="m">{effort} min{" est." * (ask.effort is None)}</span>')
     if ask.detail_url:
         parts.append(f'<a class="m" href="{escape(ask.detail_url)}">{DETAIL_NAMES.get(ask.src, ask.src)}</a>')
+    if (name := _repro_file(ask.id)) and (REPROS / name).is_file():
+        parts.append(f'<a class="m" href="{collect.REPORTS}/repros/{name}" target="_blank" rel="noopener">repro</a>')
     return f'<li class="item">{" ".join(parts)}</li>'
 
 
@@ -485,6 +488,12 @@ def _gh_url(id: str) -> str | None:
     if m := re.fullmatch(r"([\w.-]+/[\w.-]+)#(\d+)", id):
         return f"https://github.com/{m[1]}/issues/{m[2]}"
     return None
+
+
+def _repro_file(id: str) -> str | None:
+    """Write-up file name of an `owner/repo#n` id, like `support-6972.md`; None for other ids."""
+    m = re.fullmatch(r"[\w.-]+/([\w.-]+)#(\d+)", id)
+    return f"{m[1]}-{m[2]}.md" if m else None
 
 
 def _slug(id: str) -> str:

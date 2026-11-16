@@ -25,6 +25,8 @@ Marvin works from this thread with the page next to it.
 - End every answer with the link on its own line:
   `[Open the attention page](http://127.0.0.1:8765/attention.html)`. This also holds for the one-line
   answers below and for the sweep's closing line.
+- An item with a repro write-up at `~/.claude-teamB/routine-reports/repros/<repo>-<n>.md` (repo without
+  owner, saved by issue-triage) gets a `repro` link next to its detail link.
 
 ## Rows
 

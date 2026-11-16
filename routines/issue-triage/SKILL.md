@@ -182,6 +182,9 @@ A real repro takes longer than a run, so the run hands each attempt to a repro s
   bug is real carries no `ask` meanwhile, so it sits in In progress.
 - A session's completion wakes this thread with its result. Handle it like a reply. When the card's
   `fix_thread` still carries that `task`, set `done` on it. Then record the outcome and rebuild.
+  - First save the session's final message verbatim to
+    `~/.claude-teamB/routine-reports/repros/<repo>-<n>.md` (repo without owner, like `support-6972.md`),
+    overwriting an older one. The attention page links it from the card's row.
   - `hw`: set `repro` `hw` and add the stack and the evidence to `checked` in one or two lines. A bug
     that showed on stable and not on dev is already fixed: the card goes to `dev`. Otherwise the rules
     for a reproduced bug apply, "Small fixes" included.

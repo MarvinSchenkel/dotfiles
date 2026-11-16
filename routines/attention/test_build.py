@@ -1,5 +1,8 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
 
 import build
 from rank import Ask, Row, Tier
@@ -91,3 +94,13 @@ def test_a_done_mark_older_than_the_last_activity_is_ignored() -> None:
     ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post",
               last_activity=NOW)
     assert build.done_ids([_row(ask)], {ask.id: "2026-11-11T08:00:00Z"}) == set()
+
+
+def test_a_member_links_its_repro_write_up_only_when_the_file_exists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(build, "REPROS", tmp_path)
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="input",
+              detail_url="http://127.0.0.1:8765/issue-triage.html?q=1#c-1")
+    assert ">repro</a>" not in build.render([_row(ask)], _meta({}))
+    (tmp_path / "support-1.md").write_text("# music-assistant/support#1: t\n")
+    assert 'board</a> <a class="m" href="http://127.0.0.1:8765/repros/support-1.md" target="_blank" rel="noopener">repro</a>' \
+        in build.render([_row(ask)], _meta({}))
