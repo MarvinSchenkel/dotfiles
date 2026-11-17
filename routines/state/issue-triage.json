@@ -8370,8 +8370,8 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Volume slider in bottom \"Now Playing\" bar is not responding on Desktop Web UI",
-   "col": "info",
-   "area": "frontend src/layouts/default/PlayerOSD/PlayerVolume.vue (via PlayerBarVolumeControl.vue > PlayerVolumePanel.vue)",
+   "col": "pr",
+   "area": "frontend src/layouts/default/PlayerOSD/PlayerVolume.vue (@media (pointer: coarse) rule, ~line 1379 on main)",
    "since": "2026-11-17 14:30",
    "last": "OzGav 2026-11-17 13:05",
    "gh": {
@@ -8382,14 +8382,14 @@
     "pr_draft": false
    },
    "summary": "smaetzold-afk, 2.10.12 HA add-on, Chrome and Edge on Windows: the volume slider in the bottom-bar volume popover ignores clicks and drags for every player; mute in the same popover works, and volume works in the player popup, the Android app and HA. OzGav can't reproduce and asked for diagnostics and whether every player is affected (already answered in the body).",
-   "action": "Desktop bottom-bar volume slider ignores the mouse for one user (OzGav can't reproduce). Draft adds the questions OzGav didn't ask: slider mode, touchscreen, direct URL vs ingress. Repro session started.",
-   "ask": "reply-info",
-   "effort": 5,
+   "action": "Mouse can't use the bottom-bar volume slider on a touch-primary Windows PC: a pointer: coarse CSS rule in PlayerVolume.vue sets pointer-events none for the mouse too. Small frontend fix (scope it to touch input), then backport.",
+   "ask": "fix",
+   "effort": 2,
    "badges": [],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nAdding to OzGav's question, three things that would help narrow this down:\n\n1. Which option is set under Settings > User Interface > Volume control > \"Volume slider behavior\"? In \"Relative\" mode a single click on the slider does nothing by design and only dragging changes the volume.\n2. Does the computer have a touchscreen or a pen?\n3. Does it also happen when you open Music Assistant directly on port 8095 instead of through the Home Assistant sidebar?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks. We could reproduce this in a browser that reports a touchscreen as its main input: the slider in that popover then ignores the mouse, while mute and the other volume sliders keep working. Does your PC have a touchscreen, or is Windows in tablet mode? That would confirm it's the same cause.",
    "prs": [],
-   "fix": "",
-   "checked": "Screenshot: the popover from the bottom-bar volume button (PlayerBarVolumeControl > PlayerVolumePanel > PlayerVolume, the only desktop user of PlayerVolume). Stable 2.10.12 ships frontend 2.17.297.post3 with the August slider rework (#2470 live drag, #2274 relative mode, #2524); nothing since on main fixes this slider (#2678 wheel, #3071 theme only). Leads, unconfirmed: (1) 'Volume slider behavior' = Relative sets pointer-events:none, so a click does nothing and only a 5 px drag adjusts; (2) isTouching can stick on touch devices when onTouchEnd returns early for a muted/disabled slider. No duplicate, no PR. Nothing points at the server.",
+   "fix": "Stop blocking mouse input on touch-primary devices: scope the pointer-events rule to devices without a hover-capable pointer (any-hover) or handle pointerType touch in the container only; Playwright test with has_touch plus a mouse click. Fix on main, backport to stable.",
+   "checked": "Screenshot: the popover from the bottom-bar volume button (PlayerBarVolumeControl > PlayerVolumePanel > PlayerVolume, the only desktop user of PlayerVolume). Stable 2.10.12 ships frontend 2.17.297.post3 with the August slider rework (#2470 live drag, #2274 relative mode, #2524); nothing since on main fixes this slider (#2678 wheel, #3071 theme only). Leads, unconfirmed: (1) 'Volume slider behavior' = Relative sets pointer-events:none, so a click does nothing and only a 5 px drag adjusts; (2) isTouching can stick on touch devices when onTouchEnd returns early for a muted/disabled slider. No duplicate, no PR. Nothing points at the server. | Repro (hw, 11-17, throwaway server, Chromium with real mouse events, stable 2.10.12/frontend 2.17.297.post3 and dev/2.17.373): in a touch-capable context (pointer: coarse) mouse clicks and drags on the bottom-bar slider send nothing; plain desktop context works; relative mode and the stuck isTouching lead ruled out. Cause: PlayerVolume.vue '@media (pointer: coarse) { .volume-slider, .volume-slider :deep(*) { pointer-events: none } }' blocks the mouse too (comment claims it doesn't), and absolute mode has no container mouse handler. From #1272/#1508.",
    "plan": "Ask: slider mode (Settings > User Interface > Volume control > Volume slider behavior), touchscreen/pen device, direct :8095 vs HA ingress. Repro on a throwaway stable server with frontend 2.17.297.post3 and a real mouse, both modes.",
    "diff": "",
    "waiting_on": null,
@@ -8397,19 +8397,22 @@
    "domains": [
     "frontend"
    ],
-   "repro": "code",
+   "repro": "hw",
    "notes": [
     "11-17 14:30 run: new issue (Opus subagent triage).",
-    "11-17 14:30 run: repro session started (stable frontend 2.17.297.post3, real mouse, absolute vs relative)."
+    "11-17 14:30 run: repro session started (stable frontend 2.17.297.post3, real mouse, absolute vs relative).",
+    "11-17 repro: hw on stable and dev (touch-capable Chromium context). Small fix rule: ask fix."
    ],
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Af56d1946-4dec-4544-9197-fcfb929cebde%3Adelegate-task%3Aac12f2ad-8ea4-470b-b441-9be0531bbf82",
     "title": "Repro: bottom-bar volume slider ignores the mouse (desktop web UI)",
     "kind": "repro",
     "at": "2026-11-17 14:45",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Af56d1946-4dec-4544-9197-fcfb929cebde%3Adelegate-task%3Aac12f2ad-8ea4-470b-b441-9be0531bbf82"
-   }
+   },
+   "fix_size": "S",
+   "fix_owner": "ours"
   }
  ],
  "design": [
@@ -8518,7 +8521,8 @@
   "Frontend: the shuffle-off icon (two straight arrows, ShuffleBtn.vue IconArrowsRight) doesn't read as shuffle; #6757's reporter toggled Repeat thinking it was Shuffle. Small UX chip: use a crossed-arrows icon in both states, colour for on.",
   "server: _player_options (helpers/config_entries.py:119-128) offers live private web players in plugin connected-players pickers. Agreed fix from the #6773 discussion: skip players that are both private and hide_in_ui, mirroring the frontend's groupMemberPickerVisible. Independent of #6773's answer.",
   "Core: queue play actions hold the player's playback lock through play_index's skip loop (15 s BUFFER_READY_TIMEOUT per unplayable item), so a cmd_stop waits up to 30 s (#6840). Consider letting a stop/handoff preempt the skip loop.",
-  "support#7132: server#7823 makes the small0 download retryable; bundling the checkpoint in the image (as skey.pt/firered_aed.pt are) would remove the third-party host dependency (down twice: support#6901, support#7132)."
+  "support#7132: server#7823 makes the small0 download retryable; bundling the checkpoint in the image (as skey.pt/firered_aed.pt are) would remove the third-party host dependency (down twice: support#6901, support#7132).",
+  "verify-music-assistant skill: a throwaway server's Sendspin provider discovers and registers real household Sendspin devices over mDNS (seen in the support#7142 repro: two HA Voice PEs and an Apollo CAST_PRO-1); disable Sendspin client discovery in the sanitized setup."
  ],
  "milestones": {
   "2.10.5": 34,
