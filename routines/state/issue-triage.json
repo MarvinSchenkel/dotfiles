@@ -8431,7 +8431,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "LG S95TR: intermittent stuttering and playback stops on AirPlay and Chromecast (2.10.12)",
-   "col": "info",
+   "col": "cantfix",
    "area": "server / providers/chromecast/player.py:986-1033 (LOST/CONNECTED), controllers/streams/controller.py:1790-1803",
    "since": "2026-11-18 16:30",
    "last": "musicassistant-bot 2026-11-18 15:31",
@@ -8443,20 +8443,20 @@
     "pr_draft": false
    },
    "summary": "rndm2, 2.10.12 HA add-on: LG S95TR stutters and stops over AirPlay and Cast. Captured Cast run (long local MP3, flow + Smart Crossfade, FLAC 44.1/16) froze ~6 min in; Cast reconnected after ~35 s but the queue stayed idle. Cast build 1.68.cast_20240607_1430_RC10. Sanitized 4-line log excerpt only, no diagnostics or AirPlay log. MP3 output and VLC not tried yet.",
-   "action": "Auto-post held: repro session running (and the bot spoke last). LG soundbar's Cast receiver resets its sockets mid-stream; MA reconnects but never resumes the queue. MP3-output ask drafted; a design call on auto-resume after a Cast LOST sits underneath.",
-   "ask": "reply-info",
-   "effort": 5,
+   "action": "Design: MA never resumes a Cast queue after the receiver drops and reconnects (reproduced on the bench on stable and dev; the queue goes idle at LOST). Resume on reconnect if it was playing at LOST? The reporter-facing MP3 ask is drafted too (held: the bot spoke last).",
+   "ask": "design",
+   "effort": 20,
    "badges": [
     [
      "warn",
-     "Auto-post held: repro session running (and the bot spoke last)",
+     "Auto-post held: the bot spoke last",
      "auto held"
     ]
    ],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the capture, that helps a lot. It shows the soundbar closing both its Cast control connection and the audio stream itself, then refusing new Cast connections for a while without rebooting. That points at the soundbar's Cast receiver rather than Music Assistant or the network, though we don't know yet what makes it do that. Once it comes back, Music Assistant doesn't restart the queue, which is why playback stayed idle.\n\nA Samsung soundbar on the same Cast firmware build (20240607) behaved the same way on FLAC but played for over 1.5 hours once its output was switched to MP3 (#7065). Could you set \"Output codec to use for streaming audio to the player\" to MP3 in the Chromecast settings of the LG and let a long session run? If it still stops, please attach the Music Assistant log covering the minute before it stops.",
    "prs": [],
    "fix": "",
-   "checked": "Log: '[Errno 104] Connection reset by peer' on 8009, LOST, retrying, CONNECTED 35 s later. Reporter's capture: LG zero receive window on the audio stream, ~3 s later resets of 8009 and 8097 at once, then refuses 8009 for 15 s+ without a reboot: the receiver's Cast service, not the network. No Streams/FFmpeg error before the reset per the reporter (excerpt edited). Same model on 2.9.13 (support#6108); a Samsung HW-Q990F on the same Cast build dropped on FLAC but held 95+ min on MP3 (support#7065). Pacing fix #7568 already in 2.10.11; #7828/#7878 only restart on a playback error or a Range re-request. MA gap: chromecast player.py:986-1033 only toggles availability on LOST/CONNECTED, nothing resumes the queue. Not a regression.",
+   "checked": "Log: '[Errno 104] Connection reset by peer' on 8009, LOST, retrying, CONNECTED 35 s later. Reporter's capture: LG zero receive window on the audio stream, ~3 s later resets of 8009 and 8097 at once, then refuses 8009 for 15 s+ without a reboot: the receiver's Cast service, not the network. No Streams/FFmpeg error before the reset per the reporter (excerpt edited). Same model on 2.9.13 (support#6108); a Samsung HW-Q990F on the same Cast build dropped on FLAC but held 95+ min on MP3 (support#7065). Pacing fix #7568 already in 2.10.11; #7828/#7878 only restart on a playback error or a Range re-request. MA gap: chromecast player.py:986-1033 only toggles availability on LOST/CONNECTED, nothing resumes the queue. Not a regression. | Repro (hw, 11-18, bench Nest Mini, stable 2.10.12 and dev, flow + crossfade): a forced Cast 8009 + stream reset (iptables tcp-reset in MA's netns for 30 s) marks the player unavailable and the queue idle immediately; after the reconnect the player is available but the queue stays idle at its last index, no resume and no new flow on either ref. A fix has to remember 'was playing' at LOST time (by CONNECTED the queue is already idle). The LG trigger itself stays unreproduced. Caveat: the 'dev' run reported 2.11.0.dev2026111003 (722ea209), an 11-10 build before the player rework (#7649) and #7828, so current dev is not proven.",
    "plan": "Ask: MP3 output on the LG's Cast side for a long session, and the MA log of the minute before a stop. Design underneath: resume a queue that was playing when a Cast player comes back after a mid-playback LOST. Repro of the MA-side gap on the bench Nest Mini (forced 8009 reset).",
    "diff": "",
    "waiting_on": null,
@@ -8465,10 +8465,11 @@
     "chromecast",
     "airplay"
    ],
-   "repro": "code",
+   "repro": "hw",
    "notes": [
     "11-18 16:30 run: new issue (Opus subagent triage).",
-    "11-18 16:30 run: repro session started for the MA-side resume gap (bench Nest Mini, forced 8009 reset)."
+    "11-18 16:30 run: repro session started for the MA-side resume gap (bench Nest Mini, forced 8009 reset).",
+    "11-18 repro: hw on stable and dev for the MA-side resume gap. The dev run was an 11-10 build (722ea209), so current dev still needs a check."
    ],
    "links": [
     {
@@ -8487,9 +8488,11 @@
     "title": "Repro: Cast queue stays idle after the receiver drops and reconnects",
     "kind": "repro",
     "at": "2026-11-18 16:45",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ab9511f4d-0d7c-4fb2-8d4f-dd5be575d55e%3Adelegate-task%3A4d115211-3027-4927-999e-6418ba9d46cb"
-   }
+   },
+   "fix_size": "S",
+   "fix_owner": "ours"
   }
  ],
  "design": [
