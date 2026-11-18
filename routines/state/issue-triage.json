@@ -8439,7 +8439,7 @@
      "auto held"
     ]
    ],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the diagnostics and the detailed write-up. The decoder for these two stations stops without saying why, because its own output only shows at verbose logging. Could you set the log level of the Streamserver to Verbose (Settings > System > Streamserver, \"Show advanced settings\", \"Log level\"), play Apple Music Chill once, and attach the server log from that attempt?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the diagnostics and the detailed write-up. The decoder for these two stations stops without saying why, because its own output only shows at verbose logging. Could you set the log level of the Streams module to Verbose (Settings > System > Streams, \"Show advanced settings\", \"Log level\"), play Apple Music Chill once, and attach the server log from that attempt?",
    "prs": [],
    "fix": "",
    "checked": "Beta-only feature (server#7377, jordiboehme, in 2.11.0b9); live_radio.py unchanged b9..dev. Diagnostics: outer ffmpeg 'No filtered frames ... Output file is empty', then the feeder's 'live radio decoder stopped'. Reporter's debug: failing stations' init segment declares a 4848 s duration vs 46887438 s for working ones. live_radio.py:231-244 raises AudioError when a per-key ffmpeg exits 0 without a next segment, so it decoded nothing in ~1.6 s; helpers/ffmpeg.py:536 only shows stderr on non-zero exit and :215-218 logs stderr at VERBOSE, so the cause isn't in the log. Likely (unverified): looped programs with an edit list/mehd or timestamps that make the mov demuxer drop every sample. No duplicate or PR.",
@@ -8453,7 +8453,8 @@
    "repro": "code",
    "notes": [
     "11-18 07:30 run: new issue (Opus subagent triage).",
-    "11-18 07:30 run: repro session started."
+    "11-18 07:30 run: repro session started.",
+    "11-18: corrected the UI path in the draft: the core module is 'Streams' under Settings > System (frontend en.json), not 'Streamserver'."
    ],
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ac59fb368-82c0-4676-a95d-c47e08352208%3Adelegate-task%3A8cdfcba1-6b45-41e9-b96a-ed79549342d9",
@@ -8562,7 +8563,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "MA reaches end of queue, replays last track but no music can be heard, playback can't be stopped",
-   "col": "info",
+   "col": "norepro",
    "area": "server / providers/dlna/player.py (pause errors, TRANSITIONING->PLAYING :751); controllers/player_queues/playback_tracker.py:381-382,442,520; streams/controller.py:1598-1601,2656",
    "since": "2026-11-18 07:30",
    "last": "musicassistant-bot 2026-11-17 21:11",
@@ -8574,20 +8575,14 @@
     "pr_draft": false
    },
    "summary": "dentedbread (Primare NP5 over DLNA, Docker, 2.11.0.dev2026111703): an album ends, the last track seems to restart silently, and Pause does nothing until a container restart. Some queues, more often lately; 2.10 and earlier 2.11 builds were fine. Other apps still control the NP5.",
-   "action": "Auto-post held: repro session running. DLNA NP5 stuck 'playing' after the flow queue ends, Pause refused (Invalid Action); possible nightly regression in flow end (#7550/#7273), separate from #7100. Debug-log ask drafted; repro session started on dev.",
+   "action": "Lab DLNA renderer ends cleanly on dev (norepro); the NP5 likely re-fetches the finished flow and gets 404/416 since #7550, then hangs in TRANSITIONING. Ask for DLNA + Streams debug logs to confirm the re-fetch.",
    "ask": "reply-info",
    "effort": 5,
-   "badges": [
-    [
-     "warn",
-     "Auto-post held: repro session running",
-     "auto held"
-    ]
-   ],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the logs and the video. This looks separate from #7100: the NP5 stayed connected the whole time here, so the fix for that one won't change this.\n\nWhat the logs show: Music Assistant finished sending the album at 20:47:32, but the NP5 kept reporting that it was playing and refused every Pause after that (\"Invalid Action\"). The queue had nothing left to send, so the last track starting again at 0:00 is most likely a display effect of that, not a real replay.\n\nTo see what the NP5 does at that moment, could you update to the latest nightly, open the DLNA provider in Settings, enable \"Show advanced settings\", set \"Log level\" to Debug, and attach a new diagnostics report the next time it gets stuck at the end of a queue?",
+   "badges": [],
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the logs and the video. This looks separate from #7100: the NP5 stayed connected the whole time here, so the fix for that one won't change this.\n\nWhat the logs show: Music Assistant finished sending the album at 20:47:32, but the NP5 kept reporting that it was playing and refused every Pause after that (\"Invalid Action\"). The queue had nothing left to send, so the last track starting again at 0:00 is most likely a display effect of that, not a real replay. Our test renderer stops cleanly at the end of a queue, so we need to see what the NP5 does differently at that moment, for example whether it asks for the stream again.\n\nCould you update to the latest nightly and set two log levels to Debug: the DLNA provider (its settings, \"Show advanced settings\", \"Log level\") and Settings > System > Streams (also under \"Show advanced settings\", \"Log level\")? Then attach a new diagnostics report the next time it gets stuck at the end of a queue.",
    "prs": [],
    "fix": "",
-   "checked": "Diagnostics + video: flow album from 20:18:18, last track ~20:41:36, 'Finished Queue Flow stream' 20:47:32, no 'End of queue reached'; every Pause 20:48:23-20:49:45 fails 'upnp error: 401 (Invalid Action)'. Queue 'playing' with 0 active streams; device available, eventing on. Force polls kept reading PLAYING/TRANSITIONING (TRANSITIONING maps to PLAYING, dlna/player.py:751), so _handle_end_of_queue (playback_tracker.py:520) never fires. The 'replay' is display: past the streamed total, _get_flow_queue_stream_index returns track_time 0.0 (:381-382,442). Not #7100 (#7846 not in this build, no renewal/unavailable lines). Candidates, unconfirmed: #7550 (11-12, holds the finished flow connection open, 416/404 on re-request) and #7273 (11-15, MA clock takes over). Logs at INFO can't tell.",
+   "checked": "Diagnostics + video: flow album from 20:18:18, last track ~20:41:36, 'Finished Queue Flow stream' 20:47:32, no 'End of queue reached'; every Pause 20:48:23-20:49:45 fails 'upnp error: 401 (Invalid Action)'. Queue 'playing' with 0 active streams; device available, eventing on. Force polls kept reading PLAYING/TRANSITIONING (TRANSITIONING maps to PLAYING, dlna/player.py:751), so _handle_end_of_queue (playback_tracker.py:520) never fires. The 'replay' is display: past the streamed total, _get_flow_queue_stream_index returns track_time 0.0 (:381-382,442). Not #7100 (#7846 not in this build, no renewal/unavailable lines). Candidates, unconfirmed: #7550 (11-12, holds the finished flow connection open, 416/404 on re-request) and #7273 (11-15, MA clock takes over). Logs at INFO can't tell. | Repro (norepro, 11-18, lab dev + stable, gmediarender dlna-1, flow): dev ends cleanly (End of queue reached, idle, Pause/Stop accepted); gmediarender reports STOPPED at EOF and never re-fetches, so it can't show the NP5. #7550 changed late re-requests: stable answers 200 with a new flow, dev 404 ('Flow stream already finished') / 416 for a Range GET, logged only at DEBUG ('Denying flow stream request'). Reporter's INFO-level log has no such lines, so inconclusive. Hypothesis: the NP5 re-fetches near the end, gets 404/416 on dev and hangs in TRANSITIONING (mapped to PLAYING), so end of queue never fires.",
    "plan": "Lab repro on dev: short flow album to the end on the DLNA renderer; expect idle + 'End of queue reached', pause/stop accepted, elapsed not reset. Possible small fixes later: Pause refused -> fall back to Stop and refresh; cap flow elapsed at the end of the last entry.",
    "diff": "",
    "waiting_on": null,
@@ -8598,14 +8593,15 @@
    "repro": "code",
    "notes": [
     "11-18 07:30 run: new issue (Opus subagent triage).",
-    "11-18 07:30 run: repro session started."
+    "11-18 07:30 run: repro session started.",
+    "11-18 repro: norepro on the lab renderer (it stops cleanly). #7550 hypothesis noted; reporter's log at INFO can't show the debug-level denial. Reply now also asks for Streams debug."
    ],
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ac59fb368-82c0-4676-a95d-c47e08352208%3Adelegate-task%3A87d67ff5-429c-4307-887b-cce8d6c83491",
     "title": "Repro: DLNA player stuck playing after a flow queue ends",
     "kind": "repro",
     "at": "2026-11-18 07:50",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ac59fb368-82c0-4676-a95d-c47e08352208%3Adelegate-task%3A87d67ff5-429c-4307-887b-cce8d6c83491"
    }
   },
