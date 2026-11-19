@@ -8592,7 +8592,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Sonos: adding a second pair to a group led by a stereo pair makes non-leader members drop",
-   "col": "cantfix",
+   "col": "norepro",
    "area": "server / controllers/player_queues/controller.py:1404 (_play_index on seek); providers/sonos/player.py:760-769 (play_cloud_queue), stable :318-320 (range-request TODO)",
    "since": "2026-11-19 07:30",
    "last": "zimmebri 2026-11-18 19:50",
@@ -8604,14 +8604,14 @@
     "pr_draft": false
    },
    "summary": "zimmebri, 2.10.12 Docker, Sonos S2 86.8, Wi-Fi, MA on another VLAN: an Office pair (2x Play:5 Gen 2) leads, a Pool pair (2x Move Gen 1) added via MA; after every seek/skip/ff every speaker except Office L drops for a few s up to ~30 s. Pair alone clean; same grouping in the Sonos app clean while scrubbing (skip untested). Also on 2.10.4. Ruled out firewall, HTTP profile, flow mode, multicast, Wi-Fi, AirPlay/Sendspin outputs. Diagnostics + timed debug log.",
-   "action": "Sonos group led by a stereo pair: members drop after every seek/skip. In MA a seek/skip reloads the cloud queue on the group (the Sonos app seeks in-track); unproven that this causes the drops. Design: native seek / in-session skip for Sonos. Reply drafted with one question.",
-   "ask": "design",
-   "effort": 30,
+   "action": "Lab: a plain 2x Play:1 group stays intact on seek/skip (only a ~0.5 s coordinator restart). The difference is likely the reporter's stereo pairs or Move members. Reply drafted asking whether it also happens without pairs.",
+   "ask": "reply-info",
+   "effort": 5,
    "badges": [],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the timed tests, they help a lot. One thing I could confirm in the code: on Sonos, a seek or skip in Music Assistant doesn't seek inside the running stream. It starts a new stream at the new position and loads a fresh queue on the group leader, which then has to bring every member along again. The Sonos app seeks within the track it already plays. That difference fits what you hear, but I couldn't confirm yet that it causes the drops.\n\nOne question: in the Sonos app with the same group, does skipping to the next track (not scrubbing) also play without dropouts?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the timed tests. We tried the same seeks and skips on a group of two plain Sonos speakers (no stereo pairs) on 2.10.12 and on the development build: the members stayed in the group and kept playing, with only a short restart on the group leader, the same as on a single speaker. So the stereo pairs or the Move speakers seem to make the difference.\n\nTwo questions that would help narrow it down:\n1. If you group the two pairs' left speakers only (or one single speaker plus the Office pair), do the members still drop after a seek?\n2. In the Sonos app with the same group, does skipping to the next track (not scrubbing) also play without dropouts?",
    "prs": [],
    "fix": "",
-   "checked": "Log: one GET+HEAD per seek from the leader, 'Refreshed the cloud queue' 1.5-3.7 s later, no warnings/exceptions. In MA a seek is a stream restart: player_queues controller.py:1404 _play_index(position) -> sonos play_media -> play_cloud_queue (player.py:760-769) loads a new queue on the group; skip the same. The Sonos app seeks inside the running track. Stable same path; #3758's range-request TODO still there. Bot's '~2 s buffer' theory doesn't apply. Dev stereo-pair changes (#7863, #7897) don't touch seek/skip. Hypothesis (unproven): the queue reload makes members re-sync. Related, not duplicates: support#6936, #7104, #6865.",
+   "checked": "Log: one GET+HEAD per seek from the leader, 'Refreshed the cloud queue' 1.5-3.7 s later, no warnings/exceptions. In MA a seek is a stream restart: player_queues controller.py:1404 _play_index(position) -> sonos play_media -> play_cloud_queue (player.py:760-769) loads a new queue on the group; skip the same. The Sonos app seeks inside the running track. Stable same path; #3758's range-request TODO still there. Bot's '~2 s buffer' theory doesn't apply. Dev stereo-pair changes (#7863, #7897) don't touch seek/skip. Hypothesis (unproven): the queue reload makes members re-sync. Related, not duplicates: support#6936, #7104, #6865. | Repro (norepro, 11-19, bench 2x Play:1 grouped via MA, stable 2.10.12 and dev, 0.5 s polling of MA and the Sonos :1443 API): on every seek/skip the member stays in the group, the group stays PLAYING, only the coordinator shows one ~0.5 s BUFFERING/IDLE sample (stream restart), the same as a single Play:1. Can't show audible drops inside an intact group (no audio capture); bench has no stereo pair or Move. Side finding: after each next the MA queue index flips back for ~0.5 s ~2.5 s later (cloud-queue refresh), UI blip only.",
    "plan": "Design: native seek for Sonos (range requests or seekable streams) and/or skip inside the existing cloud-queue session instead of a full reload. Partial lab repro possible on the two bench Play:1s (group, seek/skip, poll member state; no audio capture).",
    "diff": "",
    "waiting_on": null,
@@ -8622,7 +8622,8 @@
    "repro": "code",
    "notes": [
     "11-19 07:30 run: new issue (Opus subagent triage).",
-    "11-19 12:30 run: repro session started."
+    "11-19 12:30 run: repro session started.",
+    "11-19 repro: norepro on the bench (no stereo pairs/Move there). Moved to norepro with a 'what differs' reply."
    ],
    "fix_size": "L",
    "fix_owner": "ours",
@@ -8659,7 +8660,7 @@
     "title": "Repro: Sonos group members drop after a seek or skip",
     "kind": "repro",
     "at": "2026-11-19 12:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A75fe9ae2-722c-410a-a95f-81c1f3c4453c%3Adelegate-task%3Acbb42e6c-9c4e-47d0-b4eb-71f13d96d3ec"
    }
   }
@@ -8772,7 +8773,8 @@
   "Core: queue play actions hold the player's playback lock through play_index's skip loop (15 s BUFFER_READY_TIMEOUT per unplayable item), so a cmd_stop waits up to 30 s (#6840). Consider letting a stop/handoff preempt the skip loop.",
   "support#7132: server#7823 makes the small0 download retryable; bundling the checkpoint in the image (as skey.pt/firered_aed.pt are) would remove the third-party host dependency (down twice: support#6901, support#7132).",
   "verify-music-assistant skill: a throwaway server's Sendspin provider discovers and registers real household Sendspin devices over mDNS (seen in the support#7142 repro: two HA Voice PEs and an Apollo CAST_PRO-1); disable Sendspin client discovery in the sanitized setup.",
-  "helpers/ffmpeg.py: when a decoder ffmpeg exits 0 without output, its stderr only logs at VERBOSE (seen in support#7152 and the live radio per-key decoder); log the stderr tail at warning."
+  "helpers/ffmpeg.py: when a decoder ffmpeg exits 0 without output, its stderr only logs at VERBOSE (seen in support#7152 and the live radio per-key decoder); log the stderr tail at warning.",
+  "Sonos cloud queue: after every next, the MA queue index flips back to the previous item for ~0.5 s about 2.5 s later (seen in the support#7160 repro on stable and dev; UI blip, likely the 'Refreshed the cloud queue' moment)."
  ],
  "milestones": {
   "2.10.5": 34,
