@@ -66,13 +66,14 @@ Sol. Per PR:
 
 Judge it as one of:
 
-- `ready`: ready to merge, Bot-MArley approved the current head and none of its threads is open.
+- `ready`: ready to merge, Bot-MArley found no issues on the current head and none of its threads is open.
 - `almost`: almost ready, for example a missing test or something we can easily fix with a single commit.
 - `not_ready`: not ready yet, the code really needs attention.
 
-Ready rule: ready to merge needs Bot-MArley's review on the head to be `APPROVED` with zero open
-Bot-MArley threads. A finding we judge invalid, pre-existing or a nit still blocks until it's fixed or
-answered on its thread. Put such a PR in almost ready with the decline reply or the fix as its suggested fix.
+Ready rule: ready to merge needs Bot-MArley's latest review or recheck to list no requested changes and
+no "Still open" point, zero open Bot-MArley threads and green CI. A formal `APPROVED` isn't needed.
+Commits after that review that only merge dev don't reset it. A finding we judge invalid, pre-existing or
+a nit still blocks until it's fixed or answered on its thread. Put such a PR in almost ready with the decline reply or the fix as its suggested fix.
 
 Set `status` on every PR: `attention` when it is Marvin's call to merge, decide or post, `waiting` when the
 author or reporter has to act.
@@ -94,8 +95,8 @@ Bot-MArley:
 - It reviews new PRs on its own; the first review needs no request.
 - Re-review: comment `@Bot-MArley recheck` on the PR, or request it with `gh api --method POST
   repos/music-assistant/<repo>/pulls/N/requested_reviewers -f 'reviewers[]=Bot-MArley'`.
-- `APPROVED` is clean. `COMMENTED` means changes requested: the body has a "**Requested changes**" list,
-  plus inline review threads.
+- `APPROVED` is clean. `COMMENTED` is clean when the body says there are no requested changes. It means
+  changes requested when the body has a "**Requested changes**" list, plus inline review threads.
 - Its review on the head is the latest Bot-MArley review whose `commit_id` equals the PR head SHA. Paginate
   reviews with `gh api --paginate`. Busy PRs have over 100 reviews, and the first page shows a stale head.
 - Its comments start with a `[!NOTE] This comment was written by Claude and posted by Bot-MArley` header.
