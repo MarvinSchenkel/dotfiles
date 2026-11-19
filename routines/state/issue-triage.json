@@ -1424,8 +1424,8 @@
    },
    "summary": "After switching from filesystem to Emby (DB reset, same FLAC files), migrating an old MA playlist to MA picks Qobuz tracks or skips tracks instead of using the Emby copies; Exact/Same recording/Best effort give different results. 2.11.0b5, Docker.",
    "fix": "",
-   "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run.",
-   "plan": "Decide whether migrate-to-MA should search local/non-streaming providers like import does: pass search_non_streaming_without_mapping=True in _resolve_migration_track for builtin, and decide whether local matches should be preferred over streaming ones. Separately, Emby could parse ProviderIds (MusicBrainz) to make library matching stronger.",
+   "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run. | Repro (hw, 11-19, lab dev + qobuz-a + throwaway Emby 4.10.2 container, 6 real-catalogue FLACs): Exact migrates 1 of 6 (5 'No acceptable match': the Emby library row is found but can't reach Exact without ISRC/MBID); a track whose source album differs ('Thriller 25' vs Emby 'Thriller') ends Qobuz-only on every policy because get_library_match misses and Emby (non-streaming, unmapped) is never searched; Same recording/Best effort give Emby+Qobuz for most tracks, and playback prefers Qobuz 96/24, so it looks like 'Qobuz chosen'. Side finding (untraced): Exact also skipped Qobuz copies with matching ISRCs.",
+   "plan": "Two parts: (1) pass search_non_streaming_without_mapping=True for builtin migration (like M3U import) so local/media-server providers are searched; (2) decide whether a library/local match may count as Exact without ISRC/MBID. Check why Exact also rejected ISRC-matching Qobuz tracks. Unit test on _resolve_migration_track with an ID-less non-streaming library track next to a streaming candidate.",
    "branch": "",
    "diff": "",
    "prs": [],
@@ -1435,9 +1435,10 @@
    "notes": [
     "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
     "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6776.result.md).",
-    "11-19 12:30 run: repro session started (lab throwaway Emby container now allowed)."
+    "11-19 12:30 run: repro session started (lab throwaway Emby container now allowed).",
+    "11-19 repro: hw on dev (throwaway Emby container)."
    ],
-   "action": "Decide if playlist migration to Music Assistant should search and prefer local providers (Emby/filesystem), then post the reply.",
+   "action": "Playlist migration: reproduced on dev with a throwaway Emby. Exact drops ID-less local tracks, and unmatched-by-album tracks never search Emby. Design: search non-streaming providers on migrate, and whether a local match can count as Exact.",
    "ask": "design",
    "milestone": null,
    "sync": {
@@ -1471,7 +1472,7 @@
    "regression": false,
    "domains": [],
    "effort": 30,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours",
    "fix_thread": {
@@ -1479,7 +1480,7 @@
     "title": "Repro: playlist migration picks Qobuz over matching Emby tracks",
     "kind": "repro",
     "at": "2026-11-19 12:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A75fe9ae2-722c-410a-a95f-81c1f3c4453c%3Adelegate-task%3A4114d0af-5f41-4224-b4b9-36e2379bd982"
    }
   },
