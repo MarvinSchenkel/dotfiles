@@ -30,14 +30,20 @@ Marvin's replies for this routine to it. A forwarded reply may name a red by its
    commits since its last build changed what the image installs (pacer, Sendspin client, MPD pipe
    copier, `images/players/`, `pyproject.toml`). Put every line it prints that starts with
    `WARNING` in the chat message. If it fails, post its error and stop: the runs would test old lab code.
-3. `lab run --ref dev --deep 2>&1 | tee /tmp/lab-deep-dev.log`. It starts one tier 1 run over every
+3. Disk: `ssh lab 'df -h / | tail -1'`. Above 80% used and `lab status` shows `capacity: 0/`:
+   `ssh lab 'docker builder prune -f | tail -1; docker image prune -f | tail -1; df -h / | tail -1'`
+   and put the space freed in the chat message. With a lease held, leave it and prune after the last
+   run of this routine has ended, again only at `capacity: 0/`. Never inspect or clean the VM's disk
+   (`du`, `docker system df`, a prune, an image build) while a run is up: it stalls the capture
+   pacers of that run and turns its timing checks red (run `20261120-063024-81f2`).
+4. `lab run --ref dev --deep 2>&1 | tee /tmp/lab-deep-dev.log`. It starts one tier 1 run over every
    deep role (`deep` marker, no rerun) and then one tier 2 run per frozen account set; every run prints
    `run <id>: ...`. Collect the run ids from the output.
-4. The nightly runs `dev` only. `stable` runs on demand when a release is being prepared, never
+5. The nightly runs `dev` only. `stable` runs on demand when a release is being prepared, never
    from this thread.
-5. `lab summary <id> ...` over the collected ids, and `lab flakes` for the gate reruns of the last
+6. `lab summary <id> ...` over the collected ids, and `lab flakes` for the gate reruns of the last
    30 days.
-6. Hardware (bench): `--deep` does not take devices, so the bench is a separate run. First
+7. Hardware (bench): `--deep` does not take devices, so the bench is a separate run. First
    read the bench plug (entity in the state file under `bench.power_entity`; an HA automation powers it
    on workdays 07:15 to 19:00, never switch it yourself):
 

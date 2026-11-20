@@ -35,10 +35,5 @@ if ! grep -q "^capacity: 0/" <<<"$status"; then
   exit 0
 fi
 
-old=$(ssh "$LAB_SSH_HOST" "docker image inspect -f '{{.Id}}' $IMAGE" 2>/dev/null || true)
 ssh "$LAB_SSH_HOST" "cd $LAB_SRC && docker build -q --label lab.commit=$head -f images/players/Dockerfile -t $IMAGE ." >/dev/null
-new=$(ssh "$LAB_SSH_HOST" "docker image inspect -f '{{.Id}}' $IMAGE")
-if [ -n "$old" ] && [ "$old" != "$new" ]; then
-  ssh "$LAB_SSH_HOST" "docker rmi $old" >/dev/null
-fi
 echo "players image: rebuilt at ${head:0:7}"
