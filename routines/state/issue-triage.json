@@ -8946,7 +8946,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Apple Music on 2.10.12: 30s timeout with 0s buffered on AirPlay and Firefox Web Player",
-   "col": "info",
+   "col": "norepro",
    "area": "server / providers/apple_music/streaming.py:67-105 (2.10.12); controllers/streams/audio.py:4314-4321 (ffmpeg fetch with -decryption_key); helpers/ffmpeg.py:205-210 (stderr at VERBOSE only)",
    "since": "2026-11-20 14:30",
    "last": "musicassistant-bot 2026-11-20 13:05",
@@ -8958,20 +8958,20 @@
     "pr_draft": false
    },
    "summary": "saschajungbluth, 2.10.12 HA add-on, German storefront: every Apple Music catalog track fails after exactly 30 s with 0s buffered on an AirPlay HomePod mini and the Firefox web player (1394444736 'Zuhause', 717067880, 1475546088, 1445882199); browsing, playlists and radio work; the track plays in Apple's web player. Restart didn't help.",
-   "action": "Auto-post held: repro session running (and the bot spoke last). Apple Music catalog tracks stall with 0s buffered on 2.10.12; license and metadata are fine, ffmpeg's fetch of the encrypted asset is the blind spot. Verbose-log ask drafted; lab repro on dev running.",
+   "action": "Lab plays the same tracks fine (different storefront), so it's the reporter's storefront, account or network. Verbose-log ask drafted, with a note to blank the decryption key, since verbose logs contain it.",
    "ask": "reply-info",
    "effort": 5,
    "badges": [
     [
      "warn",
-     "Auto-post held: repro session running (and the bot spoke last)",
+     "Auto-post held: the triage bot spoke last",
      "auto held"
     ]
    ],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. Your log shows the Apple Music track details and license coming back fine, after which the audio download itself delivers nothing for 30 seconds. The part that would tell us why (the ffmpeg output) isn't logged at the normal level.\n\nCould you set the log level of the Streams module to Verbose (Settings > System > Streams, \"Show advanced settings\", \"Log level\"), keep Apple Music on Debug, then restart the Music Assistant add-on and play \"Zuhause\" once on the Web Player? Please attach the full log afterwards. The restart matters, because a log level changed while Music Assistant is running doesn't reach all of the Apple Music code yet.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. Your log shows the Apple Music track details and license coming back fine, after which the audio download itself delivers nothing for 30 seconds. We played the same tracks on a test setup without problems (on a different storefront), so something in your setup differs, and the part that would tell us what (the ffmpeg output) isn't logged at the normal level.\n\nCould you set the log level of the Streams module to Verbose (Settings > System > Streams, \"Show advanced settings\", \"Log level\"), keep Apple Music on Debug, then restart the Music Assistant add-on and play \"Zuhause\" once on the Web Player? Please attach the full log afterwards, but first replace the long hex value after `-decryption_key` with `xxx`: at Verbose that line contains a key for the track. The restart matters, because a log level changed while Music Assistant is running doesn't reach all of the Apple Music code yet.",
    "prs": [],
    "fix": "",
-   "checked": "Log: 'get_buffer[prepare]: Gave up on apple_music--YPHD4x87 ... after 30.00s, 0s buffered', 'Skipping unplayable item', 'No playable item found'; no _request_streamdetails warning, no exception, so playback metadata and Widevine license came back. ffmpeg fetches the CDN URL itself with -decryption_key (audio.py:4314-4321) and its stderr only logs at VERBOSE on the Streams logger, so the stall cause isn't visible. 2.10.11..2.10.12 changed nothing in this path (#7412, #7600, #7604 unrelated). Stream-slot leak ruled out (would be ProviderStreamLimitError). Dev streaming.py changes (#7202, #7203, LICENSE_TIMEOUT) don't touch it; no PR. Related: support#6667 (same 0s buffered on encrypted Apple streams, closed as dup of the #6645 rate limit; a b7 follow-up said it persists, unanswered, locked). Side bug: the reporter's runtime Apple Music DEBUG never reached the sub-managers because Provider._set_log_level_from_config renames the logger from domain to name after init (models/provider.py:384-401 on 2.10.12, :470-487 dev) while streaming/api_client/library/... cache provider.logger at init; same pattern in ~48 provider files.",
+   "checked": "Log: 'get_buffer[prepare]: Gave up on apple_music--YPHD4x87 ... after 30.00s, 0s buffered', 'Skipping unplayable item', 'No playable item found'; no _request_streamdetails warning, no exception, so playback metadata and Widevine license came back. ffmpeg fetches the CDN URL itself with -decryption_key (audio.py:4314-4321) and its stderr only logs at VERBOSE on the Streams logger, so the stall cause isn't visible. 2.10.11..2.10.12 changed nothing in this path (#7412, #7600, #7604 unrelated). Stream-slot leak ruled out (would be ProviderStreamLimitError). Dev streaming.py changes (#7202, #7203, LICENSE_TIMEOUT) don't touch it; no PR. Related: support#6667 (same 0s buffered on encrypted Apple streams, closed as dup of the #6645 rate limit; a b7 follow-up said it persists, unanswered, locked). Side bug: the reporter's runtime Apple Music DEBUG never reached the sub-managers because Provider._set_log_level_from_config renames the logger from domain to name after init (models/provider.py:384-401 on 2.10.12, :470-487 dev) while streaming/api_client/library/... cache provider.logger at init; same pattern in ~48 provider files. | Repro (norepro, 11-20, lab apple-a, sendspin-1 and airplay-1, Streams VERBOSE): 1394444736, 717067880, 1445882199 and queue advances all play on dev; ffmpeg fetches aod-ssl.itunes.apple.com, decodes AAC 270 kb/s within ~1.5 s. 1475546088 isn't in the lab account's storefront. Differences: German storefront, account, or the reporter's network to the Apple CDN. Caveat: the lab 'dev' resolved to 2.11.0.dev2026111003 (7cda51b), an old build. Side finding: at VERBOSE, ffmpeg echoes -decryption_key <hex> in the log, so public verbose logs leak per-track content keys.",
    "plan": "Ask for a log with Streams at Verbose after a restart. Repro session on dev with the lab apple-a account (catalog IDs, web player + AirPlay). Follow-up: core fix for the provider logger rename so runtime log levels reach cached sub-loggers (needs your go).",
    "diff": "",
    "waiting_on": null,
@@ -8982,7 +8982,8 @@
    "repro": "code",
    "notes": [
     "11-20 14:30 run: new issue (Opus subagent triage).",
-    "11-20 14:30 run: repro session started (dev, apple-a)."
+    "11-20 14:30 run: repro session started (dev, apple-a).",
+    "11-20 repro: norepro on dev in the lab (non-German storefront). Reply redrafted, asks to blank the decryption key."
    ],
    "fix_owner": "ours",
    "links": [
@@ -8997,7 +8998,7 @@
     "title": "Repro: Apple Music catalog tracks time out with 0s buffered",
     "kind": "repro",
     "at": "2026-11-20 14:45",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A4c35df9e-e875-4eae-bda8-9790e27dcc0c%3Adelegate-task%3A436dc753-8522-43d5-a064-3f9bd08edef2"
    }
   }
@@ -9113,7 +9114,9 @@
   "helpers/ffmpeg.py: when a decoder ffmpeg exits 0 without output, its stderr only logs at VERBOSE (seen in support#7152 and the live radio per-key decoder); log the stderr tail at warning.",
   "Sonos cloud queue: after every next, the MA queue index flips back to the previous item for ~0.5 s about 2.5 s later (seen in the support#7160 repro on stable and dev; UI blip, likely the 'Refreshed the cloud queue' moment).",
   "MA lab: native AirPlay 2 PTP to the shairport role works on dev (support#7172 repro), so the AIRPLAY_STREAMING_MODE='ap2_compat' pin (lab/labctl/bootstrap.py:23) and lab/docs/players.md 'ap2_ptp: silent' are out of date; add an ap2_ptp journey with a 'next' step.",
-  "Core: Provider._set_log_level_from_config renames the provider logger from domain to name after init, so sub-managers that cached provider.logger (Apple Music streaming/api_client/library/...; ~48 provider files) never get a runtime log-level change (support#7174). Keep one logger name or read provider.logger live; unit test on the effective level of a sub-manager."
+  "Core: Provider._set_log_level_from_config renames the provider logger from domain to name after init, so sub-managers that cached provider.logger (Apple Music streaming/api_client/library/...; ~48 provider files) never get a runtime log-level change (support#7174). Keep one logger name or read provider.logger live; unit test on the effective level of a sub-manager.",
+  "helpers/ffmpeg.py: at VERBOSE ffmpeg runs with -loglevel debug and its command line echoes -decryption_key <hex>, so verbose logs users post publicly contain per-track Apple Music content keys (support#7174 repro); redact the key in the logged command.",
+  "MA lab: `--ref dev` music runs on 11-20 (support#7174) and 11-18 (support#7158) reported dev builds 2.11.0.dev2026111003 (7cda51b / 722ea209), days older than origin/dev; check how the lab resolves 'dev' for music/bench runs."
  ],
  "milestones": {
   "2.10.5": 34,
