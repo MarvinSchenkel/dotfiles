@@ -147,6 +147,22 @@ def test_unanswered_test_ask_is_the_reporters_turn() -> None:
     assert collect.issue_ask(issue_card(ask="input", sync=sync)).waiting_on == "reporter"
 
 
+def test_unanswered_bot_info_ask_is_the_reporters_turn_while_the_bug_is_not_established() -> None:
+    asked = issue_card()["sync"] | {"labels": ["airplay", "waiting-for-user"]}
+    waiting = {col: collect.issue_ask(issue_card(col=col, reply="draft", sync=asked)).waiting_on for col in ("info", "norepro", "pr")}
+    assert waiting == {"info": "reporter", "norepro": "reporter", "pr": None}
+    assert collect.issue_ask(issue_card(col="info", reply="draft")).waiting_on is None
+
+
+def test_duplicate_card_is_a_live_close_row_although_the_reporter_owes_info() -> None:
+    asked = issue_card()["sync"] | {"labels": ["waiting-for-user"]}
+    original = {"id": f"{collect.SUPPORT}#90000", "rel": "duplicate_of", "src": "model"}
+    dup = issue_card(ask="close-dup", reply="Closing as a duplicate.", sync=asked, links=[original])
+    [row] = rank.rank(collect.issue_asks({"cards": [dup]}), NOW)
+    assert (row.state, row.action) == ("live", "Close support#90001 as a duplicate of support#90000")
+    assert row.members[0].draft_reply == "Closing as a duplicate."
+
+
 def test_merge_ask_becomes_the_linked_pr_row_with_the_action_from_its_facts(tmp_path: Path) -> None:
     sync = issue_card()["sync"] | {"pr": [{"repo": "music-assistant/server", "n": 90003, "state": "OPEN"}]}
     triage = {"cards": [issue_card(ask="merge", sync=sync)]}
@@ -409,3 +425,9 @@ def test_unrequested_cve_is_its_own_act_row() -> None:
         (ADV, rank.Tier.ACT, "Request a CVE for test", 11, "live"),
         ("GHSA-twin-0004", rank.Tier.ACT, "Request a CVE for twin", 11, "live"),
     ]
+
+
+def test_only_a_small_fix_carries_its_planned_fix() -> None:
+    card = issue_card(ask="fix", repro="hw", fix_size="S", area="a.py:1", plan="p", checked="")
+    assert collect.issue_ask(card).fix_plan == {"area": "a.py:1", "plan": "p"}
+    assert collect.issue_ask({**card, "fix_size": "M"}).fix_plan is None

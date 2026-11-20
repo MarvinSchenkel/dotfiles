@@ -33,6 +33,7 @@ OFFICE_HOURS = (9, 18)  # before 09:00 the first runs of the day are still due
 POST_ENDPOINTS = frozenset({"issue-triage", "pr-review"})  # sources whose drafts report_server.py can post
 DRAFT_ROWS = 12
 DETAIL_NAMES = {"pr-review": "matrix", "issue-triage": "board", "security-inbox": "inbox"}
+FIX_PLAN_LABELS = {"area": "Where", "action": "Change", "plan": "Plan", "checked": "Checked"}
 TIER_NOTES = {
     Tier.ACT: "Security steps, deadlines and regressions on stable",
     Tier.UNBLOCK: "Someone waits on a short answer",
@@ -179,16 +180,16 @@ def page_meta(
 
 
 def render(rows: list[Row], meta: dict) -> str:
-    """The page as HTML: Today above the cut line, Later below it, the folded states, then the sources."""
-    by_section: dict[str, list[Row]] = {name: [] for name in SECTIONS}
-    for row in rows:
-        by_section[_section(row)].append(row)
+    """The page as HTML: Today above the cut line, Later below it, the folded states and done rows, then the sources."""
     done = meta.get("done", frozenset())
+    by_section: dict[str, list[Row]] = {name: [] for name in (*SECTIONS, "Done")}
+    for row in rows:
+        by_section["Done" if row.id in done else _section(row)].append(row)
     page = _Page(rows, meta["now"].astimezone(collect.LOCAL).date(), done)
     late = late_sources(meta)
     today, later = by_section["Today"], by_section["Later"]
     body = [
-        _header(meta, [row for row in today if row.id not in done], late),
+        _header(meta, today, late),
         f'<section class="today" aria-label="Today">{page.groups(today, lead=True) or EMPTY_TODAY}</section>',
     ]
     if later:
@@ -200,7 +201,7 @@ def render(rows: list[Row], meta: dict) -> str:
         f'<details class="fold" id="fold-{name.lower()}"><summary><h2>{name}</h2>'
         f'<span class="n">{len(by_section[name])}</span><span class="chev" aria-hidden="true"></span></summary>'
         f"{page.groups(by_section[name])}</details>"
-        for name in ("Blocked", "Snoozed", "Parked") if by_section[name]
+        for name in ("Blocked", "Snoozed", "Parked", "Done") if by_section[name]
     ]
     if folds:
         body.append(f'<div class="folds">{"".join(folds)}</div>')
@@ -271,10 +272,12 @@ class _Page:
         est = '<span class="est"> est.</span>' if act.effort is None else ""
         body = self._batch_body(row) if row.rule == "batch" else self._body(row)
         done = row.id in self.done
+        ids = dict.fromkeys(short_id(i) for ask in row.members for i in (ask.id, *(link["id"] for link in ask.links)))
         last = _last_activity(row)
         last_attr = f' data-last="{last.isoformat()}"' if last else ""
         return (
-            f'<details class="row{" done" * done}" id="r-{_slug(row.id)}" data-id="{escape(row.id)}"{last_attr}>'
+            f'<details class="row{" done" * done}" id="r-{_slug(row.id)}" data-id="{escape(row.id)}"'
+            f' data-ids="{escape(" ".join(ids))}"{last_attr}>'
             f'<summary><span class="num" aria-hidden="true">{self.number.get(row.id, "")}</span><span class="main">'
             f'<span class="act">{escape(row.action)}</span><span class="meta">{chips}{" · ".join(bits)}</span>'
             f'<span class="perr derr" role="status"></span></span><span class="eff">{row.effort} min{est}</span>'
@@ -298,6 +301,7 @@ class _Page:
             ("Blocked by", row.blocked_by), ("Unblocks", self.unblocks.get(_slug(row.id), [])),
             ("See also", row.see_also),
         ) if ids]
+        parts += [_fix_plan(ask) for ask in row.members if ask.fix_plan]
         parts += [_draft(ask) for ask in row.members if ask.draft_reply]
         parts.append(_commands(row.members, short_id(row.id), row.state))
         return "".join(parts)
@@ -305,7 +309,7 @@ class _Page:
     def _batch_body(self, row: Row) -> str:
         """Detail of a batch: every member with its own link, draft and commands."""
         members = "".join(
-            f'<li class="member">{_item(ask, rank.effort_of(ask))}{_draft(ask) if ask.draft_reply else ""}'
+            f'<li class="member">{_item(ask, rank.effort_of(ask))}{_fix_plan(ask)}{_draft(ask) if ask.draft_reply else ""}'
             f"{_commands([ask], short_id(ask.id), row.state)}</li>"
             for ask in row.members
         )
@@ -382,7 +386,9 @@ def _header(meta: dict, today: list[Row], late: list[str]) -> str:
     rows = f"{len(today)} row{'s' * (len(today) != 1)} today"
     return (
         f'<header><div class="top"><h1>Attention</h1>'
-        f'<p class="date">{local:%A} {local.day} {local:%B} · built {local:%H:%M}</p></div>'
+        f'<p class="date">{local:%A} {local.day} {local:%B} · built {local:%H:%M}</p>'
+        '<input type="search" id="find" placeholder="Find #number or text" aria-label="Find a row by number or text"'
+        ' autocomplete="off"><p class="nofind" role="status" hidden>No row matches.</p></div>'
         f'<div class="budget"><p class="bline"><b>{rows}</b><span>{used} of {budget} min</span></p>'
         f'<div class="meter" role="img" aria-label="{used} of {budget} minutes planned">{"".join(segments)}</div>'
         f'<nav class="legend" aria-label="Tiers">{"".join(legend)}</nav></div>{alert}</header>'
@@ -436,6 +442,14 @@ def _item(ask: Ask, effort: int | None = None) -> str:
     return f'<li class="item">{" ".join(parts)}</li>'
 
 
+def _fix_plan(ask: Ask) -> str:
+    """A small fix's planned change as a folded section, or nothing without a plan."""
+    if not ask.fix_plan:
+        return ""
+    rows = "".join(f"<dt>{FIX_PLAN_LABELS[k]}</dt><dd>{escape(v)}</dd>" for k, v in ask.fix_plan.items())
+    return f'<details class="plan"><summary>Planned fix</summary><dl>{rows}</dl></details>'
+
+
 def _draft(ask: Ask) -> str:
     """Editable draft with its Post button, wired to the owning routine's endpoint, or a Copy button."""
     if ask.src not in POST_ENDPOINTS:
@@ -446,13 +460,15 @@ def _draft(ask: Ask) -> str:
     text = ask.draft_reply or ""
     rows = min(DRAFT_ROWS, sum(len(line) // 90 + 1 for line in text.split("\n")))
     label = escape(f"Draft reply on {short_id(ask.id)}")
+    # report_server.py closes a duplicate card's issue after the comment, so the button says so.
+    dup = " data-dup>Post and close" if ask.action == "close_duplicate" else ">Post"
     return (
         # The parser drops the newline right after <textarea>, so a draft's own leading newline survives.
         f'<div class="draft"><span class="lbl">Draft reply</span>'
         f'<textarea id="d-{_slug(ask.id)}" rows="{rows}" aria-label="{label}">\n'
         f"{escape(text, quote=False)}</textarea><div class=\"bar\">"
         f'<button class="btn post" type="button" data-post data-src="{ask.src}" data-repo="{escape(repo)}" '
-        f'data-n="{n}" data-hash="{draft_hash(text)}">Post</button>'
+        f'data-n="{n}" data-hash="{draft_hash(text)}"{dup}</button>'
         '<span class="edited" hidden>Edited · <a href="#" data-revert>Revert</a></span>'
         '<span class="perr" role="status"></span></div></div>'
     )
@@ -548,6 +564,11 @@ header { display: flex; flex-direction: column; gap: 18px; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; }
 h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
 .date { color: var(--muted-foreground); font-size: 13px; }
+[hidden] { display: none !important; }
+#find { flex-basis: 100%; font: 13px var(--font-sans); padding: 7px 11px; margin-top: 10px; color: var(--foreground);
+  background: var(--background); border: 1px solid var(--border); border-radius: 6px; }
+#find:focus { outline: 2px solid var(--info); outline-offset: -1px; }
+.nofind { flex-basis: 100%; color: var(--muted-foreground); font-size: 13px; margin-top: 6px; }
 .budget { display: flex; flex-direction: column; gap: 9px; }
 .bline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
 .bline b { font-size: 15px; font-weight: 600; } .bline span { font-size: 13px; color: var(--muted-foreground); }
@@ -615,6 +636,13 @@ a.m { color: var(--info); }
 .refs { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; font: 12px var(--font-mono); }
 .lbl { font: 600 11px var(--font-sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted-foreground); }
 .draft { display: flex; flex-direction: column; gap: 6px; }
+.plan > summary { cursor: pointer; font: 600 12px var(--font-sans); color: var(--muted-foreground); }
+.plan[open] > summary { margin-bottom: 8px; }
+.plan dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--background); }
+.plan dt { font: 600 11px var(--font-sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted-foreground); padding-top: 2px; }
+.plan dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .plan dl { grid-template-columns: 1fr; } .plan dd + dt { margin-top: 6px; } }
 textarea { display: block; width: 100%; resize: vertical; font: 12.5px/1.55 var(--font-mono); padding: 10px 12px;
   color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: 6px; }
 textarea[readonly] { background: transparent; }
@@ -695,32 +723,34 @@ function box(el) { return el.closest(".draft").querySelector("textarea"); }
 function button(t) { return t.closest(".draft").querySelector("button[data-post]"); }
 function dirty(t) { return !t.readOnly && t.value !== t.defaultValue; }
 function mark(t) { t.closest(".draft").querySelector(".edited").hidden = !dirty(t); }
-function posted(b, url, body) {
+function posted(b, url, body, closed) {
   const t = box(b);
   if (body) t.value = body;
   t.readOnly = true; mark(t);
   const a = document.createElement("a");
-  a.className = "btn"; a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Posted";
+  a.className = "btn"; a.href = url; a.target = "_blank"; a.rel = "noopener";
+  a.textContent = closed ? "Closed" : "Posted";
   b.replaceWith(a);
 }
 async function post(b) {
-  const err = b.parentElement.querySelector(".perr"), t = box(b);
+  const err = b.parentElement.querySelector(".perr"), t = box(b), label = b.textContent;
   err.textContent = ""; b.disabled = true; b.textContent = "Posting";
   try {
     const r = await fetch(ENDPOINT[b.dataset.src], {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Action-Token": TOKEN},
-      body: JSON.stringify({repo: b.dataset.repo, n: Number(b.dataset.n), hash: b.dataset.hash, body: t.value}),
+      body: JSON.stringify({repo: b.dataset.repo, n: Number(b.dataset.n), hash: b.dataset.hash, body: t.value,
+        close: "dup" in b.dataset}),
     });
     const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
-    if (j.ok) { store(local, key(b), null); posted(b, j.url, t.value); return; }
+    if (j.ok) { store(local, key(b), null); posted(b, j.url, t.value, "dup" in b.dataset); return; }
     err.textContent = j.error || "HTTP " + r.status;
   } catch (e) { err.textContent = "The report server did not answer: " + e.message; }
-  b.disabled = false; b.textContent = "Post";
+  b.disabled = false; b.textContent = label;
 }
 document.querySelectorAll("button[data-post]").forEach(b => {
   const p = POSTED[b.dataset.src][b.dataset.repo + "#" + b.dataset.n];
-  if (p && p.hash === b.dataset.hash) { posted(b, p.url, p.body); return; }
+  if (p && p.hash === b.dataset.hash) { posted(b, p.url, p.body, p.closed); return; }
   const v = store(local, key(b));
   if (v !== null) box(b).value = v;
   mark(box(b));
@@ -754,9 +784,19 @@ async function toggleDone(b) {
   } catch (e) { err.textContent = "The report server did not answer: " + e.message; }
   setDone(d, !on);
 }
+function copy(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  // Plain http from another machine has no Clipboard API, so copy from a selected textarea instead.
+  const t = document.createElement("textarea");
+  t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;opacity:0";
+  document.body.appendChild(t); t.select();
+  const ok = document.execCommand("copy"); t.remove();
+  return ok ? Promise.resolve() : Promise.reject(new Error("copy failed"));
+}
 function show(id) {
   const d = document.getElementById(id);
   if (!d || !d.matches("details.row")) return;
+  if (d.parentElement.hidden) { FIND.value = ""; find(); }
   const fold = d.closest("details.fold");
   if (fold) fold.open = true;
   d.open = true;
@@ -778,13 +818,13 @@ document.addEventListener("click", e => {
   if (cp) {
     const t = cp.closest(".draft").querySelector("textarea");
     const done = text => { cp.textContent = text; setTimeout(() => { cp.textContent = "Copy"; }, 1200); };
-    if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => done("Copied"), () => done("Copy failed"));
+    copy(t.value).then(() => done("Copied"), () => done("Copy failed"));
     return;
   }
   const c = e.target.closest("button[data-cmd]");
   if (c) {
     const done = text => { c.textContent = text; setTimeout(() => { c.textContent = c.dataset.cmd; }, 1200); };
-    if (navigator.clipboard) navigator.clipboard.writeText(c.dataset.cmd).then(() => done("Copied"), () => done("Copy failed"));
+    copy(c.dataset.cmd).then(() => done("Copied"), () => done("Copy failed"));
     return;
   }
   const a = e.target.closest('a[href^="#r-"]');
@@ -793,6 +833,38 @@ document.addEventListener("click", e => {
 // Open rows and folds survive the automatic reload.
 const OPEN = "attention-open";
 (JSON.parse(store(session, OPEN) || "[]")).forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
+// A number matches a member or linked PR id exactly; anything else matches ids and the summary text.
+const FIND = document.getElementById("find"), FIND_KEY = "attention-find", FIND_OPENED = new Set();
+function find() {
+  const q = FIND.value.trim().toLowerCase().replace(/^#/, ""), num = /^\\d+$/.test(q), hits = [];
+  document.querySelectorAll("details.row").forEach(d => {
+    const ids = d.dataset.ids.toLowerCase().split(" ");
+    const hit = !q || (num ? ids.some(i => i.endsWith("#" + q))
+      : ids.some(i => i.includes(q)) || d.querySelector(".main").textContent.toLowerCase().includes(q));
+    d.parentElement.hidden = !hit;
+    if (q && hit) hits.push(d);
+  });
+  document.querySelectorAll(".grp, section, details.fold").forEach(el => {
+    el.hidden = !!q && !el.querySelector("ol.rows > li:not([hidden])");
+  });
+  document.querySelectorAll(".cut").forEach(el => { el.hidden = !!q; });
+  // Folds the search opened close again once they hold no hit, so clearing it restores the page.
+  FIND_OPENED.forEach(f => { f.open = false; });
+  FIND_OPENED.clear();
+  hits.forEach(d => {
+    const f = d.closest("details.fold");
+    if (f && !f.open) { f.open = true; FIND_OPENED.add(f); }
+  });
+  document.querySelector(".nofind").hidden = !q || hits.length > 0;
+  store(session, FIND_KEY, q ? FIND.value : null);
+}
+FIND.value = store(session, FIND_KEY) || "";
+FIND.addEventListener("input", find);
+FIND.addEventListener("keydown", e => { if (e.key === "Escape") { FIND.value = ""; find(); } });
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !e.target.matches("input, textarea")) { e.preventDefault(); FIND.focus(); }
+});
+if (FIND.value) find();
 if (location.hash.startsWith("#r-")) show(location.hash.slice(1));
 const BUILD_URL = location.pathname.replace(/\\.html$/, ".build.json");
 // The first id polled after load is the baseline: the page's own id can trail a build that finished just after it.
@@ -802,7 +874,8 @@ setInterval(async () => {
   let id;
   try { id = (await (await fetch(BUILD_URL, {cache: "no-store"})).json()).id; } catch (e) { return; }
   if (BUILD === null || id === BUILD) { BUILD = id; return; }
-  store(session, OPEN, JSON.stringify([...document.querySelectorAll("details[open]")].map(d => d.id).filter(Boolean)));
+  const open = [...document.querySelectorAll("details[open]")].filter(d => !FIND_OPENED.has(d));
+  store(session, OPEN, JSON.stringify(open.map(d => d.id).filter(Boolean)));
   location.reload();
 }, 60000);
 """

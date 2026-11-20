@@ -76,3 +76,13 @@ def test_version_channels() -> None:
     assert sync._version(form.format("nightly")) == ("dev", None)
     assert sync._version("Broke after updating to 2.10.8") == ("stable", "2.10.8")
     assert sync._version("No version given") == (None, None)
+
+
+def test_only_music_assistant_issues_assigned_to_someone_else_leave_the_board() -> None:
+    def node(*logins: str) -> dict:
+        return {"assignees": {"nodes": [{"login": x} for x in logins]}}
+    support, core = {"n": 1, "repo": "music-assistant/support"}, {"n": 2, "repo": "home-assistant/core"}
+    assert sync._other_assignee(support, node("pierosavi")) == "pierosavi"
+    assert sync._other_assignee(support, node("pierosavi", "MarvinSchenkel")) is None
+    assert sync._other_assignee(support, node()) is None
+    assert sync._other_assignee(core, node("arturpragacz")) is None

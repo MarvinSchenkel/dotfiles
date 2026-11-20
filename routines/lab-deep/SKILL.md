@@ -25,14 +25,19 @@ Marvin's replies for this routine to it. A forwarded reply may name a red by its
 ## Run
 
 1. `ssh lab true` and `lab status`. If the VM or labd does not answer, post one line saying so and stop.
-2. `lab run --ref dev --deep 2>&1 | tee /tmp/lab-deep-dev.log`. It starts one tier 1 run over every
+2. `~/git/dotfiles/routines/lab-deep/update_lab.sh`, before any run starts. It fast-forwards the
+   lab checkout to `origin/main`, syncs it to the VM and rebuilds the players image when the lab
+   commits since its last build changed what the image installs (pacer, Sendspin client, MPD pipe
+   copier, `images/players/`, `pyproject.toml`). Put every line it prints that starts with
+   `WARNING` in the chat message. If it fails, post its error and stop: the runs would test old lab code.
+3. `lab run --ref dev --deep 2>&1 | tee /tmp/lab-deep-dev.log`. It starts one tier 1 run over every
    deep role (`deep` marker, no rerun) and then one tier 2 run per frozen account set; every run prints
    `run <id>: ...`. Collect the run ids from the output.
-3. The nightly runs `dev` only. `stable` runs on demand when a release is being prepared, never
+4. The nightly runs `dev` only. `stable` runs on demand when a release is being prepared, never
    from this thread.
-4. `lab summary <id> ...` over the collected ids, and `lab flakes` for the gate reruns of the last
+5. `lab summary <id> ...` over the collected ids, and `lab flakes` for the gate reruns of the last
    30 days.
-5. Hardware (bench): `--deep` does not take devices, so the bench is a separate run. First
+6. Hardware (bench): `--deep` does not take devices, so the bench is a separate run. First
    read the bench plug (entity in the state file under `bench.power_entity`; an HA automation powers it
    on workdays 07:15 to 19:00, never switch it yourself):
 

@@ -22,9 +22,13 @@ REPORTS = "http://127.0.0.1:8765"
 LOCAL = ZoneInfo("Europe/Amsterdam")
 TZ_ABBR = {"CET": 1, "CEST": 2, "UTC": 0}
 SOURCES = ("pr-review", "issue-triage", "security-inbox", "lab-deep", "triage-ma-nightly")
-ISSUE_ACTIONS = {"reply-test": "reply", "reply-info": "reply", "reply-answer": "reply"}
+DUPLICATE_ASK = "close-dup"  # issue ask to close the card as a duplicate of the issue it links
+ISSUE_ACTIONS = {"reply-test": "reply", "reply-info": "reply", "reply-answer": "reply", DUPLICATE_ASK: "close_duplicate"}
 ASKS_REPORTER = frozenset({"reply-info", "reply-test"})  # issue asks where Marvin asks the reporter something
 SMALL_FIX_ASKS = frozenset({"fix", "input"})  # issue asks about starting a fix or about who fixes it
+INFO_LABEL = "waiting-for-user"  # on while the reporter owes an answer; the triage bot drops it on the reporter's reply
+BUG_UNKNOWN = frozenset({"info", "norepro"})  # triage outcomes that could not establish the bug
+FIX_PLAN_KEYS = ("area", "action", "plan", "checked")
 PUBLISH_STEPS = rank.CHORE_STEPS | {"reply"}
 BACKPORT_STEPS = frozenset({"backport_decision", "review_backport"})
 PENDING_TTL = timedelta(hours=24)  # a forwarded command nobody handled stops showing after this
@@ -177,13 +181,14 @@ def issue_ask(card: dict) -> Ask:
     ask = card.get("ask")
     # An info or test ask is Marvin's question to the reporter, so nobody waits on him there.
     reporter_spoke = last.get("login") not in (None, ME) and not last.get("team") and ask not in ASKS_REPORTER
-    action = "post" if draft and (not ask or ask in ISSUE_ACTIONS) else ISSUE_ACTIONS.get(ask, ask)
+    action = "post" if draft and (not ask or ISSUE_ACTIONS.get(ask) == "reply") else ISSUE_ACTIONS.get(ask, ask)
     stable = (card.get("regression") or {}).get("on") == "stable"
     affected = (sync.get("impact") or {}).get("affected", 0)
     kind = "discussion" if card.get("discussion") else "issue"
     # A merge ask means merging its linked PR, so the PR joins the row and its facts set the action.
     rel = "fixes" if ask == "merge" else "related"
     related = [{"id": id, "rel": rel, "src": "sync"} for id in _open_prs(card)]
+    small_fix = ask in SMALL_FIX_ASKS and card.get("repro") == "hw" and card.get("fix_size") == "S"
     return Ask(
         id=f"{repo}#{card['n']}", kind=kind, src="issue-triage", title=card.get("title", ""),
         url=f"https://github.com/{repo}/{'discussions' if kind == 'discussion' else 'issues'}/{card['n']}",
@@ -192,11 +197,12 @@ def issue_ask(card: dict) -> Ask:
         who_waits=last["login"] if reporter_spoke else None,
         waiting_since=_time(last.get("at")) if reporter_spoke else None,
         last_speaker=last.get("login"), last_activity=_time(last.get("at")),
-        waiting_on=card.get("waiting_on") or _test_pending(sync, draft, action),
+        waiting_on=card.get("waiting_on") or _test_pending(sync, draft, action) or _info_pending(card, sync),
         impact_high=stable or affected >= rank.HIGH_AFFECTED, regression_stable=stable, draft_reply=draft,
         low_impact=kind == "discussion" or card.get("col") == "user" or action == "nudge",
         links=list(card.get("links") or []) + related,
-        small_fix=ask in SMALL_FIX_ASKS and card.get("repro") == "hw" and card.get("fix_size") == "S",
+        small_fix=small_fix,
+        fix_plan={k: card[k] for k in FIX_PLAN_KEYS if card.get(k)} if small_fix else None,
     )
 
 
@@ -446,6 +452,16 @@ def _test_pending(sync: dict, draft: str | None, action: str) -> str | None:
     """`reporter` while a test ask is out that the reporter has not answered; a nudge or a fix does not wait for it."""
     unanswered = sync.get("test_ask") and not sync.get("after_test_ask_reporter")
     if unanswered and not draft and action not in ("nudge", "fix"):
+        return "reporter"
+    return None
+
+
+def _info_pending(card: dict, sync: dict) -> str | None:
+    """`reporter` while the info ask to the reporter is unanswered and triage could not establish the bug."""
+    # A duplicate needs no more info: closing it is Marvin's move whatever the reporter still owes.
+    if card.get("ask") == DUPLICATE_ASK:
+        return None
+    if INFO_LABEL in (sync.get("labels") or []) and card.get("col") in BUG_UNKNOWN:
         return "reporter"
     return None
 

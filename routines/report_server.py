@@ -1,11 +1,13 @@
-"""Serve the routine reports on localhost and post draft replies from the issue-triage and pr-review pages.
+"""Serve the routine reports and post draft replies from the issue-triage and pr-review pages.
 
 Replaces `python3 -m http.server` in the local.routine-reports LaunchAgent. GET serves the report pages
 with the action token and the posted state filled in, and renders `.md` repro write-ups as HTML (`?raw=1` for
 the text). POST /api/issue-triage/post and /api/pr-review/post
 post a card's draft reply, or the edited text sent with it, with `gh` after checking that the page is
 current and nobody commented since the draft, and append the post to a log the routine folds back into its state.
+A `close-dup` card's issue is also closed as a duplicate of the issue the card links.
 POST /api/attention/done marks or unmarks an attention row as done; marks older than a day drop on each write.
+Other machines get the pages read-only: no action token, and every POST is refused.
 
 Runs on the system /usr/bin/python3 (3.9), stdlib only.
 """
@@ -42,13 +44,15 @@ GH_TIMEOUT = 60
 MAX_BODY = 300_000
 MAX_COMMENT = 65_000
 NOTE_HEADER = "> [!NOTE]"
+DUPLICATE_ASK = "close-dup"  # issue-triage ask: the comment closes the issue as a duplicate
 TOKEN = secrets.token_urlsafe(24)
+LOOPBACK = {"127.0.0.1", "::1"}
 POST_LOCK = threading.Lock()
 DONE_LOCK = threading.Lock()  # separate, so a Done click never waits behind a gh post
 
 ISSUE_QUERY = """query($owner: String!, $name: String!, $n: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $n) { state comments(last: 20) { nodes { author { __typename login } createdAt } } }
+    issue(number: $n) { id state comments(last: 20) { nodes { author { __typename login } createdAt } } }
   }
 }"""
 DISCUSSION_QUERY = """query($owner: String!, $name: String!, $n: Int!) {
@@ -73,6 +77,12 @@ PR_QUERY = """query($owner: String!, $name: String!, $n: Int!) {
 }"""
 ADD_COMMENT = """mutation($id: ID!, $body: String!) {
   addDiscussionComment(input: {discussionId: $id, body: $body}) { comment { url } }
+}"""
+ISSUE_ID_QUERY = """query($owner: String!, $name: String!, $n: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $n) { id } }
+}"""
+CLOSE_DUPLICATE = """mutation($id: ID!, $of: ID!) {
+  closeIssue(input: {issueId: $id, stateReason: DUPLICATE, duplicateIssueId: $of}) { issue { id } }
 }"""
 
 
@@ -130,13 +140,15 @@ class Handler(BaseHTTPRequestHandler):
                 ctype = "text/html; charset=utf-8"
         elif path.endswith(".html"):
             logs = {"__POSTED__": self.cfg.log, "__PR_REVIEW_POSTED__": self.cfg.prr_log}
-            data = data.replace(b"__ACTION_TOKEN__", TOKEN.encode())
+            data = data.replace(b"__ACTION_TOKEN__", TOKEN.encode() if self._local() else b"")
             for placeholder in PLACEHOLDERS.get(os.path.basename(path), ("__POSTED__",)):
                 posted = json.dumps(_posted(logs[placeholder])).replace("<", "\\u003c")
                 data = data.replace(placeholder.encode(), posted.encode())
             if os.path.basename(path) == "attention.html":
                 data = data.replace(b"__ATTENTION_DONE__", json.dumps(_done_marks(self.cfg.done)).encode())
             ctype = "text/html; charset=utf-8"
+        if ctype.startswith("text/html") and not self._local():
+            data = data.replace(f"http://127.0.0.1:{self.cfg.port}/".encode(), b"/")  # pages link with the loopback origin
         self._send(200, data, ctype)
 
     def do_POST(self) -> None:
@@ -145,7 +157,11 @@ class Handler(BaseHTTPRequestHandler):
         if not poster and path != DONE_POST:
             self._json(404, {"ok": False, "error": "Unknown endpoint"})
             return
-        if self.headers.get("Origin") not in self.origins or not hmac.compare_digest(
+        if not self._local():
+            self._json(403, {"ok": False, "error": "Read-only from this machine, act from the Mac Studio"})
+            return
+        own = f"http://{self.connection.getsockname()[0]}:{self.cfg.port}"
+        if self.headers.get("Origin") not in self.origins | {own} or not hmac.compare_digest(
             self.headers.get("X-Action-Token", ""), TOKEN
         ):
             self._json(403, {"ok": False, "error": "Forbidden"})
@@ -168,14 +184,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, {"ok": True, "url": url})
 
-    def _request(self) -> Tuple[str, int, str, Optional[str]]:
+    def _request(self) -> Tuple[str, int, str, Optional[str], bool]:
         """Parse and validate the POST body."""
         body = self._body()
         try:
-            repo, n, digest, text = body["repo"], body["n"], body["hash"], body.get("body")
+            repo, n, digest, text, close = body["repo"], body["n"], body["hash"], body.get("body"), body.get("close", False)
         except (ValueError, KeyError, TypeError, AttributeError):
             raise Refused(400, "Bad request body")
-        if not (isinstance(repo, str) and isinstance(n, int) and isinstance(digest, str)):
+        if not (isinstance(repo, str) and isinstance(n, int) and isinstance(digest, str) and isinstance(close, bool)):
             raise Refused(400, "Bad request body")
         if text is not None:
             if not isinstance(text, str) or not text.strip():
@@ -184,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused(400, f"The reply is over {MAX_COMMENT:,} characters")
             if not text.lstrip().startswith(NOTE_HEADER):
                 raise Refused(400, "Keep the [!NOTE] header at the top")
-        return repo, n, digest, text
+        return repo, n, digest, text, close
 
     def _done_request(self) -> Tuple[str, bool]:
         """Parse and validate a Done body."""
@@ -220,6 +236,10 @@ class Handler(BaseHTTPRequestHandler):
         """Send a JSON answer."""
         self._send(status, json.dumps(payload).encode(), "application/json")
 
+    def _local(self) -> bool:
+        """Whether the request comes from this machine, over loopback or its own LAN address."""
+        return self.client_address[0] in LOOPBACK | {self.connection.getsockname()[0]}
+
     def _send(self, status: int, data: bytes, ctype: str) -> None:
         """Send a complete response."""
         self.send_response(status)
@@ -230,8 +250,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str]) -> str:
-    """Check the card and the thread, post the edited text or else the draft, log it and return the comment URL."""
+def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str], close: bool) -> str:
+    """Check the card and the thread, post the edited text or else the draft, log it and return the comment URL.
+
+    A duplicate card's issue is closed as a duplicate after the comment; `close` says the clicked button
+    announced that, and a button that disagrees with the card is refused.
+    """
     with open(cfg.state) as f:
         card = next(
             (c for c in json.load(f)["cards"] if (c.get("repo") or SUPPORT) == repo and c.get("n") == n), None
@@ -241,6 +265,10 @@ def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optiona
     text, edited = _checked_text(cfg.log, repo, n, card.get("reply") or "", digest, text)
     discussion = bool(card.get("discussion"))
     node_id = _guard(repo, n, discussion, (card.get("gh") or {}).get("at"))
+    duplicate = card.get("ask") == DUPLICATE_ASK
+    if close != duplicate:
+        raise Refused(409, "The page is out of date, reload it")
+    original_id = _original_id(card) if duplicate else ""  # a bad link refuses before anything is written
     if cfg.dry_run:
         url = f"dry-run://{repo}#{n}"
     elif discussion:
@@ -250,12 +278,23 @@ def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optiona
         out = _gh(["issue", "comment", str(n), "-R", repo, "--body-file", "-"], text)
         url = next((line for line in reversed(out.split()) if line.startswith("https://")), "")
     entry = {"at": _now(), "action": "post", "repo": repo, "n": n, "discussion": discussion, "hash": digest, "url": url}
+    failed = None
+    if duplicate and not cfg.dry_run:
+        try:
+            _gh(["api", "graphql", "-f", f"query={CLOSE_DUPLICATE}", "-f", f"id={node_id}", "-f", f"of={original_id}"])
+        except Refused as e:
+            failed = e
+        entry["closed"] = failed is None
     _log_post(cfg.log, entry, text, edited)
+    if failed:
+        raise Refused(502, f"The comment is posted, but closing {repo}#{n} failed. Close it on GitHub. {failed}")
     return url
 
 
-def _post_pr(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str]) -> str:
+def _post_pr(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str], close: bool) -> str:
     """Check the PR card and thread, post the edited text or else the pre-read draft, log it and return the comment URL."""
+    if close:
+        raise Refused(400, "A PR comment closes nothing")
     with open(cfg.prr_state) as f:
         card = next((p for p in json.load(f)["prs"] if (p.get("repo") or "server") == repo and p.get("number") == n), None)
     if not card or card.get("state", "open") != "open":
@@ -296,7 +335,7 @@ def _log_post(log: str, entry: dict, text: str, edited: bool) -> None:
 
 
 def _guard(repo: str, n: int, discussion: bool, drafted_at: Optional[str]) -> str:
-    """Refuse when the thread is closed or has a comment newer than the draft; return the discussion node id."""
+    """Refuse when the thread is closed or has a comment newer than the draft; return the thread's node id."""
     owner, name = repo.split("/", 1)
     query = DISCUSSION_QUERY if discussion else ISSUE_QUERY
     out = _gh(["api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"n={n}"])
@@ -315,6 +354,20 @@ def _guard(repo: str, n: int, discussion: bool, drafted_at: Optional[str]) -> st
         who = (last.get("author") or {}).get("login") or "ghost"
         raise Refused(409, f"New comment from {who} at {last['createdAt']} since the draft. Ask in the thread.")
     return node.get("id", "")
+
+
+def _original_id(card: dict) -> str:
+    """Node id of the issue a duplicate card links as its original."""
+    link = next((x for x in card.get("links") or [] if x.get("rel") == "duplicate_of"), None)
+    if not link:
+        raise Refused(409, "The card names no issue it duplicates")
+    repo, n = link["id"].rsplit("#", 1)
+    owner, name = repo.split("/", 1)
+    out = _gh(["api", "graphql", "-f", f"query={ISSUE_ID_QUERY}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"n={n}"])
+    issue = json.loads(out)["data"]["repository"]["issue"]
+    if not issue:
+        raise Refused(404, f"{link['id']} was not found on GitHub")
+    return issue["id"]
 
 
 def _pr_guard(repo: str, n: int, drafted_at: Optional[str], head: str) -> None:
@@ -367,7 +420,7 @@ def _gh(args: list, stdin: Optional[str] = None) -> str:
 def _posted(log: str) -> dict:
     """Latest post per repo#n, as the page's POSTED map."""
     return {
-        f"{e['repo']}#{e['n']}": {"hash": e.get("hash"), "url": e.get("url"), "body": e.get("body")}
+        f"{e['repo']}#{e['n']}": {"hash": e.get("hash"), "url": e.get("url"), "body": e.get("body"), "closed": e.get("closed")}
         for e in _log_entries(log)
     }
 

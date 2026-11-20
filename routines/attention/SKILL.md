@@ -23,8 +23,10 @@ Marvin works from this thread with the page next to it.
   navigate or reload an open tab: the page reloads itself after each build, and a reload would drop a
   draft Marvin is editing.
 - End every answer with the link on its own line:
-  `[Open the attention page](http://127.0.0.1:8765/attention.html)`. This also holds for the one-line
-  answers below and for the sweep's closing line.
+  `[Open the attention page](http://192.168.1.219:8765/attention.html)`. This also holds for the one-line
+  answers below and for the sweep's closing line. The link uses the Mac Studio's LAN address so it opens
+  from Marvin's laptop too (over WireGuard). Other machines get the page read-only: Post and Done only
+  work from the side panel tab on `127.0.0.1`.
 - An item with a repro write-up at `~/.claude-teamB/routine-reports/repros/<repo>-<n>.md` (repo without
   owner, saved by issue-triage) gets a `repro` link next to its detail link.
 

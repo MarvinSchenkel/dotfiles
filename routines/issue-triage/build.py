@@ -30,7 +30,7 @@ KEEP_TONE = {"auto held": "warn", "still broken": "bad"}
 # Board lanes from CONTRACT.md, in order: key, name, description, colour.
 LANES = (
     ("reply", "Needs reply", "A reply to the reporter waits for you.", "--warning"),
-    ("decision", "Needs decision", "A fix to start, input, a design call, a merge or a nudge only you can give.", "--info"),
+    ("decision", "Needs decision", "A duplicate to close, a fix to start, input, a design call, a merge or a nudge only you can give.", "--info"),
     ("progress", "In progress", "A fix thread, our own open PR or a local fix is moving.", "--success"),
     ("team", "Waiting on teammate or release", "Fix merged or on dev, or a teammate has the move.", "--muted-foreground"),
     ("reporter", "Waiting on reporter", "We spoke last: a test or info ask is out.", "--muted-foreground"),
@@ -40,6 +40,7 @@ ASKS = (
     ("reply-test", "Test ask"),
     ("reply-info", "Info ask"),
     ("reply-answer", "Answer"),
+    ("close-dup", "Close duplicate"),
     ("fix", "Start the fix"),
     ("input", "Input"),
     ("design", "Design"),
@@ -213,28 +214,28 @@ JS = """
     if (b) save(key(b), t.value === t.defaultValue ? null : t.value);
     mark(t);
   });
-  function posted(b, url, body){
+  function posted(b, url, body, closed){
     const t = box(b);
     if (body) t.value = body;
     t.readOnly = true; mark(t);
     const a = document.createElement("a");
-    a.className = "btn posted"; a.href = url; a.rel = "noopener"; a.textContent = "Posted";
+    a.className = "btn posted"; a.href = url; a.rel = "noopener"; a.textContent = closed ? "Closed" : "Posted";
     b.replaceWith(a);
   }
   async function post(b){
-    const err = b.parentElement.querySelector(".perr");
+    const err = b.parentElement.querySelector(".perr"), label = b.textContent;
     err.textContent = ""; b.disabled = true; b.textContent = "Posting";
     try {
       const r = await fetch("/api/issue-triage/post", {
         method: "POST",
         headers: {"Content-Type": "application/json", "X-Action-Token": TOKEN},
-        body: JSON.stringify({repo: b.dataset.repo, n: Number(b.dataset.n), discussion: b.dataset.discussion === "1", hash: b.dataset.hash, body: box(b).value}),
+        body: JSON.stringify({repo: b.dataset.repo, n: Number(b.dataset.n), discussion: b.dataset.discussion === "1", hash: b.dataset.hash, body: box(b).value, close: "dup" in b.dataset}),
       });
       const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
-      if (j.ok) { save(key(b), null); posted(b, j.url); moved(b.dataset.repo + "#" + b.dataset.n); filter(); return; }
+      if (j.ok) { save(key(b), null); posted(b, j.url, null, "dup" in b.dataset); moved(b.dataset.repo + "#" + b.dataset.n); filter(); return; }
       err.textContent = j.error || "HTTP " + r.status;
     } catch (e) { err.textContent = "The report server did not answer: " + e.message; }
-    b.disabled = false; b.textContent = "Post";
+    b.disabled = false; b.textContent = label;
   }
   // A posted reply hands the move to the reporter, so the card leaves its ask lane at once.
   function moved(k){
@@ -265,7 +266,8 @@ JS = """
   act.addEventListener("change", filter);
   document.querySelectorAll("button[data-post]").forEach(b => {
     const k = b.dataset.repo + "#" + b.dataset.n, p = POSTED[k];
-    if (p && p.hash === b.dataset.hash) { posted(b, p.url, p.body); moved(k); }
+    // A duplicate whose close failed stays in its lane: the issue is still open.
+    if (p && p.hash === b.dataset.hash) { posted(b, p.url, p.body, p.closed); if (p.closed !== false) moved(k); }
   });
   filter();
   // Chat links use ?q=<n>#c-<n>: filter the lanes to the issue and open its card.
@@ -563,9 +565,11 @@ def _card(c: dict, names: dict, lane: str) -> str:
 def _post_button(c: dict) -> str:
     """Post button for the draft reply; the page script swaps it for a link once posted."""
     digest = hashlib.sha256(c["reply"].encode("utf-8")).hexdigest()[:16]
+    # report_server.py closes a duplicate card's issue after the comment, so the button says so.
+    dup = " data-dup>Post and close" if c.get("ask") == "close-dup" else ">Post"
     return (
         f'<button type="button" data-post data-repo="{escape(_repo(c))}" data-n="{c["n"]}" '
-        f'data-discussion="{1 if c.get("discussion") else 0}" data-hash="{digest}">Post</button>'
+        f'data-discussion="{1 if c.get("discussion") else 0}" data-hash="{digest}"{dup}</button>'
     )
 
 

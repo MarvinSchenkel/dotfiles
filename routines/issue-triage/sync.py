@@ -3,7 +3,7 @@
 Usage: python3 sync.py <state.json> [--since <ISO>] [--report <path>] [--actions-log <path>] [--dry-run]
 
 Writes card["sync"] (impact signals included), refreshes gh, last, milestone and the test-asked badge, drops closed
-cards, prunes design rows and follow-ups, rebuilds release_table and emits a JSON delta report for the model.
+cards and cards assigned to a teammate, prunes design rows and follow-ups, rebuilds release_table and emits a JSON delta report for the model.
 """
 import argparse
 import json
@@ -126,18 +126,21 @@ def sync(state: dict, now: datetime, since: datetime, actions_log: str) -> dict:
         search_results = {k: v.result() for k, v in searches.items()}
 
     ctx = {"now": now, "since": since, "codeowners": codeowners, "details": details}
-    facts, closed = {}, []
+    facts, closed, handed = {}, [], []
     for c in cards:
         node = nodes.get(_key(c))
         if node is None:
             continue
         if node.get("state") == "CLOSED" or node.get("closed"):
             closed.append((c, node))
+        elif who := _other_assignee(c, node):
+            handed.append((c, who))
         else:
             facts[_key(c)] = sync_card(c, node, ctx)
 
     report["closed_dropped"] = [_drop(state, c, node, now) for c, node in closed]
-    report["pruned"] = _prune(state, {c["n"] for c, _ in closed})
+    report["assigned_dropped"] = [_hand_off(state, c, who, now) for c, who in handed]
+    report["pruned"] = _prune(state, {c["n"] for c, _ in closed + handed})
     state["release_table"] = _release_table(state, facts, stable_oids, stable_prs)
 
     on_board = {_key(c) for c in state["cards"]}
@@ -172,7 +175,7 @@ def fold_board_posts(state: dict, path: str) -> list[dict]:
         newest = max(newest, at)
         card = by_key.get((line.get("repo") or SUPPORT, line.get("n")))
         out.append({"n": line.get("n"), "repo": line.get("repo") or SUPPORT, "at": line["at"], "url": line.get("url"),
-                    "edited": bool(line.get("edited")), "on_board": card is not None})
+                    "edited": bool(line.get("edited")), "closed": line.get("closed"), "on_board": card is not None})
         if card is None:
             continue
         card["reply"] = ""
@@ -189,7 +192,9 @@ def fold_board_posts(state: dict, path: str) -> list[dict]:
         notes = card.setdefault("notes", [])
         if not url or not any(url in n for n in notes):
             edits = ", with your edits" if line.get("edited") else ""
-            notes.append(f"{_local(at)} sync: you posted from the board ({url}){edits}")
+            # A duplicate whose close failed keeps its ask with the comment already out.
+            unclosed = "; closing the issue failed, close it on GitHub" if line.get("closed") is False else ""
+            notes.append(f"{_local(at)} sync: you posted from the board ({url}){edits}{unclosed}")
     if newest > applied:
         state["actions_applied_at"] = _iso(newest)
     return out
@@ -386,6 +391,21 @@ def _drop(state: dict, card: dict, node: dict, now: datetime) -> dict:
     state["gone"] = (state.get("gone") or "") + f" Dropped {_local(now)}: {ref} (closed {how} {when})."
     return {"n": card["n"], "repo": _key(card)[0], "title": card.get("title"), "reason": reason or None,
             "by": actor, "closed_at": closed_at}
+
+
+def _other_assignee(card: dict, node: dict) -> str | None:
+    """The teammates a Music Assistant issue is assigned to, when Marvin is not one of them."""
+    logins = [_login(a) for a in (node.get("assignees") or {}).get("nodes") or []]
+    if not _key(card)[0].startswith("music-assistant/") or not logins or MARVIN in logins:
+        return None
+    return ", ".join(logins)
+
+
+def _hand_off(state: dict, card: dict, who: str, now: datetime) -> dict:
+    """Remove a card assigned to a teammate and log it in gone."""
+    state["cards"].remove(card)
+    state["gone"] = (state.get("gone") or "") + f" Dropped {_local(now)}: {_ref(card)} (assigned to {who})."
+    return {"n": card["n"], "repo": _key(card)[0], "title": card.get("title"), "assignee": who}
 
 
 def _prune(state: dict, closed_now: set[int]) -> dict:

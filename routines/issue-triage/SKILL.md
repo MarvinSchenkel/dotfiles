@@ -32,7 +32,9 @@ the only guard. `gh` is logged in as Marvin and every write goes out under his n
   `"discussion": true`.
 
 Filter out issues that are closed or assigned to someone else. An issue assigned to a teammate gets no
-triage, but the merged PR bookkeeping below still applies to it.
+triage, but the merged PR bookkeeping below still applies to it. `sync.py` drops a Music Assistant card once
+it gets assigned to a teammate and Marvin is not an assignee too (`assigned_dropped` in the report). HA core
+issues keep their card, since core assigns its own reviewers.
 
 ## Sync before the run
 
@@ -126,7 +128,7 @@ every card as the outcome and shows as a small tag.
 | lane | holds |
 |---|---|
 | Needs reply | `ask` is `reply-test`, `reply-info` or `reply-answer`: a draft waits for Marvin |
-| Needs decision | `ask` is `fix`, `input`, `design`, `merge` or `nudge` |
+| Needs decision | `ask` is `close-dup`, `fix`, `input`, `design`, `merge` or `nudge` |
 | In progress | no `ask`, and a running session (`fix_thread` without `done`), our own open PR that isn't test-asked yet, or a `local fix` |
 | Waiting on teammate or release | no `ask`, and `col` is `merged` or `dev`, or `waiting_on` is `team` |
 | Waiting on reporter | everything else: we spoke last, a test or info ask is out |
@@ -138,7 +140,7 @@ or answer is pending.
 
 Whenever you set an `ask`, also set these, which the attention page ranks on:
 - `effort`: minutes Marvin needs for the ask, not what the fix costs. A reply he only has to approve is 5 to
-  10, an input question 10 to 20, a design call 30 or more.
+  10, an input question 10 to 20, a design call 30 or more, a duplicate to close 2.
 - `regression`: `{"broke_in": "2.10.9", "worked_in": "2.10.8", "on": "stable" | "beta" | "dev"}` once the
   git log between the two versions confirms it, otherwise `false`. A claim in the issue alone is not enough.
 - `domains`: the provider or player domains that carry the bug, as narrow as the evidence allows
@@ -162,6 +164,16 @@ Links. Keep `links` on a card current: `[{"id": "music-assistant/support#6935", 
 "blocked_by" | "related" | "fixes", "src": "model"}]`, full `owner/repo#n` ids. `blocked_by` means the card
 can't move before that item is done. Use `fixes` towards a PR when you judge that it resolves the whole
 issue; a PR that fixes part of it stays `related`. Never link an advisory id.
+
+Duplicates. When an issue reports the same bug as another issue, open or closed, with the same cause and
+not only the same symptom, set `ask` `close-dup` with `effort` 2 instead of a reply ask, and link the
+original as `duplicate_of`. Issues only, never a discussion. `col` is the outcome of the original. Say in
+`action` what makes it the same bug, since Marvin checks that before he closes. Draft the closing comment
+in `reply`: name the original; when its fix is released, name the release and ask them to update; when it
+is still open, say it is tracked there; and ask them to reopen when it still happens on that release. The
+attention page shows the card as an Act row whose button posts the comment and closes the issue as a
+duplicate of the linked one. Never post or close a duplicate on your own, the autonomous info ask does not
+cover it. A card that is only maybe the same bug keeps its normal ask, with the other issue as `related`.
 
 ## Reproduction rules
 
@@ -366,9 +378,13 @@ The full board:
   status, the facts with the optional PR link, the draft reply with a copy button and a Post button, the
   run notes, what the fix changes, how it was checked, the analysis and the diff.
 - The Post button only works through `routines/report_server.py`, the LaunchAgent's server. It posts the
-  draft with `gh` straight away and logs it. It refuses when the issue is closed, when a comment landed
-  after the card's `gh.at` or when the page is older than the draft, and Marvin then asks in the thread.
-  So keep `gh.at` current on every card and redraft the reply whenever a newer comment changes it.
+  draft with `gh` straight away and logs it. On a `close-dup` card it reads "Post and close" and also closes
+  the issue as a duplicate of the `duplicate_of` link; the next sync then drops the card. When the close
+  failed, `posted_from_board` has `closed: false` and the card keeps its ask without a draft: the comment is
+  out, so draft nothing new, and tell Marvin in the summary to close the issue on GitHub. It refuses when
+  the issue is closed, when a comment landed after the card's `gh.at` or when the page is older than the
+  draft, and Marvin then asks in the thread. So keep `gh.at` current on every card and redraft the reply
+  whenever a newer comment changes it.
 - Cards in Needs decision have Discuss, Fix and Repro buttons that copy `discuss <n>`, `fix <n>` or
   `repro <n>` for Marvin to paste here; the board can't start a session itself.
 - The release table from `release_table`, the design calls for Marvin and the follow-ups spotted.
@@ -408,7 +424,9 @@ that repo.
   draft was written and that changes the answer, do not post, show an updated draft instead. Issues go
   through `gh issue comment <n> -R <repo> --body-file -`, discussions through the GraphQL
   `addDiscussionComment` mutation. Afterwards clear `reply`, add a dated note with the comment URL, and
-  drop `action` and the attention badges when the reply was the only thing pending.
+  drop `action` and the attention badges when the reply was the only thing pending. On a `close-dup`
+  card also close the issue as a duplicate: the GraphQL `closeIssue` mutation with `stateReason: DUPLICATE`
+  and the original's node id as `duplicateIssueId` (`gh issue close` has no duplicate reason).
 - `edit <n> <what to change>`: redraft the reply, store it on the card and show the new text in chat.
   Nothing is posted.
 - `book <n>` or `book <n> <milestone>`: apply the card's pending `bookkeeping` entries, adding their
@@ -482,7 +500,7 @@ board embedded, so earlier run notes still match.
       "gh": { "login": "davidfi01", "team": false, "at": "2026-10-21T02:08:04Z", "pr_open": false, "pr_draft": false },
       "summary": "",
       "action": "one or two sentences for the attention pane",
-      "ask": "reply-test | reply-info | reply-answer | fix | input | design | merge | nudge",
+      "ask": "reply-test | reply-info | reply-answer | close-dup | fix | input | design | merge | nudge",
       "effort": 10,
       "repro": "hw | code",
       "repro_try": "queued | blocked: <what is missing>",

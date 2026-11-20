@@ -159,6 +159,13 @@ def test_own_draft_is_off_until_ready_to_flip() -> None:
     assert (row.tier, row.action) == (Tier.LAND, "Mark server#90002 ready for review")
 
 
+def test_an_approval_with_an_open_thread_is_a_review_in_decide() -> None:
+    [row] = rank.rank([pull(action="approve", effort=5, pr=facts(unresolved_threads=1))], NOW)
+    assert (row.action, row.tier) == (f"Review {rank.short_id(PR)}", Tier.DECIDE)
+    [clean] = rank.rank([pull(action="approve")], NOW)
+    assert clean.tier is Tier.LAND
+
+
 def test_own_pr_approved_by_bot_on_head_is_merge() -> None:
     pr = facts(author=rank.ME, marley_approved_head=True, my_last_at=ago(1), other_last_at=None)
     [row] = rank.rank([pull(pr=pr, action="reply", who_waits=None)], NOW)
@@ -237,6 +244,12 @@ def test_deadline_promotes_into_act_and_nowhere_else() -> None:
 
     assert tier_with(5) is Tier.ACT
     assert tier_with(30) is Tier.KEEP_WARM
+
+
+def test_a_duplicate_issue_is_an_act_row_and_a_duplicate_advisory_still_lands() -> None:
+    assert rank.tier([issue(action="close_duplicate")], NOW) == (Tier.ACT, "duplicate")
+    assert rank.tier([advisory(action="close_duplicate")], NOW)[0] is Tier.LAND
+    assert rank.gate(issue(action="close_duplicate", last_speaker=rank.ME), NOW)  # his comment is out, the close is not
 
 
 def test_age_changes_no_tier() -> None:

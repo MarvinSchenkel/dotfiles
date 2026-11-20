@@ -44,6 +44,7 @@ We have a project board available that we use to plan and track bigger features 
 - Use the following feature as a template to create new features: https://github.com/music-assistant/backlog/issues/84.
 - Also look at the descriptions of the subtasks to understand how to create them and what details are required.
 - Never create project board items for bug fixes
+- When we work on an item from the board, always suggest to tick off or close the relevant tasks / sub issues
 
 # My preferred PR workflow:
 - Always work in a worktree to prevent clashing with other agents

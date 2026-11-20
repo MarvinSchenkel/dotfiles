@@ -159,6 +159,7 @@ class Ask:
     snooze: dict | None = None  # {"until": date, "reason": str}
     pending: str | None = None  # forwarded command not yet handled
     small_fix: bool = False  # issues: reproduced on hardware, the fix is small, and the ask is about that fix
+    fix_plan: dict[str, str] | None = None  # small fixes: the card's area, action, plan and checked text
 
 
 @dataclass
@@ -221,8 +222,9 @@ def gate(ask: Ask, now: datetime) -> bool:
     if ask.kind == "advisory":
         return ask.step_owner == "marvin" and not _deferred(ask, now)
     if ask.kind in ISSUE_KINDS:
-        # A nudge exists because Marvin spoke last and nobody answered; a fix is his move whoever spoke.
-        return ask.draft_reply is not None or ask.action in ("nudge", "fix") or _other_human(ask.last_speaker)
+        # A nudge exists because Marvin spoke last and nobody answered; a fix or a close is his move whoever spoke.
+        own_move = ask.action in ("nudge", "fix", "close_duplicate")
+        return ask.draft_reply is not None or own_move or _other_human(ask.last_speaker)
     return True
 
 
@@ -262,6 +264,8 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
         return Tier.ACT, "regression"
     if act.action == "investigate":
         return Tier.ACT, "lab_red"
+    if act.action == "close_duplicate" and act.kind in ISSUE_KINDS:
+        return Tier.ACT, "duplicate"  # two minutes that take a report off the list
     if act.action == "fix":
         return Tier.UNBLOCK, "small_fix"
     if _quick_answer(act):
@@ -341,6 +345,8 @@ def reason(row: Row, now: datetime) -> str:
             return "the CVE gates publication"
         case "lab_red":
             return "dev regression in the lab"
+        case "duplicate":
+            return "possible duplicate, check and close"
         case "quick_answer":
             return f"{waits}, quick answer"
         case "small_fix":
@@ -380,7 +386,7 @@ def effort_of(ask: Ask) -> int:
 
 
 def _checked_action(ask: Ask) -> str:
-    """Action corrected by PR facts: own PRs by readiness, no merge on a PR that is not ready."""
+    """Action corrected by PR facts: own PRs by readiness, no merge when not ready, no approval over an open thread."""
     pr = ask.pr
     if pr is None:
         return ask.action
@@ -388,6 +394,8 @@ def _checked_action(ask: Ask) -> str:
         return "merge" if _ready_to_merge(pr) else "flip" if _ready_to_flip(pr) else "reply"
     if ask.action == "merge" and not _ready_to_merge(pr):
         return "reply" if pr.unresolved_threads else "review"
+    if ask.action == "approve" and pr.unresolved_threads:
+        return "review"  # the threads may be the author's move, so it is a look and not a quick answer
     return ask.action
 
 

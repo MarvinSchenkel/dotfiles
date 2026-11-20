@@ -37,6 +37,12 @@ def test_pr_drafts_post_with_the_short_repo() -> None:
     assert 'data-src="pr-review" data-repo="server" data-n="7"' in build.render([_row(ask)], _meta({}))
 
 
+def test_a_duplicate_issue_gets_a_post_and_close_button() -> None:
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u",
+              action="close_duplicate", draft_reply="> [!NOTE] dup")
+    assert "data-dup>Post and close</button>" in build.render([_row(ask)], _meta({}))
+
+
 def test_office_hour_sources_are_late_only_in_office_hours() -> None:
     ages = {"pr-review": NOW - timedelta(hours=3), "security-inbox": NOW - timedelta(days=4), "github": None}
     assert build.late_sources(_meta(ages)) == ["pr-review"]
@@ -90,6 +96,14 @@ def test_a_done_mark_crosses_the_row_out_and_leaves_the_budget() -> None:
     assert "<b>0 rows today</b>" in html
 
 
+def test_a_done_row_moves_from_today_to_the_done_fold() -> None:
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post",
+              last_activity=NOW - timedelta(hours=1))
+    html = build.render([_row(ask)], {**_meta({}), "done": {ask.id}})
+    today, fold = html.split('<details class="fold" id="fold-done">')
+    assert 'class="row done"' not in today and 'class="row done"' in fold
+
+
 def test_a_done_mark_older_than_the_last_activity_is_ignored() -> None:
     ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post",
               last_activity=NOW)
@@ -104,3 +118,18 @@ def test_a_member_links_its_repro_write_up_only_when_the_file_exists(tmp_path: P
     (tmp_path / "support-1.md").write_text("# music-assistant/support#1: t\n")
     assert 'board</a> <a class="m" href="http://127.0.0.1:8765/repros/support-1.md" target="_blank" rel="noopener">repro</a>' \
         in build.render([_row(ask)], _meta({}))
+
+
+def test_a_small_fix_shows_its_planned_fix_folded() -> None:
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="fix",
+              fix_plan={"area": "a.py:1", "action": "Lower <5 s"})
+    html = build.render([_row(ask)], _meta({}))
+    assert '<details class="plan"><summary>Planned fix</summary>' in html
+    assert "<dt>Where</dt><dd>a.py:1</dd><dt>Change</dt><dd>Lower &lt;5 s</dd>" in html
+
+
+def test_a_row_lists_its_member_and_linked_ids_for_the_search() -> None:
+    ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="fix",
+              links=[{"id": "music-assistant/server#2", "rel": "related", "src": "sync"}])
+    html = build.render([_row(ask)], _meta({}))
+    assert 'data-ids="support#1 server#2"' in html and '<input type="search" id="find"' in html
