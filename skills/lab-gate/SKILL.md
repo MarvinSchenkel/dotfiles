@@ -26,10 +26,11 @@ Run only the end-to-end lab areas a server PR touches and report the result. Inp
 
 - Exit 0 is green. A failing area is rerun once by the lab itself, so a red exit means a test failed twice.
 - The CLI prints the run id. `lab summary <run id>` gives the failures per area. For more, check `/srv/lab/runs/<id>/summary.json` and `junit.xml` via `ssh lab`, and `lab logs <id>` for the server log. Runbook: `lab/docs/runbook.md`, section "Reading a failed run".
+- A `KNOWN` line is a known red (a step listed in `lab/scenarios/known_red.toml`): the lab runs it once, does not rerun it and stays green on it. No action, but list it in the output. A `KNOWN RED PASSED` line means the step passed: say so, its entry can be removed.
 - If the same test fails on the latest morning run of `dev`, it's a lab or dev problem, not this PR: result `dev-red`, don't block on it.
 - If the lab is unreachable (`ssh lab true` fails, or labd doesn't answer), result `unreachable`, don't block on it.
 - `pr/<n>` fetches the PR head, so a rerun always tests the latest push.
 
 ## Output
 
-The areas run, the result (`green`, `red`, `dev-red`, `unreachable`, `skipped` or `nightly`), the run id, and for red the failing tests with a one-line reason each.
+The areas run, the result (`green`, `red`, `dev-red`, `unreachable`, `skipped` or `nightly`), the run id, for red the failing tests with a one-line reason each, and the known reds (`KNOWN` and `KNOWN RED PASSED` lines).

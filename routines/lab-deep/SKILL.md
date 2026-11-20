@@ -19,8 +19,8 @@ Marvin's replies for this routine to it. A forwarded reply may name a red by its
   local `lab/` checkout to the VM and runs `labctl` there over `ssh lab`.
 - `lab/docs/pr-gate.md` (areas, what each check covers), `lab/docs/runbook.md` ("Reading a failed
   run").
-- `known_red` in the state file: tests that are red on `dev` for a known reason, with the date and
-  the note. They stay in the report, marked known, and never count as a regression.
+- Known reds are listed in `lab/scenarios/known_red.toml` (lab repo). The lab reports them itself
+  (`KNOWN` lines, xfail in JUnit); they stay in the report, marked known, and never count as a regression.
 
 ## Run
 
@@ -65,7 +65,7 @@ compact digest of it rendered inline. Change the layout in `build.py`, never by 
 3. Write the state first: `last_run` and the run ids under `runs`. When the bench did not run, set
    `runs.hw` to `[]` and `hw_skipped` to the reason; drop `hw_skipped` when it did. Leave `last_flakes` at the previous run's list until after the
    build; the report marks flakes missing from it as new. Replace `reds` with one entry per test that is
-   red in this run and not in `known_red`: `status` as JUnit reports it (`failed` or `error`), `read` is
+   red in this run and not reported as a known red: `status` as JUnit reports it (`failed` or `error`), `read` is
    your read by the rule in step 9 (`server` for a dev regression, `lab` for a lab or environment error), `since`
    carried over from the previous `reds` entry of the same test or today's date, and `note` the first
    line of its failure. A green run writes `"reds": []`. The attention page reads this list.
@@ -94,8 +94,9 @@ compact digest of it rendered inline. Change the layout in `build.py`, never by 
 9. End with a short chat message. First line: passed, failed (known), skipped, the sha per group (tier 1,
    tier 2, hw). Then one line per new red (not still red, not known): the first line of its failure and
    your read on server or lab. A test that fails the same way on `dev` as on the previous day is a dev
-   regression; a capture, fixture or lab-code error is the lab's. No fixes from this thread. Then a line
-   for every `known_red` entry dropped this run, and the output of step 8 as printed. End with the footer
+   regression; a capture, fixture or lab-code error is the lab's. No fixes from this thread. Then one line
+   per `KNOWN RED PASSED` line of `lab summary`: the step passed, its entry in `lab/scenarios/known_red.toml`
+   can be removed. Then the output of step 8 as printed. End with the footer
    "Reply `investigate <test>` to start a session on a red, `known <test>` to list it as a known red."
 
 The full page: header with the runs per tier, the bench line and the total time; tiles for passed,
@@ -108,12 +109,12 @@ slowest tests; a green day is just the header, the tiles and the footer.
 ## State
 
 `{"thread_id": "<this thread's id>", "last_run": "<date>", "runs": {"dev": [ids], "stable": [ids], "hw":
-[ids]}, "hw_skipped": "<reason, only when the bench did not run>", "known_red": [{"test": "...", "since":
-"<date>", "note": "..."}], "reds": [{"test": "...", "status": "failed | error", "read": "server | lab",
-"since": "<date>", "note": "..."}], "last_flakes": [...]}`. A `known_red` test is a node id or part of one; two tests join with " and ", and a
-trailing note in parentheses is ignored when matching, and "on <set>" (such as "on spotify-a")
-limits the entry to that set's group (`music_spotify`). Keep `known_red` current when Marvin
-replies `known <test>`; drop an entry once the test passes two days in a row and say so in the chat message.
+[ids]}, "hw_skipped": "<reason, only when the bench did not run>", "reds": [{"test": "...", "status":
+"failed | error", "read": "server | lab", "since": "<date>", "note": "..."}], "last_flakes": [...]}`.
+`last_flakes` holds the `lab flakes` output lines as printed.
+A `known <test>` reply starts a session, the same way `investigate <test>` does, that adds the failed step
+of `<test>` to `lab/scenarios/known_red.toml` through a lab PR via `/gogogo`, with the step, the role or
+account set, today's date and Marvin's reason. This thread itself still never creates PRs.
 A `known <test>` reply also drops the test from `reds`, commits and ends with the attention build of
 step 8; after a forwarded command add `--handled`, which clears its "sent" marker on the attention page.
 

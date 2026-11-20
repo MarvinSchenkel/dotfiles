@@ -24,6 +24,16 @@ HW_JUNIT = """<testsuites><testsuite name="pytest">
 <testcase classname="scenarios.bench.test_bench" name="test_wiim[wiim-1]" time="1"><failure message="late">t</failure></testcase>
 <testcase classname="scenarios.bench.test_bench" name="test_cast[nestmini-1]" time="1" />
 </testsuite></testsuites>"""
+XFAIL_JUNIT = """<testsuites><testsuite name="pytest">
+<testcase classname="scenarios.deep.test_queue" name="test_now_playing[slim-1]" time="12.3">
+  <properties><property name="area" value="queue" /><property name="checkpoint" value="next_drops_previous.next_heard" />
+  <property name="known_red" value="next_drops_previous.next_heard" /><property name="checkpoint" value="later" />
+  <property name="known_red_note" value="libraop warm skip, philippe44/libraop#60" />
+  <property name="known_red_error" value="a3t2 heard 3.4 s after next" /></properties>
+  <skipped type="pytest.xfail" message="known red next_drops_previous.next_heard: libraop warm skip" /></testcase>
+<testcase classname="scenarios.deep.test_queue" name="test_album[snap-1]" time="0">
+  <skipped type="pytest.skip" message="no role" /></testcase>
+</testsuite></testsuites>"""
 
 
 def _cases() -> dict[str, build.Case]:
@@ -67,7 +77,7 @@ def test_classify_new_still_fixed_known() -> None:
     # the bench did not run on the 27th: its previous date is the 26th
     ledger.append(rec("scenarios/bench/test_bench.py::test_wiim[wiim-1]", "fail", "2026-10-26", "hw"))
     ledger.append(rec("scenarios/bench/test_bench.py::test_cast[nestmini-1]", "fail", "2026-10-26", "hw"))
-    status, known, fixed = build.classify(today, ledger, "2026-10-28", [])
+    status, fixed = build.classify(today, ledger, "2026-10-28")
     assert status[("dev", "tier1:queue", "scenarios/deep/test_queue.py::test_now_playing[slim-1]")] == "still red"
     assert status[("dev", "tier1:queue", "scenarios/deep/test_queue.py::test_album[snap-1]")] == "new"
     assert status[("dev", "hw", "scenarios/bench/test_bench.py::test_wiim[wiim-1]")] == "still red"
@@ -75,26 +85,31 @@ def test_classify_new_still_fixed_known() -> None:
         "scenarios/bench/test_bench.py::test_cast[nestmini-1]",
         "scenarios/music/test_last_track.py::test_ends[sendspin-1]",
     ]
-    known_red = [{"test": "scenarios/deep/test_queue.py::test_now_playing[slim-1] (reports)", "note": "n"}]
-    status, known, _ = build.classify(today, ledger, "2026-10-28", known_red)
-    key = ("dev", "tier1:queue", "scenarios/deep/test_queue.py::test_now_playing[slim-1]")
-    assert status[key] == "known" and known[key]["note"] == "n"
+    # the same failed test, reported by the lab as a known red
+    status, _ = build.classify(build.parse_junit(XFAIL_JUNIT, RUN), ledger, "2026-10-28")
+    assert status[("dev", "tier1:queue", "scenarios/deep/test_queue.py::test_now_playing[slim-1]")] == "known"
 
 
-def test_known_red_and_form() -> None:
-    known_red = [
-        {"test": "scenarios/deep/test_players.py::test_member_rejoins[slim-1] and test_member_restart_ungroups[slim-1]"},
-        {"test": "scenarios/music/test_continuity.py::test_continuity[sendspin-1] on spotify-a"},
-        {"test": "scenarios/music/test_last_track.py::test_last_track_ends_clean[sendspin-1] on apple-a"},
-    ]
-    players = "tier1:players"
-    assert build.known_entry("scenarios/deep/test_players.py::test_member_restart_ungroups[slim-1]", players, known_red) is known_red[0]
-    assert build.known_entry("scenarios/deep/test_players.py::test_member_rejoins[slim-1]", players, known_red) is known_red[0]
-    assert build.known_entry("scenarios/deep/test_players.py::test_member_rejoins[snap-1]", players, known_red) is None
-    # "on spotify-a" limits the entry to the music_spotify group
-    continuity = "scenarios/music/test_continuity.py::test_continuity[sendspin-1]"
-    assert build.known_entry(continuity, "music_spotify", known_red) is known_red[1]
-    assert build.known_entry(continuity, "music_tidal", known_red) is None
-    album = "scenarios/music/test_last_track.py::test_last_track_ends_clean[sendspin-1]"
-    assert build.known_entry(album, "music_apple_music", known_red) is known_red[2]
-    assert build.known_entry(album, "music_spotify", known_red) is None
+def test_parse_known_red() -> None:
+    cases = {c.test: c for c in build.parse_junit(XFAIL_JUNIT, RUN)}
+    known = cases["scenarios/deep/test_queue.py::test_now_playing[slim-1]"]
+    # the known red's checkpoint, not the last one reached
+    assert (known.outcome, known.checkpoint) == ("fail", "next_drops_previous.next_heard")
+    assert (known.message, known.known_note) == ("a3t2 heard 3.4 s after next", "libraop warm skip, philippe44/libraop#60")
+    skipped = cases["scenarios/deep/test_queue.py::test_album[snap-1]"]
+    assert (skipped.outcome, skipped.known_note) == ("skip", "")
+
+
+def test_parse_flakes_sections() -> None:
+    text = """flaky (failed, then passed on rerun)
+gate/test_queue.py::test_queue  6 of 15 reruns  roles dlna-1,slim-1,snap-1
+steady red (failed twice)
+gate/test_player_kind.py::test_player_airplay  36 of 37 reruns  roles airplay-1
+gate/test_queue.py::test_queue  9 of 15 reruns  roles airplay-1,snap-1"""
+    last = ["steady red (failed twice)", "gate/test_player_kind.py::test_player_airplay  30 of 31 reruns  roles airplay-1"]
+    flakes = {f["check"]: f for f in build.parse_flakes(text, last)}
+    assert flakes["gate/test_queue.py::test_queue"] == {
+        "check": "gate/test_queue.py::test_queue", "reruns": 15, "passed": 6, "roles": "airplay-1,dlna-1,slim-1,snap-1", "new": True, "more": 0,
+    }
+    airplay = flakes["gate/test_player_kind.py::test_player_airplay"]
+    assert (airplay["reruns"], airplay["passed"], airplay["new"], airplay["more"]) == (37, 0, False, 6)

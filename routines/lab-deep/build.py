@@ -30,20 +30,11 @@ STATUS_ORDER = {"new": 0, "still red": 1, "known": 2}
 STATUS_TONE = {"new": "bad", "still red": "warn", "known": "info"}
 # fallbacks for hosts that do not define the status variables
 TREND_COLOR = {"pass": "var(--success, #15803d)", "fail": "var(--destructive, #dc2626)", "skip": "var(--muted-foreground, #71717a)"}
-# a ledger line, a known_red entry, a flake or the state file
+# a ledger line, a flake or the state file
 Record = dict[str, Any]
 # (ref, group, node id): one test across runs
 Key = tuple[str, str, str]
 DIGEST_FAILURES = 40
-# account set name without its "-a" suffix to its tier 2 group, as lab/labctl/areas.py account_set_area
-SET_GROUPS = {
-    "spotify": "music_spotify",
-    "apple": "music_apple_music",
-    "tidal": "music_tidal",
-    "ytm": "music_ytmusic",
-    "qobuz": "music_qobuz",
-    "deezer": "music_deezer",
-}
 OUTCOME_LABEL = {"pass": "passed", "fail": "failed", "skip": "skipped"}
 
 CSS = """
@@ -240,6 +231,8 @@ class Case:
     message: str
     traceback: str = ""
     metrics: dict[str, str] = field(default_factory=dict)
+    # set when the lab reported a known red (xfail) for this case
+    known_note: str = ""
 
     @property
     def key(self) -> Key:
@@ -273,7 +266,6 @@ class Report:
     runs: list[Run]
     cases: list[Case]
     status: dict[Key, str]
-    known: dict[Key, Record]
     fixed: list[Record]
     flakes: list[Record]
     dates: list[str]
@@ -375,43 +367,27 @@ def read_ledger(path: str) -> list[Record]:
         return []
 
 
-def known_entry(test: str, group: str, known_red: list[Record]) -> Record | None:
-    """Return the known_red entry that names this node id in this group, if any."""
-    for entry in known_red:
-        for part, only_group in _known_parts(entry.get("test") or ""):
-            if part and part in test and only_group in (None, group):
-                return entry
-    return None
-
-
-def classify(
-    cases: list[Case], ledger: list[Record], date: str, known_red: list[Record]
-) -> tuple[dict[Key, str], dict[Key, Record], list[Record]]:
-    """Return the status of every failed case, the known entries they match and the tests fixed since the previous date."""
+def classify(cases: list[Case], ledger: list[Record], date: str) -> tuple[dict[Key, str], list[Record]]:
+    """Return the status of every failed case and the tests fixed since the previous date."""
     previous = _previous_fails(ledger, date)
     status: dict[Key, str] = {}
-    known: dict[Key, Record] = {}
     for c in cases:
         if c.outcome != "fail":
             continue
-        entry = known_entry(c.test, c.group, known_red)
-        if entry is not None:
-            status[c.key], known[c.key] = "known", entry
+        if c.known_note:
+            status[c.key] = "known"
         else:
             status[c.key] = "still red" if c.key in previous else "new"
     passed = {c.key for c in cases if c.outcome == "pass"}
     fixed = [previous[k] for k in previous if k in passed]
-    return status, known, fixed
+    return status, fixed
 
 
 def parse_flakes(text: str, last_flakes: list[str]) -> list[Record]:
-    """Parse `lab flakes` output; a check missing from last_flakes is new, a higher rerun count is noted."""
-    last = {f["check"]: f for f in (_flake(line) for line in last_flakes) if f}
+    """Parse `lab flakes` output into one record per check; a check missing from last_flakes is new, a higher rerun count is noted."""
+    last = _flakes_by_check(last_flakes)
     out = []
-    for line in text.splitlines():
-        f = _flake(line)
-        if not f:
-            continue
+    for f in _flakes_by_check(text.splitlines()).values():
         prev = last.get(f["check"])
         f["new"] = prev is None
         f["more"] = f["reruns"] - prev["reruns"] if prev and f["reruns"] > prev["reruns"] else 0
@@ -421,7 +397,7 @@ def parse_flakes(text: str, last_flakes: list[str]) -> list[Record]:
 
 def build_report(date: str, state: Record, runs: list[Run], cases: list[Case], ledger: list[Record], flakes_text: str) -> Report:
     """Combine today's cases with the ledger history into a report."""
-    status, known, fixed = classify(cases, ledger, date, state.get("known_red") or [])
+    status, fixed = classify(cases, ledger, date)
     dates = sorted({e["date"] for e in ledger if e["date"] <= date})
     history: dict[Key, dict[str, str]] = defaultdict(dict)
     trend: dict[str, Counter[str]] = defaultdict(Counter)
@@ -434,7 +410,7 @@ def build_report(date: str, state: Record, runs: list[Run], cases: list[Case], l
         if rank[e["outcome"]] >= rank.get(h.get(e["date"], ""), -1):
             h[e["date"]] = e["outcome"]
     flakes = parse_flakes(flakes_text, state.get("last_flakes") or [])
-    return Report(date, state, runs, cases, status, known, fixed, flakes, dates, history, trend)
+    return Report(date, state, runs, cases, status, fixed, flakes, dates, history, trend)
 
 
 def render_full(r: Report) -> str:
@@ -505,8 +481,12 @@ def _case(el: ET.Element, run: Run) -> Case:
     if bad is None:
         bad = el.find("error")
     skipped = el.find("skipped")
+    known = skipped is not None and skipped.get("type") == "pytest.xfail"
     if bad is not None:
         outcome, detail = "fail", bad
+    elif known:
+        # a known red stays a failure in the report, marked known
+        outcome, detail = "fail", skipped
     elif skipped is not None:
         outcome, detail = "skip", skipped
     else:
@@ -514,7 +494,7 @@ def _case(el: ET.Element, run: Run) -> Case:
     message, traceback = "", ""
     if detail is not None:
         traceback = detail.text or ""
-        message = _first_line(detail.get("message") or traceback)
+        message = _first_line(last.get("known_red_error", "") if known else detail.get("message") or traceback)
     metrics = {k: v for k, v in props if k not in ("area", "device", "checkpoint", "issues", "failed_checkpoint", "failed_issues", "started_at", "ended_at") and _is_number(v)}
     return Case(
         run_id=run.run_id,
@@ -525,26 +505,13 @@ def _case(el: ET.Element, run: Run) -> Case:
         role=role,
         outcome=outcome,
         duration_s=round(float(el.get("time") or 0), 3),
-        checkpoint=last["failed_checkpoint"] if "failed_checkpoint" in last else last.get("checkpoint", ""),
+        checkpoint=last["known_red"] if known else last["failed_checkpoint"] if "failed_checkpoint" in last else last.get("checkpoint", ""),
         issues=last["failed_issues"] if "failed_issues" in last else last.get("issues", ""),
         message=message,
         traceback=traceback,
         metrics=metrics,
+        known_note=last.get("known_red_note", "") if known else "",
     )
-
-
-def _known_parts(text: str) -> list[tuple[str, str | None]]:
-    """Split a known_red test field into node id fragments and the tier 2 group an "on <set>" suffix limits it to."""
-    parts: list[tuple[str, str | None]] = []
-    for part in text.split(" and "):
-        part = re.sub(r"\s*\([^)]*\)\s*$", "", part).strip()
-        m = re.match(r"^(\S+)(?:\s+on\s+(\S+))?", part)
-        if not m:
-            continue
-        name = m[2].rsplit("-", 1)[0] if m[2] else None
-        only_group = SET_GROUPS.get(name, f"music_{name}") if name else None
-        parts.append((m[1], only_group))
-    return parts
 
 
 def _previous_fails(ledger: list[Record], date: str) -> dict[Key, Record]:
@@ -562,12 +529,22 @@ def _previous_fails(ledger: list[Record], date: str) -> dict[Key, Record]:
     }
 
 
-def _flake(line: str) -> Record | None:
-    """Parse one flakes line in either the `lab flakes` or the state form."""
-    m = re.match(r"^\s*(\S+)\s+reruns (\d+)\s+passed[ -]on[ -]rerun (\d+)\s+roles (\S+)\s*$", line)
-    if not m:
-        return None
-    return {"check": m[1], "reruns": int(m[2]), "passed": int(m[3]), "roles": m[4]}
+def _flakes_by_check(lines: list[str]) -> dict[str, Record]:
+    """One record per check of the `lab flakes` lines; passed counts the flaky section, roles join both sections."""
+    out: dict[str, Record] = {}
+    flaky = False
+    for line in lines:
+        if line.startswith(("flaky", "steady red")):
+            flaky = line.startswith("flaky")
+            continue
+        m = re.match(r"^\s*(\S+)\s+(\d+) of (\d+) reruns\s+roles (\S+)\s*$", line)
+        if not m:
+            continue
+        f = out.setdefault(m[1], {"check": m[1], "reruns": int(m[3]), "passed": 0, "roles": ""})
+        if flaky:
+            f["passed"] = int(m[2])
+        f["roles"] = ",".join(sorted({*f["roles"].split(","), *m[4].split(",")} - {""}))
+    return out
 
 
 def _first_line(text: str) -> str:
@@ -792,8 +769,7 @@ def _failed(r: Report) -> list[Case]:
 def _status_badge(r: Report, c: Case) -> str:
     """Render the new, still red or known badge."""
     s = r.status[c.key]
-    note = (r.known.get(c.key) or {}).get("note", "")
-    return _badge(STATUS_TONE[s], s, note)
+    return _badge(STATUS_TONE[s], s, c.known_note)
 
 
 def _failures_full(r: Report) -> str:
@@ -804,10 +780,9 @@ def _failures_full(r: Report) -> str:
     cards = []
     for c in fails:
         s = r.status[c.key]
-        entry = r.known.get(c.key)
         color = {"new": "--destructive", "still red": "--warning", "known": "--info"}[s]
         metrics = " ".join(f"<code>{escape(k)}={escape(v)}</code>" for k, v in c.metrics.items())
-        knote = f'<div class="knote">Known since {escape(entry.get("since", "?"))}: {escape(entry.get("note", ""))}</div>' if entry else ""
+        knote = f'<div class="knote">Known red: {escape(c.known_note)}</div>' if c.known_note else ""
         tb = f'<details class="tb"><summary>Traceback</summary><pre>{escape(c.traceback)}</pre></details>' if c.traceback else ""
         cards.append(
             f'<div class="card" style="--c:var({color})" {_filter_attrs(c)}>'
