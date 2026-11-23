@@ -8128,11 +8128,12 @@
     "pr_draft": false
    },
    "summary": "Parklueckengast, nightly 2.11.0.dev2026112303 Docker: opening an ARD podcast from search in the desktop web UI fails; get_podcast 'Server disconnected' and podcast_episodes 'Transport is already connected' in the same millisecond. Android app works; after adding the podcast to the library it opens fine. Reporter suspected a concurrency race in the HTTP client.",
-   "checked": "ard_audiothek/__init__.py:204-216 builds one gql Client/AIOHTTPTransport per provider; all 11 calls use `async with await self.get_client() as session` (get_podcast :445, get_podcast_episodes :464). gql 4.0.0 connects and closes the transport's private aiohttp session per `async with`; a concurrent connect raises TransportAlreadyConnected (transport/aiohttp.py:139) and its failure path closes the transport (client.py:1847-1851), killing the first request. Local gql 4.0.0 repro gives both errors exactly (scratchpad/gql_race.py). get_podcast has a 7-day @use_cache, so it needs a cache miss (why the library workaround works). Not a regression: since #2229; 2.10.12..2.10.13 only #7645 (which moved account calls to mass.http_session). Open server#8062 bumps gql to 4.4.0, pattern still wrong.",
+   "checked": "ard_audiothek/__init__.py:204-216 builds one gql Client/AIOHTTPTransport per provider; all 11 calls use `async with await self.get_client() as session` (get_podcast :445, get_podcast_episodes :464). gql 4.0.0 connects and closes the transport's private aiohttp session per `async with`; a concurrent connect raises TransportAlreadyConnected (transport/aiohttp.py:139) and its failure path closes the transport (client.py:1847-1851), killing the first request. Local gql 4.0.0 repro gives both errors exactly (scratchpad/gql_race.py). get_podcast has a 7-day @use_cache, so it needs a cache miss (why the library workaround works). Not a regression: since #2229; 2.10.12..2.10.13 only #7645 (which moved account calls to mass.http_session). Open server#8062 bumps gql to 4.4.0, pattern still wrong. Lab repro (11-23, dev, ARD without account): get_podcast + podcast_episodes fired together on two uncached podcasts fail both times ('Transport is already connected' + 'Connector is closed.', 18 ms apart); the same pair on a library podcast works.",
    "plan": "Connect the gql client once (connect_async(reconnecting=True) in get_client), reuse the session for every call, close it on token change and unload; replace the 11 `async with` blocks with a helper. Unit test: get_podcast and get_podcast_episodes concurrently against a mocked transport. Codeowner jfeil: our PR or leave it to them?",
    "notes": [
     "11-23 11:30 run: new issue (Opus subagent triage).",
-    "11-23 11:30 run: repro session started."
+    "11-23 11:30 run: repro session started.",
+    "11-23 11:30 repro final: hw on dev, library control works. Write-up in repros/support-7212.md."
    ],
    "ask": "input",
    "effort": 10,
@@ -8140,10 +8141,10 @@
    "domains": [
     "ard_audiothek"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "other",
-   "action": "Cause clear (shared gql client connects/closes per call, so the web UI's two concurrent requests break each other on a cache miss). Write the PR ourselves or leave it to codeowner jfeil? Reply drafted; lab repro running.",
+   "action": "Reproduced on the lab (dev): the web UI's two concurrent podcast requests break each other on ARD's shared gql client. Fix is M (connect once, reuse the session at 11 call sites). Write it ourselves or leave it to codeowner jfeil? Reply drafted.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report, your analysis is right. The ARD Sounds provider shares one GraphQL client between requests and opens and closes its connection on every call. When the web UI asks for the podcast and its episodes at the same moment, the second request finds the connection already open, and closing it cuts off the first one. That matches both errors in your log. The code has worked this way since the provider was added, so it isn't new in the latest nightly. Until it's fixed, adding the podcast to your library first (as you found) avoids it.",
    "badges": [],
    "links": [],
@@ -8153,7 +8154,7 @@
     "title": "Repro: ARD Sounds podcast page fails with concurrent requests",
     "kind": "repro",
     "at": "2026-11-23 11:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A062085b8-5b8c-4e8e-8b7c-2d20d3696cba%3Adelegate-task%3A148e0f4f-8c61-4d8d-9dfa-4ae61d67df8d"
    }
   }
@@ -8276,7 +8277,8 @@
   "Lab: the apple-a golden has two players named lab-sendspin-1 (up4836cde6 stale, upc7362bda live); name lookups without an available check pick the dead one.",
   "Lab check: time play_media to the first capture byte on a >10 min Apple Music track (support#7205).",
   "Lab: add a sendspin-cli >=1.0 role with --input tone and an approved input, played as a source on another player (support#7203); the lab-sendspin client has no source role.",
-  "Sendspin: with 'Allow legacy clients' on, pause ends the stream so the player and queue show idle instead of paused (stable and dev, any Sendspin player; seen in the support#7194 repro)."
+  "Sendspin: with 'Allow legacy clients' on, pause ends the stream so the player and queue show idle instead of paused (stable and dev, any Sendspin player; seen in the support#7194 repro).",
+  "Lab check: fire two provider calls at once on a provider that needs no account (e.g. ARD get_podcast + podcast_episodes on an uncached item), support#7212."
  ],
  "milestones": {
   "2.10.5": 34,
