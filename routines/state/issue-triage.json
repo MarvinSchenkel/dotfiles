@@ -7597,11 +7597,12 @@
     "pr_draft": false
    },
    "summary": "JavanPoirier, 2.10.13 Docker, all Sendspin: in Add group player > Sync group, ticking Bedroom Speaker first hides every other player; LedFx first keeps them. Video shows 'Whole Home' (Bedroom, Desktop, WiiM) playing via Spotify Connect.",
-   "checked": "can_group_with drops any PLAYING/PAUSED player with group members (stable models/player.py:3346-3383, dev models/player_state.py:986-1005); the picker shows a candidate only if its can_group_with contains a selected member (frontend AddPlayerGroup.vue:128-151). So the leader of a playing group empties the list. Server create_group_player (dev sync_group/provider.py ~44-55) checks later members against the first member's can_group_with and drops the rest silently, so LedFx-first likely saves without Bedroom Speaker (unverified). Leader exclusion since server#3150, not a regression.",
-   "plan": "Design: validate a permanent group config with a static compatibility check (server create/update) and a two-way check in the picker, instead of live playback-dependent can_group_with. Workaround (from code, unverified): stop the playing group first. Unit test: create_group_player([other, leader]) while leader plays keeps the leader.",
+   "checked": "can_group_with drops any PLAYING/PAUSED player with group members (stable models/player.py:3346-3383, dev models/player_state.py:986-1005); the picker shows a candidate only if its can_group_with contains a selected member (frontend AddPlayerGroup.vue:128-151). So the leader of a playing group empties the list. Server create_group_player (dev sync_group/provider.py ~44-55) checks later members against the first member's can_group_with and drops the rest silently, so LedFx-first likely saves without Bedroom Speaker (unverified). Leader exclusion since server#3150, not a regression. Lab repro (11-23, stable 2.10.13 and dev, 3 Sendspin players, bundled frontend in Chromium): with leader L playing, picking L first leaves only L; picking another player first offers all, but create_group_player [B, L] stores [B] (L dropped silently); [L, B] and [F, L, B] store all. Stopping L only partly helps (L first still hides its own follower). Second bug: an empty first can_group_with (a synced follower) skips the check for the rest. An idle player's can_group_with goes stale until its own state update.",
+   "plan": "Validate a permanent group config with a static, symmetric compatibility check (each member against every other, not against the first; no playback state) in create/update, and the same two-way check in the picker. Unit tests: create_group_player with a playing leader second, and with a synced follower first. M, server + frontend.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 08:30 run: repro session started."
+    "11-23 08:30 run: repro session started.",
+    "11-23 08:30 repro final: hw on stable 2.10.13 and dev; also found the empty-first-member skip and a stale can_group_with cache. Write-up in repros/support-7196.md."
    ],
    "ask": "design",
    "effort": 30,
@@ -7609,7 +7610,7 @@
    "domains": [
     "sync_group"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours",
    "links": [
@@ -7619,8 +7620,8 @@
      "src": "model"
     }
    ],
-   "action": "Group picker and create_group_player use live can_group_with, which hides a playing group's leader, so a permanent group config depends on what's playing. Design call (server + frontend). Reply drafted with a stop-playback test.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the recording. In it, \"Whole Home\" is playing. While a player leads a playing group, the other players don't list it as something they can group with, which would explain why picking Bedroom Speaker first empties the list. The same rule may also make the server leave Bedroom Speaker out when you save the group the LedFx-first way, so check its members after saving.\n\nCould you stop playback on Whole Home and try creating the group again, Bedroom Speaker first? Does the list stay complete then?",
+   "action": "Reproduced on the lab (stable and dev): the picker hides everything when a playing group's leader is picked first, and saving silently drops that leader when it's picked second. Design call on a static, symmetric group check (server + frontend). Reply redrafted, the test ask dropped.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the recording, we could reproduce this. While Bedroom Speaker leads a playing group (\"Whole Home\"), the other players don't list it as something they can group with. Picking it first then empties the list, and picking LedFx first does let you tick Bedroom Speaker, but it's dropped when the group is saved, so check the members of the group you created. Until this is fixed, ungrouping the Whole Home players before you create the new group should let you pick all of them.",
    "badges": [],
    "prs": [],
    "milestone": null,
@@ -7657,7 +7658,7 @@
     "title": "Repro: sync group picker hides playing leader",
     "kind": "repro",
     "at": "2026-11-23 08:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A4eda3706-c970-4c49-aaa2-ba7712c8fdb3%3Adelegate-task%3Adde48b7f-efb6-4688-acb6-005df19e19e0"
    }
   },
