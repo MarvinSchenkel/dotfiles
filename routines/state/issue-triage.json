@@ -7248,11 +7248,12 @@
     "pr_draft": false
    },
    "summary": "jn13jn13jn13, HA add-on: builtin (custom) radio stations, LAN AAC streams behind a VPN that take ~16 s to send audio, worked on 2.11.0b8 and fail on b10 with 'Unable to retrieve info ... (Connection timed out)' 10.2 s after the request.",
-   "checked": "helpers/tags.py:47 NETWORK_READ_TIMEOUT=10 passed to ffprobe as -rw_timeout for http (:791-795); builtin _get_media_info (:1611) probes before get_stream_details. Added by #7584 (OzGav, support#7047), backported into 2.10.12: rw_timeout count 2.10.11=0, 2.10.12=2, b8=0, b9=2. Local probe test: a stream that waits 16 s fails at 10.25 s with the flag, works without it. Playback ffmpeg has no rw_timeout.",
-   "plan": "Raise the probe read timeout (e.g. 30 s; FFPROBE_TIMEOUT=60 s still covers dead URLs, the #7584 case) plus a slow-first-byte unit test. Agree the value with OzGav. Backport candidate (stable regression).",
+   "checked": "helpers/tags.py:47 NETWORK_READ_TIMEOUT=10 passed to ffprobe as -rw_timeout for http (:791-795); builtin _get_media_info (:1611) probes before get_stream_details. Added by #7584 (OzGav, support#7047), backported into 2.10.12: rw_timeout count 2.10.11=0, 2.10.12=2, b8=0, b9=2. Local probe test: a stream that waits 16 s fails at 10.25 s with the flag, works without it. Playback ffmpeg has no rw_timeout. Lab repro (11-23, squeezelite + radio container): a 16 s stream fails at 10.13 s with the reporter's 'Unable to retrieve info ... (Connection timed out)' on stable 2.10.13 and dev, both header timings; 1 s control plays; 2.10.11 plays the headers-first 16 s stream (in ~32 s, probe and stream each wait). Second limit: resolve_radio_stream ClientTimeout(connect=10, sock_read=5) fails streams whose headers are late too.",
+   "plan": "Raise the ffprobe read timeout (FFPROBE_TIMEOUT=60 s still covers dead URLs, the #7584 case) and test both header timings (headers late vs only audio late); resolve_radio_stream's sock_read=5 also fails late-header streams, so say in the PR which case it covers. Unit test of async_parse_tags against a delayed local HTTP server. Agree the value with OzGav; backport candidate.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 07:30 run: repro session started."
+    "11-23 07:30 run: repro session started.",
+    "11-23 07:30 repro final: hw on stable 2.10.13 and dev, 2.10.11 control plays; root cause the -rw_timeout (fails at 10.13 s). Write-up in repros/support-7181.md."
    ],
    "regression": {
     "broke_in": "2.10.12",
@@ -7262,7 +7263,7 @@
    "domains": [
     "builtin_radio"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that explains it. Since 2.11.0b9 (and 2.10.12 on stable), Music Assistant stops waiting for a radio stream's info if the stream sends nothing for 10 seconds. Your stream takes about 16 seconds, so that check fails before playback starts. I reproduced this with a test stream that waits 16 seconds before sending audio. Nothing to change on your side, we'll look at giving slow streams more time.",
@@ -7278,11 +7279,14 @@
     "title": "Repro: custom radio streams >10 s to start fail",
     "kind": "repro",
     "at": "2026-11-23 07:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae4674587-02f3-475b-9a8c-c8ce410408cb%3Adelegate-task%3Ae1afe2bc-4b6b-4837-b3ae-45b990ef40b9"
    },
    "links": [],
-   "prs": []
+   "prs": [],
+   "ask": "fix",
+   "effort": 2,
+   "action": "Reproduced on the lab: since 2.10.12 the ffprobe 10 s read timeout fails custom radio streams that take longer to send audio (stable and dev, 2.10.11 fine). Small fix of ours: say fix 7181. Reply drafted."
   },
   {
    "n": 7180,
@@ -7504,7 +7508,9 @@
   "Bluesound: catch errors per player during setup/mDNS updates so one device's transient failure (e.g. a 502 on /Status) can't stop the provider or the other players (support#7163 follow-up, beyond #7996).",
   "Bluesound: an IPv6 address from mDNS goes into http://<ip>:11000/Status without brackets, making the URL invalid (support#7163, reporter offered a separate issue).",
   "Raise with the Soloist developer: an option to limit the addresses its pairing helper announces over mDNS (support#6955, HA OS Docker 172.30.x addresses).",
-  "support#7026 / server#8018: the 100-release cap hides older releases of long series (Deezer audio dramas, jdaberkow 11-22); 'see all' could page on scroll. Marcel's call."
+  "support#7026 / server#8018: the 100-release cap hides older releases of long series (Deezer audio dramas, jdaberkow 11-22); 'see all' could page on scroll. Marcel's call.",
+  "Lab: add a slow-start endpoint to labctl/radio.py (headers late and audio late variants) so a radio_start_latency check covers support#7181-type regressions.",
+  "Radio: a slow stream is waited for twice (ffprobe probe, then the stream itself), ~32 s for a 16 s stream on 2.10.11; and resolve_radio_stream's sock_read=5 fails streams with late headers (support#7181 repro)."
  ],
  "milestones": {
   "2.10.5": 34,
