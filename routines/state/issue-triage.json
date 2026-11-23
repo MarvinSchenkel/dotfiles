@@ -7143,16 +7143,17 @@
     "pr_draft": false
    },
    "summary": "luucasiser, 2.10.13 add-on: first track from a stopped queue takes ~4 s (2 min track) to ~10 s (6 min track) before play goes out. Packet captures plus a re-run of MA's ffmpeg command on Apple's public fMP4 sample: ffmpeg makes one HTTPS request per fragment before outputting. Proposed -seekable 0 or -fflags +ignidx, both bit-identical PCM and tested with seeks.",
-   "checked": "Dev: ENCRYPTED_HTTP only adds -decryption_key (streams/audio.py:5852); ffmpeg.py:46,656-688 sets -seekable 0 only for -post_data; apple_music/streaming.py:125-136 sets no extra_input_args (which reach ffmpeg, audio.py:5178). No ffmpeg/Apple Music change in 2.10.12..2.10.13, not a regression. Side note confirmed: ffmpeg.py:31 logs as 'ffmpeg', outside music_assistant. Related, not proven same: support#7174, discussion #7171.",
-   "plan": "Add the input option to the Apple Music ENCRYPTED_HTTP StreamDetails. Prefer -fflags +ignidx via add_input_fflag over -seekable 0 (a non-seekable HTTP input may not resume with a Range request after a mid-track drop, unverified); test a forced disconnect before picking. Lab: time requested playback to Start Queue Flow on a 2 and 6 min track.",
+   "checked": "Dev: ENCRYPTED_HTTP only adds -decryption_key (streams/audio.py:5852); ffmpeg.py:46,656-688 sets -seekable 0 only for -post_data; apple_music/streaming.py:125-136 sets no extra_input_args (which reach ffmpeg, audio.py:5178). No ffmpeg/Apple Music change in 2.10.12..2.10.13, not a regression. Side note confirmed: ffmpeg.py:31 logs as 'ffmpeg', outside music_assistant. Related, not proven same: support#7174, discussion #7171. Lab repro (11-23, dev, apple-a, Sendspin): cold start to first audio 1.7-2.7 s (134 s track), 3.3-4.6 s (368 s), 7.1-8.4 s (814 s). Re-running MA's live ffmpeg command: 15/38/83 HTTPS requests and 1.1/3.1/6.2 s to first PCM; with -fflags +ignidx or -seekable 0: 1 request, ~0.1 s, bit-identical PCM.",
+   "plan": "Add -fflags +ignidx for ENCRYPTED_HTTP (provider extra_input_args or the ENCRYPTED_HTTP branch of _resolve_media_stream_source); prefer it over -seekable 0, which reads up to a seek target instead of jumping and may not resume after a mid-track drop (untested). Test seek, resume position and a forced disconnect. Lab check: time play_media to first audio on a >10 min track.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 08:30 run: repro session started."
+    "11-23 08:30 run: repro session started.",
+    "11-23 08:30 repro final: hw on dev (apple-a). Linear in track length, 12-15 min tracks near the 15 s buffer timeout, likely the cause of #6667. Write-up in repros/support-7205.md."
    ],
    "domains": [
     "apple_music"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "regression": false,
@@ -7161,12 +7162,17 @@
      "id": "music-assistant/support#7174",
      "rel": "related",
      "src": "model"
+    },
+    {
+     "id": "music-assistant/support#6667",
+     "rel": "related",
+     "src": "model"
     }
    ],
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this is a very thorough report. I checked our current code: Apple Music tracks go to ffmpeg as a seekable HTTPS input with nothing that skips the fragment scan, so your measurements line up with what the code does. Before we pick one of the two options we want to check how each behaves when the connection drops halfway through a track, since that's the case you couldn't test. Nothing else needed from you for now.",
-   "ask": "input",
-   "effort": 10,
-   "action": "Real (reporter's captures match the code): Apple Music fMP4 goes to ffmpeg as a seekable HTTPS input, so it fetches every fragment first. Pick -fflags +ignidx (preferred) or -seekable 0 after a mid-track disconnect test; you're codeowner. Reply drafted.",
+   "ask": "fix",
+   "effort": 2,
+   "action": "Reproduced on the lab: the start delay grows with track length (8 s for a 14 min track) because ffmpeg fetches every fMP4 fragment first; -fflags +ignidx cuts it to ~0.1 s with identical audio. Small fix of ours: say fix 7205. Reply drafted.",
    "badges": [],
    "prs": [],
    "milestone": null,
@@ -7201,7 +7207,7 @@
     "title": "Repro: Apple Music start delay grows with track length",
     "kind": "repro",
     "at": "2026-11-23 08:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A4eda3706-c970-4c49-aaa2-ba7712c8fdb3%3Adelegate-task%3A137125b7-e199-4009-86ba-db1188c5f212"
    }
   },
@@ -8131,7 +8137,9 @@
   "Lab: add a slow-start endpoint to labctl/radio.py (headers late and audio late variants) so a radio_start_latency check covers support#7181-type regressions.",
   "Radio: a slow stream is waited for twice (ffprobe probe, then the stream itself), ~32 s for a 16 s stream on 2.10.11; and resolve_radio_stream's sock_read=5 fails streams with late headers (support#7181 repro).",
   "Lab check: cut a sync group leader's network for longer than the RTSP timeout, then assert audio plays or the queue goes idle (support#7204).",
-  "Lab bench: an AirPlay 2 capable Sonos would let a repro test a native-plus-bridge leader (support#7208's freeze)."
+  "Lab bench: an AirPlay 2 capable Sonos would let a repro test a native-plus-bridge leader (support#7208's freeze).",
+  "Lab: the apple-a golden has two players named lab-sendspin-1 (up4836cde6 stale, upc7362bda live); name lookups without an available check pick the dead one.",
+  "Lab check: time play_media to the first capture byte on a >10 min Apple Music track (support#7205)."
  ],
  "milestones": {
   "2.10.5": 34,
