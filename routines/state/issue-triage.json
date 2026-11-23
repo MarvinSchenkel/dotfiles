@@ -7053,15 +7053,17 @@
     "pr_draft": false
    },
    "summary": "maurobender, 2.10.12 Docker, Voice PE ESPHome 2026.6.0 (legacy unencrypted Sendspin): audio continues at the right spot after seek or pause/resume, but the queue's elapsed restarts from 0 and a pause shows idle; on both the Sendspin and the HA MediaPlayers output. Device log: each seek/pause ends the stream and starts a new one.",
-   "checked": "Sendspin players use flow mode; with legacy clients cancel() forces a full stream end instead of stream/clear (2.10.13 sendspin/playback.py:388), matching the device log. Flow elapsed = seek_position + stream position (playback_tracker.py:305-378). Possible cause, unverified: after flow_mode_stream_log = [] (controller.py:2105) a PLAYING update with an empty log and a set current_index returns 0.0 (:317; dev :381). Queue is media_player.* (HA player owns it, Sendspin is its output). Looks like #7135 (seek drops to ~0 s on 2.10.12 Sendspin flow mode), not proven.",
+   "checked": "Sendspin players use flow mode; with legacy clients cancel() forces a full stream end instead of stream/clear (2.10.13 sendspin/playback.py:388), matching the device log. Flow elapsed = seek_position + stream position (playback_tracker.py:305-378). Possible cause, unverified: after flow_mode_stream_log = [] (controller.py:2105) a PLAYING update with an empty log and a set current_index returns 0.0 (:317; dev :381). Queue is media_player.* (HA player owns it, Sendspin is its output). Looks like #7135 (seek drops to ~0 s on 2.10.12 Sendspin flow mode), not proven. Lab (11-23, stable and dev, standalone lab-sendspin-1, legacy clients allowed): seek, pause and resume keep the queue's elapsed correct (no reset to 0); the empty-log hypothesis didn't show. Since the reporter sees it on both output protocols and the web player is fine, the HA player wrapper (hass_players, ESPHome entity reporting no position on IDLE->PLAYING) is the likelier suspect, unverified. 'Pause shows idle' reproduces for any Sendspin player while legacy clients are allowed.",
    "plan": "Debug log of one seek; lab repro with a legacy Sendspin client (sendspin-cli 0.4.0): seek/pause/resume and watch queue_time_updated. Handle with #7135.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
     "11-23 07:30 run: posted on your behalf (https://github.com/music-assistant/support/issues/7194#issuecomment-7093606743), GPT: post, asks for a new server log of one seek, not the device log already given.",
-    "11-23 10:30 run: repro session started."
+    "11-23 10:30 run: repro session started.",
+    "11-23 10:30 repro final: blocked (no HA/ESPHome media player or legacy Sendspin client in the lab); generic Sendspin flow path is fine on both refs. Write-up in repros/support-7194.md. The debug log we asked for decides the next step."
    ],
    "regression": false,
    "domains": [
+    "hass_players",
     "sendspin"
    ],
    "repro": "code",
@@ -7113,9 +7115,10 @@
     "title": "Repro: legacy Sendspin client elapsed resets to 0 after seek",
     "kind": "repro",
     "at": "2026-11-23 10:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae5595cb6-863c-436c-91b1-edda62a45d3c%3Adelegate-task%3A588bf453-fc71-4f3a-8711-b24b56f8b3e2"
-   }
+   },
+   "repro_try": "blocked: needs Home Assistant with an ESPHome Voice PE (or equivalent) media player owning the queue, plus a legacy unencrypted Sendspin client"
   },
   {
    "n": 7183,
@@ -8209,7 +8212,8 @@
   "Lab bench: an AirPlay 2 capable Sonos would let a repro test a native-plus-bridge leader (support#7208's freeze).",
   "Lab: the apple-a golden has two players named lab-sendspin-1 (up4836cde6 stale, upc7362bda live); name lookups without an available check pick the dead one.",
   "Lab check: time play_media to the first capture byte on a >10 min Apple Music track (support#7205).",
-  "Lab: add a sendspin-cli >=1.0 role with --input tone and an approved input, played as a source on another player (support#7203); the lab-sendspin client has no source role."
+  "Lab: add a sendspin-cli >=1.0 role with --input tone and an approved input, played as a source on another player (support#7203); the lab-sendspin client has no source role.",
+  "Sendspin: with 'Allow legacy clients' on, pause ends the stream so the player and queue show idle instead of paused (stable and dev, any Sendspin player; seen in the support#7194 repro)."
  ],
  "milestones": {
   "2.10.5": 34,
