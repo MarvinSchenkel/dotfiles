@@ -6550,10 +6550,11 @@
     "pr_draft": false
    },
    "summary": "thrunkmo, 2.11.0b10 add-on, 'Everywhere' sync group (Sonos on the AirPlay bridge, HomePods, ESPHome Sendspin), Tidal: after a 1-2 min network outage the group and members stay playing with a frozen position and no audio until stop or next. Reproduced 15:47 with verbose logs + diagnostics.",
-   "checked": "15:48 traceback: DNS down, Tidal get_stream_details raised ClientConnectorDNSError in get_queue_flow_stream (streams/audio.py:2891); load_next_queue_item only skips on MediaNotFoundError/AudioError (player_queues/controller.py:1961), so the Sendspin playback task dies; Sendspin sends a group STOP only on a clean end of stream (sendspin/playback.py:1189-1193), so group and queue stay PLAYING. Same paths on 2.10.13 (playback.py:960, controller.py:1284), not a beta regression. #8034 (merged 11-21) touches AirPlay re-join, not this path. The 12:26 occurrence looks like #7208's frozen-position bug.",
+   "checked": "15:48 traceback: DNS down, Tidal get_stream_details raised ClientConnectorDNSError in get_queue_flow_stream (streams/audio.py:2891); load_next_queue_item only skips on MediaNotFoundError/AudioError (player_queues/controller.py:1961), so the Sendspin playback task dies; Sendspin sends a group STOP only on a clean end of stream (sendspin/playback.py:1189-1193), so group and queue stay PLAYING. Same paths on 2.10.13 (playback.py:960, controller.py:1284), not a beta regression. #8034 (merged 11-21) touches AirPlay re-join, not this path. The 12:26 occurrence looks like #7208's frozen-position bug. Lab repro via the #7208 session (11-23, dev and b10): cutting an AirPlay-bridged leader's network 75 s fails the bridge restart; from then on no member gets audio while queue and group stay 'playing', the index moves on wall-clock time and elapsed stays 0. At stop: 'Syncgroup Everywhere tracks lab-airplay-1 as leader but lab-sendspin-1 holds the group members'.",
    "plan": "End the Sendspin session when its producer fails with an error (not a cancel) so group and queue go idle; optionally retry/skip a provider network error in load_next_queue_item. The no-STOP-on-error rule is deliberate (stop races with transitions), so a careful change. Unit test: ClientError mid-flow, group goes idle.",
    "notes": [
-    "11-23 07:30 run: new issue (Opus subagent triage)."
+    "11-23 07:30 run: new issue (Opus subagent triage).",
+    "11-23 07:30: reproduced on the lab by the #7208 repro session (bridge restart failure path, not the DNS path from the 15:48 log): silent group stays 'playing'. repro hw; still M and a design call."
    ],
    "ask": "design",
    "effort": 30,
@@ -6562,7 +6563,7 @@
     "sendspin",
     "sync_group"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours",
    "links": [
@@ -6574,7 +6575,6 @@
    ],
    "action": "Confirmed from the reporter's traceback: a provider network error at a track boundary kills the Sendspin stream, and since Sendspin deliberately sends no STOP on error, the group stays 'playing'. Design call on ending the session on producer errors. Reply drafted.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the repro and the verbose log, that pinned it down. In the 15:47 run, the next Tidal track failed to load while DNS was down. That error stops the stream to the group, but nothing then tells the group or the queue that playback ended, so they keep showing `playing` until a stop or \"next\". We'll look at a fix for that path. The 12:26 occurrence looks related to #7208 rather than this exact path, so we'll follow that part up there.",
-   "repro_try": "queued",
    "badges": [],
    "prs": []
   },
@@ -6583,7 +6583,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Sync group 'now playing' freezes after a network outage while audio keeps playing; 'next' jumps back to the item after the frozen one",
-   "col": "info",
+   "col": "norepro",
    "area": "server / providers/sync_group, airplay bridge",
    "since": "2026-11-23 07:30",
    "last": "thrunkmo 2026-11-23 00:13",
@@ -6595,11 +6595,12 @@
     "pr_draft": false
    },
    "summary": "thrunkmo (same session as #7204), 2.11.0b10 add-on: title and position freeze for 50-98 min while audio advances; 'next' jumps back to the item after the frozen one. Started at the 12:26 outage, lasted until the 18:06 restart. No verbose log of a missed track change.",
-   "checked": "Flow mode position comes from the leader's elapsed time (sync_group/player.py:1321); leader was Dining Room (Sonos on the AirPlay bridge) after a 12:01 leader switch, its bridge start failed at 12:26. Every stuck title is the first item of the flow stream running then (Joy Of My Life 08:49, Millionaire 13:58, Go 16:02, Fire Walk With Me 16:53); at 15:48 queue 'Progress 4% (10/210s)' vs AirPlay elapsed_ms ~5.9M. Likely Dining Room's elapsed comes from a protocol that stopped updating (native Sonos dropped 12:26:56, or the bridge after the failed start/re-join). Unverified.",
+   "checked": "Flow mode position comes from the leader's elapsed time (sync_group/player.py:1321); leader was Dining Room (Sonos on the AirPlay bridge) after a 12:01 leader switch, its bridge start failed at 12:26. Every stuck title is the first item of the flow stream running then (Joy Of My Life 08:49, Millionaire 13:58, Go 16:02, Fire Walk With Me 16:53); at 15:48 queue 'Progress 4% (10/210s)' vs AirPlay elapsed_ms ~5.9M. Likely Dining Room's elapsed comes from a protocol that stopped updating (native Sonos dropped 12:26:56, or the bridge after the failed start/re-join). Unverified. Lab repro (11-23, dev and b10): AirPlay-bridged leader (shairport, raop-compat) + 2 Sendspin members, leader cut 75 s: the reporter's lost/failed/re-joined log sequence appears, but after stop+play the index and title follow the audio; no freeze. The lab has no AirPlay 2 Sonos with a native connection, which the reporter's leader is.",
    "plan": "Lab: sync group with an AirPlay-bridged leader + Sendspin members, cut the leader's network ~60 s so the bridge restart fails, check the position advances across the next track change. Otherwise a Verbose Players + Player Queues log of one missed change.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 07:30 run: repro session started."
+    "11-23 07:30 run: repro session started.",
+    "11-23 07:30 repro final: norepro on dev and b10 (no AirPlay 2 Sonos on the bench); reproduced #7204 instead. Write-up in repros/support-7208.md."
    ],
    "ask": "reply-info",
    "effort": 5,
@@ -6622,17 +6623,17 @@
     "title": "Repro: sync group now-playing freezes after outage",
     "kind": "repro",
     "at": "2026-11-23 07:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae4674587-02f3-475b-9a8c-c8ce410408cb%3Adelegate-task%3Ab1123fee-6a82-4143-9a02-4bb01e6cd3b6"
    },
    "badges": [
     [
      "warn",
-     "Auto-post held: repro session running",
+     "Auto-post held: card is Cannot reproduce, not Not enough info",
      "auto held"
     ]
    ],
-   "action": "Auto-post held: repro session running. Asks for a Verbose Players + Player Queues log of one missed track change; the lab repro should settle the frozen leader position first.",
+   "action": "Auto-post held: card is Cannot reproduce. No freeze on the lab (dev + b10) with a shairport leader; the difference is the reporter's Sonos leader with a native connection next to the AirPlay 2 bridge. The repro did hit #7204's silent 'playing' state. Draft asks for a Verbose log of one missed track change.",
    "prs": []
   },
   {
@@ -7510,7 +7511,9 @@
   "Raise with the Soloist developer: an option to limit the addresses its pairing helper announces over mDNS (support#6955, HA OS Docker 172.30.x addresses).",
   "support#7026 / server#8018: the 100-release cap hides older releases of long series (Deezer audio dramas, jdaberkow 11-22); 'see all' could page on scroll. Marcel's call.",
   "Lab: add a slow-start endpoint to labctl/radio.py (headers late and audio late variants) so a radio_start_latency check covers support#7181-type regressions.",
-  "Radio: a slow stream is waited for twice (ffprobe probe, then the stream itself), ~32 s for a 16 s stream on 2.10.11; and resolve_radio_stream's sock_read=5 fails streams with late headers (support#7181 repro)."
+  "Radio: a slow stream is waited for twice (ffprobe probe, then the stream itself), ~32 s for a 16 s stream on 2.10.11; and resolve_radio_stream's sock_read=5 fails streams with late headers (support#7181 repro).",
+  "Lab check: cut a sync group leader's network for longer than the RTSP timeout, then assert audio plays or the queue goes idle (support#7204).",
+  "Lab bench: an AirPlay 2 capable Sonos would let a repro test a native-plus-bridge leader (support#7208's freeze)."
  ],
  "milestones": {
   "2.10.5": 34,
