@@ -6753,11 +6753,12 @@
     "pr_draft": false
    },
    "summary": "nikhalton123, 2.10.12 (retested 2.10.13), Flow Mode sample rate Smart or bit perfect: a switch to a higher-rate track cuts the last 9-11 s of the outgoing track, then a gap. Analysis plus two patches in the report, diagnostics attached.",
-   "checked": "_finish_flow_stream holds the connection open only when the queue ran out (streams/controller.py:2711 dev, :2306 2.10.13); a sample-rate restart closes at once by design ('a flow that ends to be restarted right away gets no such grace'). Bluesound drops its buffer on close; default REALTIME pacing keeps it ~10 s ahead (streams/constants.py:130). The gap is _resume_on_idle (player_queues/controller.py:2165) waiting for idle with Bluesound polling every 10 s (bluesound/const.py:10). Marcel's #5408/#7550 fixed the tail cut only at the end of a queue. Probably affects other fixed-length players too (untested).",
-   "plan": "Gate the lead-out on flow_stream_finished(queue_id) instead of flow_queue_exhausted (reporter's part 1); flow_stream_played_out already releases once a newer session starts. Trade-off: a longer restart gap. Part 2 (faster Bluesound polling at the end of a flow) separate. Marcel's area, needs his sign-off.",
+   "checked": "_finish_flow_stream holds the connection open only when the queue ran out (streams/controller.py:2711 dev, :2306 2.10.13); a sample-rate restart closes at once by design ('a flow that ends to be restarted right away gets no such grace'). Bluesound drops its buffer on close; default REALTIME pacing keeps it ~10 s ahead (streams/constants.py:130). The gap is _resume_on_idle (player_queues/controller.py:2165) waiting for idle with Bluesound polling every 10 s (bluesound/const.py:10). Marcel's #5408/#7550 fixed the tail cut only at the end of a queue. Probably affects other fixed-length players too (untested). Lab (11-23, stable): on the 44.1k->96k restart the server closes the flow at once with the player ~10.5 s behind (log), matching the report; but gmediarender (both HTTP profiles) and squeezelite play out their buffer, so no audible cut (squeezelite gap 2.25 s). Whether audio is lost depends on the player dropping its buffer on close, as BluOS does.",
+   "plan": "Server close on restart is confirmed; only players that drop their buffer on close lose the tail. Options: hold the lead-out on every restart (longer gap everywhere) or only for players known to drop their buffer (reporter's alternative, e.g. a provider flag). Marcel's area (#5408/#7550). Unit test: lead-out also runs on a restart.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 10:30 run: repro session started."
+    "11-23 10:30 run: repro session started.",
+    "11-23 10:30 repro final: blocked for the audible cut (no BluOS, bench devices offline), server-side early close confirmed on stable. Write-up in repros/support-7206.md."
    ],
    "ask": "design",
    "effort": 30,
@@ -6768,7 +6769,7 @@
    "repro": "code",
    "fix_size": "S",
    "fix_owner": "ours",
-   "action": "Real: on a sample-rate restart the flow connection closes at once (deliberate), so a Bluesound drops its buffered ~10 s tail. Holding it open trades that for a longer gap; reverses Marcel's choice in #5408/#7550. Your call or Marcel's. Reply drafted.",
+   "action": "Server side confirmed on the lab: a sample-rate restart closes the flow while the player is ~10 s behind. Only players that drop their buffer (BluOS) lose the tail; DLNA and squeezelite play it out. Design: lead-out on every restart or only for buffer-dropping players. Reply drafted.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up and the retest on 2.10.13. Your part 1 reading matches the code: the connection is only held open for the player to play out its buffer at the end of the queue, not when the flow stream restarts for a new sample rate, and Bluesound drops what it buffered when the connection closes. Holding it open on a restart too trades the lost tail for a slightly longer gap, so we need to decide on that trade-off first. We'll update here.",
    "badges": [],
    "links": [],
@@ -6805,9 +6806,10 @@
     "title": "Repro: track tail cut when flow restarts for a higher sample rate",
     "kind": "repro",
     "at": "2026-11-23 10:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae5595cb6-863c-436c-91b1-edda62a45d3c%3Adelegate-task%3A7cd7ec34-7327-40ca-a576-4652bd07eca9"
-   }
+   },
+   "repro_try": "blocked: needs a BluOS device (or a bench player that drops its buffer on close; wiim-1/nestmini-1 were offline, bench WLAN switch likely off)"
   },
   {
    "n": 7195,
