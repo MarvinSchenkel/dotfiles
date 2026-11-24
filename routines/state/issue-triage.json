@@ -8117,18 +8117,19 @@
     "pr_draft": false
    },
    "summary": "tb59427, 2.10.13 HA add-on (first seen 2.10.9), Sendspin: Radio Swiss Jazz started during a DNS timeout, MA logged 'Failed to parse radio URL … attempting direct stream' and played without artist/title; restarting the station, the HA integration or the add-on doesn't help and nothing new is logged; track info returns after ~3 h. Quoted log lines and their own code analysis.",
-   "checked": "Dev and 2.10.13 (audio.py): resolve_radio_stream (:962) returns any cached CACHE_CATEGORY_RESOLVED_RADIO_URL entry without probing (:971-976); a ClientConnectorDNSError goes to _handle_client_error_for_radio_stream (:4052), which caches the HTTP fallback via _cache_radio_result (:4088) for 3 h (:4046); the cache is DB-backed (cache/controller.py:323) so it survives restarts; only icy-metaint decides ICY (:1019). Not a regression (since #3386, 2.9.0). Tests in test_resolve_radio_stream.py cover other not-cached failures but no connection/DNS error. No PR, no duplicate.",
+   "checked": "Dev and 2.10.13 (audio.py): resolve_radio_stream (:962) returns any cached CACHE_CATEGORY_RESOLVED_RADIO_URL entry without probing (:971-976); a ClientConnectorDNSError goes to _handle_client_error_for_radio_stream (:4052), which caches the HTTP fallback via _cache_radio_result (:4088) for 3 h (:4046); the cache is DB-backed (cache/controller.py:323) so it survives restarts; only icy-metaint decides ICY (:1019). Not a regression (since #3386, 2.9.0). Tests in test_resolve_radio_stream.py cover other not-cached failures but no connection/DNS error. No PR, no duplicate. Lab repro (11-24, stable and dev, lab ICY radio, Sendspin): with DNS rejected for ~4 s at the start of a station whose info was known, MA logged the reporter's 'attempting direct stream' warning and cached [url, 'http'] for ~3 h; replays with DNS back and after a server restart stayed http without titles; a control station stayed icy.",
    "plan": "In _handle_client_error_for_radio_stream, don't cache the fallback for aiohttp.ClientConnectorError (DNS, refused, connect-level SSL); return (validate_url, fallback) directly; keep caching a confirmed Shoutcast result and fallbacks where the server answered. One regression test next to the existing not-cached ones. ~5 lines.",
    "notes": [
     "11-24 09:30 run: new issue (Opus subagent triage).",
-    "11-24 09:30 run: repro session started."
+    "11-24 09:30 run: repro session started.",
+    "11-24 09:30 repro final: hw on stable and dev. Write-up in repros/support-7221.md."
    ],
    "domains": [
     "streams",
     "radiobrowser"
    ],
    "regression": false,
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. Your reading matches the code: when the first probe of the station fails on a connection or DNS error, the fallback is stored in the radio URL cache for 3 hours, and that cache survives a restart. No diagnostics needed, the log lines are enough.",
@@ -8140,9 +8141,12 @@
     "title": "Repro: DNS error at radio start disables ICY metadata for 3 h",
     "kind": "repro",
     "at": "2026-11-24 09:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A895ef84d-fb7a-47bd-b431-d5218de830e2%3Adelegate-task%3A6e2fa79d-3b41-4392-b1df-352be043d2e0"
-   }
+   },
+   "ask": "fix",
+   "effort": 2,
+   "action": "Reproduced on the lab (stable and dev): one DNS error at station start caches the HTTP fallback for 3 h, surviving a restart, so the station plays without titles. Small fix of ours: say fix 7221. Reply drafted."
   }
  ],
  "design": [
@@ -8275,7 +8279,8 @@
   "Lab check: repeat one on a single long track, seek + skip + pause/resume, assert queue elapsed >= seek target, on a non-flow role (slim-1) as well as a flow role (support#7217).",
   "Lab: bump the pinned server nightly digest; dev refuses the AirPlay Receiver with shairport-sync 4.3.7 (needs 5.6.3+), seen in the support#7220 repro.",
   "Lab tooling: record per-chunk send-ahead for Sendspin live sources (or a client mode that drops late chunks) so live-media sync with high-latency clients can be tested (support#7220).",
-  "support#7135: with repeat one / single-item repeat all, non-flow players (squeezelite) still lose the seek position on dev (lab 11-24); #6810 only fixed flow mode. The fix is in the shared streamdetails.seek_position overwrite on the repeat preload."
+  "support#7135: with repeat one / single-item repeat all, non-flow players (squeezelite) still lose the seek position on dev (lab 11-24); #6810 only fixed flow mode. The fix is in the shared streamdetails.seek_position overwrite on the repeat preload.",
+  "Lab check: reject DNS (iptables REJECT on 127.0.0.11 in the MA netns) for a few seconds at a radio start and assert the stream type isn't cached as http (support#7221)."
  ],
  "milestones": {
   "2.10.5": 34,
