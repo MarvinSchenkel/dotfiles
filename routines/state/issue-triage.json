@@ -3050,7 +3050,7 @@
     "pr_draft": false
    },
    "summary": "Tobster77, 2.11.0b8 + stable, HA add-on: Plex on another machine works with Secure connections Preferred, fails with Required. Same as discussion #4772 / old support#1968.",
-   "action": "",
+   "action": "Tobster77: HTTPS works, but they added an exception for MA's IP in Plex to allow 'unverified' connections and ask if that's expected. It shouldn't be needed (MA speaks TLS with SSL on; the allowed-without-auth list only matters for the tokenless sign-in). Safer: Plex account sign-in, and the plex.direct hostname to keep Verify certificate on. Reply drafted.",
    "badges": [
     [
      "ok",
@@ -3066,9 +3066,14 @@
      "info",
      "Waiting for user",
      "waiting"
+    ],
+    [
+     "ok",
+     "Tested 11-24 (works with SSL on, plus a Plex exception)",
+     "tested"
     ]
    ],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nGlad it works! The exception shouldn't be needed for the secure connection itself. With **SSL (HTTPS)** on, Music Assistant connects over TLS, which is what \"Required\" asks for. **Verify certificate** off only means Music Assistant skips checking the certificate, and Plex can't tell the difference.\n\nIf the exception is Plex's \"List of IP addresses and networks that are allowed without auth\", it lets that IP in without any login. It's only needed if you picked **Local username and password** at **How do you want to sign in?**. With **Plex account (recommended)** you should be able to remove it, which is the safer setup.\n\nIf you'd also like to keep **Verify certificate** on, enter the server's `plex.direct` name instead of the IP in **Local server IP** on the **Plex server details** step, e.g. `192-168-1-10.<id>.plex.direct:32400`. Opening `https://<plex-ip>:32400` in a browser shows the `<id>` in the certificate (`*.<id>.plex.direct`). Some routers block these names (DNS rebinding protection), and then `plex.direct` needs an exception there.\n\nWhich sign-in option did you use, and which Plex setting did you add the IP to?",
    "prs": [
     {
      "url": "https://github.com/music-assistant/server/pull/7957",
@@ -3085,7 +3090,8 @@
     "11-19 12:30 run: You opened server#7957 (Plex setup shows a connection error instead of 'no libraries'). Reply ask to the user stays.",
     "11-19 13:30 run: server#7957 merged (backport label). Fix to be Confirmed + 2.10.13; the cherry-pick conflicts in translations/en.json.",
     "11-23 07:30 run: OzGav (11-21): 'fixed in 2.11.0b10, please confirm'. Kept the config reply draft; issue left open on the 2.10.13 closing pass.",
-    "11-24 14:50 sync: you posted from the board (https://github.com/music-assistant/support/issues/6993#issuecomment-7133411998)"
+    "11-24 14:50 sync: you posted from the board (https://github.com/music-assistant/support/issues/6993#issuecomment-7133411998)",
+    "11-24 15:30 run: Tobster77 (14:18 UTC): HTTPS fixed it, but they added an exception for MA's IP in Plex for unverified connections; asks if that's expected. Researched (plex/__init__.py:360-376, helpers.py:217-224,301-302; labels checked): not needed for TLS; the allowed-without-auth list only matters for the tokenless 'Local username and password' sign-in. Reply drafted (plex.direct hostname as the safer option, untested against a live Plex)."
    ],
    "milestone": "2.10.13",
    "sync": {
@@ -3130,7 +3136,8 @@
     "plex"
    ],
    "effort": 5,
-   "links": []
+   "links": [],
+   "ask": "reply-answer"
   },
   {
    "n": 7034,
@@ -6408,11 +6415,12 @@
     "pr_draft": false
    },
    "summary": "thrunkmo, 2.11.0b10 add-on, 'Everywhere' sync group (Sonos on the AirPlay bridge, HomePods, ESPHome Sendspin), Tidal: after a 1-2 min network outage the group and members stay playing with a frozen position and no audio until stop or next. Reproduced 15:47 with verbose logs + diagnostics.",
-   "checked": "15:48 traceback: DNS down, Tidal get_stream_details raised ClientConnectorDNSError in get_queue_flow_stream (streams/audio.py:2891); load_next_queue_item only skips on MediaNotFoundError/AudioError (player_queues/controller.py:1961), so the Sendspin playback task dies; Sendspin sends a group STOP only on a clean end of stream (sendspin/playback.py:1189-1193), so group and queue stay PLAYING. Same paths on 2.10.13 (playback.py:960, controller.py:1284), not a beta regression. #8034 (merged 11-21) touches AirPlay re-join, not this path. The 12:26 occurrence looks like #7208's frozen-position bug. Lab repro via the #7208 session (11-23, dev and b10): cutting an AirPlay-bridged leader's network 75 s fails the bridge restart; from then on no member gets audio while queue and group stay 'playing', the index moves on wall-clock time and elapsed stays 0. At stop: 'Syncgroup Everywhere tracks lab-airplay-1 as leader but lab-sendspin-1 holds the group members'.",
-   "plan": "End the Sendspin session when its producer fails with an error (not a cancel) so group and queue go idle; optionally retry/skip a provider network error in load_next_queue_item. The no-STOP-on-error rule is deliberate (stop races with transitions), so a careful change. Unit test: ClientError mid-flow, group goes idle.",
+   "checked": "15:48 traceback: DNS down, Tidal get_stream_details raised ClientConnectorDNSError in get_queue_flow_stream (streams/audio.py:2891); load_next_queue_item only skips on MediaNotFoundError/AudioError (player_queues/controller.py:1961), so the Sendspin playback task dies; Sendspin sends a group STOP only on a clean end of stream (sendspin/playback.py:1189-1193), so group and queue stay PLAYING. Same paths on 2.10.13 (playback.py:960, controller.py:1284), not a beta regression. #8034 (merged 11-21) touches AirPlay re-join, not this path. The 12:26 occurrence looks like #7208's frozen-position bug. Lab repro via the #7208 session (11-23, dev and b10): cutting an AirPlay-bridged leader's network 75 s fails the bridge restart; from then on no member gets audio while queue and group stay 'playing', the index moves on wall-clock time and elapsed stays 0. At stop: 'Syncgroup Everywhere tracks lab-airplay-1 as leader but lab-sendspin-1 holds the group members'. 11-24 verbose log: 08:03:50 'Failed to start AirPlay protocol for Dining Room … 7.0s', 08:03:55 'Re-joined Dining Room to its Sendspin group' is logged right after re-adding the Sendspin client (airplay/sendspin_bridge.py:868-881 b10, :893 dev) with no AirPlay restart after it; the re-join made Office the real holder while the group still names Dining Room; Office lost its connection 08:04:08, so nothing played while the group showed playing. Same root as #7208 plus the false re-join.",
+   "plan": "Fix B (~30 lines, airplay/sendspin_bridge.py): report the re-join only once AirPlay actually restarts, otherwise leave the speaker out so the group re-evaluates or goes idle; together with #7208's fix A (group follows the real holder) and the earlier 'end the session on producer errors' for the DNS path.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 07:30: reproduced on the lab by the #7208 repro session (bridge restart failure path, not the DNS path from the 15:48 log): silent group stays 'playing'. repro hw; still M and a design call."
+    "11-23 07:30: reproduced on the lab by the #7208 repro session (bridge restart failure path, not the DNS path from the 15:48 log): silent group stays 'playing'. repro hw; still M and a design call.",
+    "11-24 15:30 run: thrunkmo reproduced again with verbose logs (14:10 UTC). Opus analysis: false re-join in the AirPlay bridge plus the stale group leader (#7208). Reply redrafted."
    ],
    "ask": "design",
    "effort": 30,
@@ -6431,8 +6439,8 @@
      "src": "model"
     }
    ],
-   "action": "Confirmed from the reporter's traceback: a provider network error at a track boundary kills the Sendspin stream, and since Sendspin deliberately sends no STOP on error, the group stays 'playing'. Design call on ending the session on producer errors. Reply drafted.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the repro and the verbose log, that pinned it down. In the 15:47 run, the next Tidal track failed to load while DNS was down. That error stops the stream to the group, but nothing then tells the group or the queue that playback ended, so they keep showing `playing` until a stop or \"next\". We'll look at a fix for that path. The 12:26 occurrence looks related to #7208 rather than this exact path, so we'll follow that part up there.",
+   "action": "Reporter's new verbose log matches our lab: the bridge logs 'Re-joined' without restarting AirPlay, the group keeps a leader that no longer leads, and nothing stops it when no speaker plays. Shares a root with #7208. Design call on fixes A (group follows real holder) + B (truthful re-join). Reply drafted.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the repro, it matches what we see in our lab. At 08:03:50 the bridge gave up on Dining Room, and the \"Re-joined\" 5 s later only put it back into the Sendspin group. The AirPlay connection to Dining Room was never restarted. Office dropped off at 08:04:08 when its AP went down, so nothing was left playing while the group still showed `playing`. The re-join message is wrong there, and the group should notice that no speaker plays and stop. This ties into #7208, the group trusting a leader that no longer leads, so we'll look at both together. Next or stop/play recovers it, as you found.",
    "badges": [],
    "prs": [],
    "milestone": null,
@@ -6469,7 +6477,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Sync group 'now playing' freezes after a network outage while audio keeps playing; 'next' jumps back to the item after the frozen one",
-   "col": "norepro",
+   "col": "cantfix",
    "area": "server / providers/sync_group, airplay bridge",
    "since": "2026-11-23 07:30",
    "last": "thrunkmo 2026-11-24 14:08",
@@ -6481,16 +6489,17 @@
     "pr_draft": false
    },
    "summary": "thrunkmo (same session as #7204), 2.11.0b10 add-on: title and position freeze for 50-98 min while audio advances; 'next' jumps back to the item after the frozen one. Started at the 12:26 outage, lasted until the 18:06 restart. No verbose log of a missed track change.",
-   "checked": "Flow mode position comes from the leader's elapsed time (sync_group/player.py:1321); leader was Dining Room (Sonos on the AirPlay bridge) after a 12:01 leader switch, its bridge start failed at 12:26. Every stuck title is the first item of the flow stream running then (Joy Of My Life 08:49, Millionaire 13:58, Go 16:02, Fire Walk With Me 16:53); at 15:48 queue 'Progress 4% (10/210s)' vs AirPlay elapsed_ms ~5.9M. Likely Dining Room's elapsed comes from a protocol that stopped updating (native Sonos dropped 12:26:56, or the bridge after the failed start/re-join). Unverified. Lab repro (11-23, dev and b10): AirPlay-bridged leader (shairport, raop-compat) + 2 Sendspin members, leader cut 75 s: the reporter's lost/failed/re-joined log sequence appears, but after stop+play the index and title follow the audio; no freeze. The lab has no AirPlay 2 Sonos with a native connection, which the reporter's leader is.",
-   "plan": "Lab: sync group with an AirPlay-bridged leader + Sendspin members, cut the leader's network ~60 s so the bridge restart fails, check the position advances across the next track change. Otherwise a Verbose Players + Player Queues log of one missed change.",
+   "checked": "Flow mode position comes from the leader's elapsed time (sync_group/player.py:1321); leader was Dining Room (Sonos on the AirPlay bridge) after a 12:01 leader switch, its bridge start failed at 12:26. Every stuck title is the first item of the flow stream running then (Joy Of My Life 08:49, Millionaire 13:58, Go 16:02, Fire Walk With Me 16:53); at 15:48 queue 'Progress 4% (10/210s)' vs AirPlay elapsed_ms ~5.9M. Likely Dining Room's elapsed comes from a protocol that stopped updating (native Sonos dropped 12:26:56, or the bridge after the failed start/re-join). Unverified. Lab repro (11-23, dev and b10): AirPlay-bridged leader (shairport, raop-compat) + 2 Sendspin members, leader cut 75 s: the reporter's lost/failed/re-joined log sequence appears, but after stop+play the index and title follow the audio; no freeze. The lab has no AirPlay 2 Sonos with a native connection, which the reporter's leader is. 11-24 verbose log (b10, Dining Room via the AirPlay bridge's Sendspin client leading Office): the queue stayed at 90/242 s of Savior Complex from 08:00:53 until 08:03:29 while the track played out, so the leader's position never moved. The group copies the tracked sync_leader's elapsed (sync_group/player.py:1321-1322 b10, :1347 dev) and never re-derives the leader; _protocol_group_leader (:1268) is only used on dissolve. The native Sonos session isn't in the position path (player_state.py:658-662). Leader drift seen across logs: 11-22 12:01 switch left Dining Room under Back Living Room; today's re-join put it under Office. Unexplained: why the Sendspin leader position stayed ~0 at 08:00 (position-only updates aren't logged).",
+   "plan": "Fix A (~30-50 lines + test, sync_group/player.py): when the protocol group's real holder differs from the tracked leader, adopt it, or read state/position from it. Open question C needs Sendspin + Sync Group Player on Verbose during a freeze. Not fixed on dev (#8034, #8092, #8107 don't touch it). Lab check: a 'playing' group's position must keep moving.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
     "11-23 07:30 run: repro session started.",
     "11-23 07:30 repro final: norepro on dev and b10 (no AirPlay 2 Sonos on the bench); reproduced #7204 instead. Write-up in repros/support-7208.md.",
     "11-24 14:45 (your question): Marcel's draft server#8107 (keep a sync group playing when an AirPlay leader leaves) reorders stop/dissolve when the leader leaves or switches and waits longer for stuck Sonos members. It doesn't touch how the group takes its position from the leader (sync_group/player.py ~1321), which is the likely cause of this freeze, so it's unlikely to fix it on its own; it may help the 12:01 leader switch / 'leader X but Y holds the members' mismatch seen around it. Linked as related.",
-    "11-24 14:58 sync: you posted from the board (https://github.com/music-assistant/support/issues/7208#issuecomment-7133638145)"
+    "11-24 14:58 sync: you posted from the board (https://github.com/music-assistant/support/issues/7208#issuecomment-7133638145)",
+    "11-24 15:30 run: thrunkmo reproduced with Players/Player Queues Verbose (14:08 UTC, log + diagnostics). Opus log analysis: leader-elapsed confirmed, native-Sonos part refuted; root cause is the group never re-deriving its leader. Design ask + reply drafted."
    ],
-   "effort": 5,
+   "effort": 30,
    "regression": false,
    "domains": [
     "sync_group",
@@ -6499,17 +6508,17 @@
    "repro": "code",
    "links": [
     {
-     "id": "music-assistant/support#7204",
+     "id": "music-assistant/server#8107",
      "rel": "related",
      "src": "model"
     },
     {
-     "id": "music-assistant/server#8107",
+     "id": "music-assistant/support#7204",
      "rel": "related",
      "src": "model"
     }
    ],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this log helps. The queue stayed at 90 s of Savior Complex from 08:00:53 until the stream ended at 08:03:29, while the track played its remaining 2.5 minutes. So the group did get a position from Dining Room, it just never moved. Dining Room plays through its Sendspin bridge here, not its native Sonos connection, so the Sonos disconnects aren't the cause. What your logs have in common is that the group keeps treating Dining Room as its leader after the Sendspin side has moved on: the leader switch at 12:01 on the 22nd left it attached to Back Living Room, and this morning's AirPlay re-join put it under Office. We'll look at making the group follow whichever speaker actually leads. Until then, next or stop/play gets it back in step.",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ae4674587-02f3-475b-9a8c-c8ce410408cb%3Adelegate-task%3Ab1123fee-6a82-4143-9a02-4bb01e6cd3b6",
     "title": "Repro: sync group now-playing freezes after outage",
@@ -6525,7 +6534,7 @@
      "waiting"
     ]
    ],
-   "action": "",
+   "action": "Reporter's verbose log: the group copies the position of the leader it remembers, and that leader (Dining Room) no longer holds the Sendspin group after leader switches and re-joins, so position freezes. Fix: let the sync group follow the real holder (with #7204's bridge fix). Your call on the approach. Reply drafted.",
    "prs": [],
    "milestone": null,
    "sync": {
@@ -6557,7 +6566,8 @@
      "version": "2.11.0b10"
     },
     "checklist": null
-   }
+   },
+   "ask": "design"
   },
   {
    "n": 7206,
@@ -8017,6 +8027,44 @@
     "at": "2026-11-24 10:05",
     "done": false
    }
+  },
+  {
+   "n": 7193,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "Spotify tracks are ranked as 'Ogg 320 kbps' although Soloist streams them as FLAC, so a lower-quality local copy wins the source selection",
+   "col": "cantfix",
+   "area": "server / providers/spotify/parsers.py, controllers/streams/stream_sources.py",
+   "since": "2026-11-24 15:30",
+   "last": "OzGav 2026-11-23 05:11",
+   "gh": {
+    "login": "OzGav",
+    "team": true,
+    "at": "2026-11-23T05:11:02Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "Madeveda, 2.11.0b9 Docker, Spotify via Soloist at the default lossless quality: playback info shows FLAC 24/44.1 but the track mapping says Ogg 320, so a local AAC 256 copy (WebDAV) wins under 'Best quality for every track' with the upgrade setting on High-bitrate lossy or Lossless. OzGav asked you to pick: treat Soloist lossless as FLAC (he has a fix ready) or leave it.",
+   "checked": "Dev d90a71c97f: spotify/parsers.py:162 parse_track hard-codes AudioFormat(OGG, 320) (also :105 albums, :303 episodes, :353 audiobooks); the stream uses backends/soloist.py:275 source_audio_format() = the configured ceiling (FLAC 24/44.1 for lossless). stream_sources.py:129 quality_tier puts Ogg 320 and AAC 256 in LOSSY_HIGH; scores tie at 2 (models audio_format.py:45), the local copy gets +1 from ProviderMapping.priority (provider_mapping.py:47); _upgrade_shortfall (:353) can't help. Stable has the same hard-coded value but no stream_sources/upgrade setting. Not a regression; matters since lossless Soloist (#5882/#5918) and the upgrade setting (#6996). No PR.",
+   "plan": "Option 1 the clean way: parse_track asks provider.backend.source_audio_format(MediaType.TRACK) (same source as the playback info), so librespot stays Ogg 320. Caveats: accounts without lossless entitlement rank too high; stored mappings only update on the next library sync; a quality-setting change leaves stale mappings until then. Unit test: parsed mapping format == backend.source_audio_format(). S, spotify.",
+   "notes": [
+    "11-24 15:30 run: new issue (Opus subagent triage)."
+   ],
+   "ask": "design",
+   "effort": 10,
+   "regression": false,
+   "domains": [
+    "spotify"
+   ],
+   "repro": "code",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "waiting_on": null,
+   "action": "OzGav is waiting on your call: rank Soloist-lossless Spotify tracks as FLAC (his fix is ready) or leave Ogg 320. Recommended: option 1, but take the format from backend.source_audio_format() in the parser so librespot stays Ogg 320. Draft reply to OzGav ready.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nOption 1, but take the format from `backend.source_audio_format(MediaType.TRACK)` in the parser instead of hard-coding FLAC, so it matches the playback info and librespot stays Ogg 320.",
+   "badges": [],
+   "links": [],
+   "prs": []
   }
  ],
  "design": [
@@ -8150,7 +8198,9 @@
   "Lab: bump the pinned server nightly digest; dev refuses the AirPlay Receiver with shairport-sync 4.3.7 (needs 5.6.3+), seen in the support#7220 repro.",
   "Lab tooling: record per-chunk send-ahead for Sendspin live sources (or a client mode that drops late chunks) so live-media sync with high-latency clients can be tested (support#7220).",
   "support#7135: with repeat one / single-item repeat all, non-flow players (squeezelite) still lose the seek position on dev (lab 11-24); #6810 only fixed flow mode. The fix is in the shared streamdetails.seek_position overwrite on the repeat preload.",
-  "Lab check: reject DNS (iptables REJECT on 127.0.0.11 in the MA netns) for a few seconds at a radio start and assert the stream type isn't cached as http (support#7221)."
+  "Lab check: reject DNS (iptables REJECT on 127.0.0.11 in the MA netns) for a few seconds at a radio start and assert the stream type isn't cached as http (support#7221).",
+  "Plex provider: the 'Local username and password' sign-in option asks for no username/password and connects without an account (label mismatch); the cannot_connect error / 'Local server IP' description could mention the plex.direct hostname to keep certificate checks on (support#6993, @anatosun).",
+  "Lab check: a sync group shown as playing must have a moving position (catches #7204 and #7208)."
  ],
  "milestones": {
   "2.10.5": 34,
