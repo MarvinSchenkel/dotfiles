@@ -8134,11 +8134,12 @@
     "pr_draft": false
    },
    "summary": "formatBCE (mobile-app maintainer, org member), 2.10.13 Docker, 'also on dev': with repeat one, or repeat all on a one-item queue, elapsed falls back to ~0 after every start or seek while audio plays from the right spot; relative seeks and resume jump to the start of the book. The mobile app now turns repeat off for audiobooks.",
-   "checked": "Dev: _get_next_index (queue_loader.py:639) returns the current index for repeat one / single-item repeat all; load_next_queue_item (controller.py:1943-1946) reloads the same QueueItem with seek 0; get_stream_details reuses queue_item.streamdetails (audio.py:4124-4140) and sets seek_position=0 (audio.py:4238) ~1 s into every stream via _preload_next_item (stream_feeder.py:384-420). Flow mode fixed on dev by server#6810 (per-entry seek_position, audio.py:3125-3128, playback_tracker.py:432-436, sendspin/player.py:3096; in b10, not in 2.10.13). Non-flow still reads the overwritten value (playback_tracker.py:144-152, controller.py:1825-1828, resume_pos controller.py:1123), code reading only; #6810's non-flow test mocks get_stream_details. #6810 picks cleanly except a test, but PlayLogEntry.seek_position needs models >=1.1.222 (stable pins 1.1.205). Same bug as #7135's repeat case (mobile-app#1429 confirmed repeat off fixes it); plausibly #7194.",
+   "checked": "Dev: _get_next_index (queue_loader.py:639) returns the current index for repeat one / single-item repeat all; load_next_queue_item (controller.py:1943-1946) reloads the same QueueItem with seek 0; get_stream_details reuses queue_item.streamdetails (audio.py:4124-4140) and sets seek_position=0 (audio.py:4238) ~1 s into every stream via _preload_next_item (stream_feeder.py:384-420). Flow mode fixed on dev by server#6810 (per-entry seek_position, audio.py:3125-3128, playback_tracker.py:432-436, sendspin/player.py:3096; in b10, not in 2.10.13). Non-flow still reads the overwritten value (playback_tracker.py:144-152, controller.py:1825-1828, resume_pos controller.py:1123), code reading only; #6810's non-flow test mocks get_stream_details. #6810 picks cleanly except a test, but PlayLogEntry.seek_position needs models >=1.1.222 (stable pins 1.1.205). Same bug as #7135's repeat case (mobile-app#1429 confirmed repeat off fixes it); plausibly #7194. Lab repro (11-24, 900 s track, seek 300 / skip +30 / pause-resume): stable 2.10.13 Sendspin resets with repeat one and repeat all (elapsed 0.3-9 s after the seek, resume_pos 6 instead of ~344), repeat off correct; dev Sendspin and DLNA (flow) correct in all modes; dev squeezelite (non-flow) still resets with repeat one and all.",
    "plan": "Two calls: backport #6810 to 2.10.x (needs a models pin bump or a shim), and the non-flow fix on dev (don't let the repeat preload change the playing item's seek_position, or track the play's seek offset outside the shared StreamDetails; an existing test's expectation shifts). Lab repro running.",
    "notes": [
     "11-24 07:30 run: new issue (Opus subagent triage).",
-    "11-24 07:30 run: repro session started."
+    "11-24 07:30 run: repro session started.",
+    "11-24 07:30 repro final: hw on stable (Sendspin) and on dev for non-flow squeezelite; dev flow players fine. Write-up in repros/support-7217.md."
    ],
    "ask": "input",
    "effort": 15,
@@ -8147,7 +8148,7 @@
     "player_queues",
     "sendspin"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours",
    "links": [
@@ -8180,14 +8181,14 @@
      "backport?"
     ]
    ],
-   "action": "Repeat preload overwrites the playing item's seek_position. Flow mode (Sendspin, mobile app) is fixed on dev/b10 by #6810, not on 2.10.x (needs a models bump); non-flow players still broken on dev (code reading). Decide on the #6810 backport and a non-flow fix. Lab repro running.",
+   "action": "Reproduced on the lab: with repeat on, seek/skip/resume fall back to the start. Fixed on dev for flow-mode players by #6810 (not on 2.10.x, needs a models bump); still broken on dev for non-flow players (squeezelite). Decide on the #6810 backport and a non-flow fix in the shared seek_position overwrite.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the write-up, the analysis holds. server#6810 (on dev and in 2.11.0b10, not in 2.10.13) already covers flow mode: each flow log entry keeps its own seek position, and the tracker and the Sendspin anchor read it there, so the mobile app's built-in player should no longer fall back. The overwrite itself is still on dev, though, and the non-flow path still reads it (`playback_tracker.py` ~L150, `controller.py` ~L1827), so players without flow mode should still show this with repeat on. Did you reproduce it on dev with the Sendspin player, or was that from reading the code?",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Af80421a3-ed3a-4ab5-a1ad-ca6e747734fa%3Adelegate-task%3A490ed4fb-6721-4cbd-acdc-fbc1118e7691",
     "title": "Repro: seek lost when the queue repeats its only item",
     "kind": "repro",
     "at": "2026-11-24 07:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Af80421a3-ed3a-4ab5-a1ad-ca6e747734fa%3Adelegate-task%3A490ed4fb-6721-4cbd-acdc-fbc1118e7691"
    }
   }
@@ -8313,7 +8314,8 @@
   "Sendspin: with 'Allow legacy clients' on, pause ends the stream so the player and queue show idle instead of paused (stable and dev, any Sendspin player; seen in the support#7194 repro).",
   "Lab check: fire two provider calls at once on a provider that needs no account (e.g. ARD get_podcast + podcast_episodes on an uncached item), support#7212.",
   "HEOS: forming an MA sync group over a native HEOS group with the opposite leader can abort with 'leader ... is stuck synced' (support#7046 test, 11-23); MA waits 5 s then gives the ungroup only ~2 s.",
-  "Unbracketed IPv6 URLs from mDNS addresses in wiim (provider.py:202,205), sonos (upnp.py:112, aiosonos utils.py:31) and bose_soundtouch (vendored client) - use helpers.util.format_ip_for_url at each URL build (support#7215 triage); sonos/helpers.py:29 duplicates get_primary_ip_address_from_zeroconf."
+  "Unbracketed IPv6 URLs from mDNS addresses in wiim (provider.py:202,205), sonos (upnp.py:112, aiosonos utils.py:31) and bose_soundtouch (vendored client) - use helpers.util.format_ip_for_url at each URL build (support#7215 triage); sonos/helpers.py:29 duplicates get_primary_ip_address_from_zeroconf.",
+  "Lab check: repeat one on a single long track, seek + skip + pause/resume, assert queue elapsed >= seek target, on a non-flow role (slim-1) as well as a flow role (support#7217)."
  ],
  "milestones": {
   "2.10.5": 34,
