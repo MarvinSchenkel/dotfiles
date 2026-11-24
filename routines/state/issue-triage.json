@@ -8044,10 +8044,9 @@
    "checked": "Dev and 2.10.13: provider.py:58 get_primary_ip_address_from_zeroconf (util.py:1658-1677) falls back to IPv6; provider.py:86 sees a changed IP and builds a new BluesoundPlayer (:113, setup :117); player.py:64 passes the bare IPv6 to pyblu, which builds f'http://{host}:{port}'; multi-zone path provider.py:124 the same. Local repro: unbracketed raises aiohttp.InvalidUrlClientError, which escapes pyblu and update_attributes' except (player.py:378-386); bracketed gives a normal PlayerUnreachableError. Bracketing alone would move the player to an unreachable second interface (grouping also passes IPs, player.py:236). Not a regression; no PR. Old untested branch GoatsAndMonkeys/server@fix-6863-bluesound-ipv6 has the right logic. format_ip_for_url already exists (helpers/util.py:1330, #3235).",
    "plan": "Treat an IPv6-only update for a player known on IPv4 as 'back online' (provider.py:86), keep the IPv4 address; pass format_ip_for_url(ip) to BluosPlayer at player.py:64 and provider.py:124 for truly IPv6-only players; unit test in tests/providers/bluesound/test_discovery.py with an IPv6-only AsyncServiceInfo for a known player. ~15 lines. Same unbracketed-URL pattern in wiim, sonos (+aiosonos) and bose_soundtouch: follow-up.",
    "notes": [
-    "11-24 07:30 run: new issue (Opus subagent triage)."
+    "11-24 07:30 run: new issue (Opus subagent triage).",
+    "11-24 10:05: fix 7215 from you: fix session started (keep IPv4 on an IPv6-only update, format_ip_for_url for pyblu, unit test). Reply draft kept, unposted."
    ],
-   "ask": "input",
-   "effort": 10,
    "regression": false,
    "domains": [
     "bluesound"
@@ -8068,7 +8067,6 @@
      "src": "model"
     }
    ],
-   "action": "Real (code + local exception repro): an IPv6-only mDNS update is treated as an IP change and pyblu gets an unbracketed URL; the error escapes the provider (in #6863 the player stayed unavailable). Small fix: keep the IPv4 address on an IPv6-only update, bracket via format_ip_for_url. Go for a PR? Reply drafted.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for splitting this out, and for the detail. Your reading matches the code on `dev`: when an mDNS update carries only the IPv6 address, the provider treats it as an address change and passes the bare IPv6 address to pyblu, which builds an invalid URL. The request then fails with an error the provider doesn't catch, which is how #6863 ended up with a player that stayed unavailable. We'd rather keep the player on its IPv4 address in that case than switch to the IPv6 one, since BluOS grouping also uses that address. No need for the diagnostics, this log is enough.",
    "badges": [],
    "prs": [],
@@ -8098,6 +8096,13 @@
      "version": "2.11.0b9"
     },
     "checklist": null
+   },
+   "fix_thread": {
+    "id": "mcp:47585361-6219-4505-8ae7-1129d4bb3058",
+    "title": "Fix: Bluesound IPv6-only mDNS update builds an invalid URL (support#7215)",
+    "kind": "fix",
+    "at": "2026-11-24 10:05",
+    "done": false
    }
   },
   {
