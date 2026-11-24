@@ -5339,30 +5339,30 @@
     "pr_draft": false
    },
    "summary": "2.10.12 add-on, single-file chaptered audiobook on the app's Sendspin player in flow mode: every seek plays the right audio, then the queue elapsed drops to ~0 within 0.1 s, so next/previous chapter count from the start of the book. fmunkes asked whether repeat is on and pointed at server#6810.",
-   "action": "Same bug as #7217 (formatBCE's write-up): with repeat on, the repeat preload resets the seek position; mobile-app#1429 confirmed turning repeat off fixes it, and the audiobook UI doesn't show repeat (why the reporter said 'off'). Close as a duplicate of #7217?",
-   "ask": "close-dup",
-   "effort": 2,
+   "action": "Reproduced on the lab (via #7217): with repeat one or repeat all on a single item, seek/skip/resume fall back to the start. Fixed on dev for flow-mode players by #6810 (not on 2.10.x: needs models >=1.1.222, a pin bump or shim); still broken on dev for non-flow players (squeezelite). Decide on the #6810 backport and the non-flow fix in the shared seek_position overwrite.",
+   "ask": "input",
+   "effort": 15,
    "badges": [
     [
      "muted",
-     "#6810 cherry-picks cleanly onto stable (fixes the repeat-all case)",
+     "#6810 needs a models pin bump on 2.10.x",
      "backport?"
     ]
    ],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThis is the same problem as #7217: when repeat is on and the queue holds a single book, Music Assistant prepares the repeat of the same item and that resets the position it reports, so next/previous chapter count from the start. Repeat isn't visible in the audiobook screen of the app, which is why it looked off. Turning repeat off for the queue avoids it for now (confirmed in music-assistant/mobile-app#1429). The fix is tracked in #7217, so I'm closing this one as a duplicate. If it still happens with repeat off, please reopen it.",
    "prs": [
     {
      "url": "https://github.com/music-assistant/server/pull/6810",
-     "label": "server#6810 (teancom, merged 10-14: audiobook position with repeat in flow mode; dev and b9, not 2.10.12)"
+     "label": "server#6810 (teancom, merged 10-14, in 2.11.0b10: fixes the flow-mode case; not on 2.10.x, needs models >=1.1.222)"
     }
    ],
    "fix": "",
-   "checked": "Stable 2.10.12: track_loaded_in_buffer (controller.py:1308) preloads the next item; with repeat on and one item it reloads the same item with seek_position=0 (controller.py:1240), wiping the playing item's seek offset (playback_tracker.py:366). Matches the capture (8066 then 0.0006 s within 0.06 s). Fixed by server#6810 (teancom, merged 10-14, 6d01f93457: seek offset per play-log entry) in dev and 2.11.0b9, not in 2.10.12; cherry-picks cleanly onto stable. Repeat on is unconfirmed (fmunkes asked). | Repro (hw, 11-17, lab Sendspin player, flow mode, 6-chapter m4b): stable 2.10.12 with repeat all resets elapsed 150 -> 0.25 within 0.3 s of a seek; clean with repeat off; dev clean in both modes (#6810).",
-   "plan": "Wait for the reporter's repeat answer. Backport #6810 to 2.10.x is a clean pick, your call at cherry-pick time.",
+   "checked": "Stable 2.10.12: track_loaded_in_buffer (controller.py:1308) preloads the next item; with repeat on and one item it reloads the same item with seek_position=0 (controller.py:1240), wiping the playing item's seek offset (playback_tracker.py:366). Matches the capture (8066 then 0.0006 s within 0.06 s). Fixed by server#6810 (teancom, merged 10-14, 6d01f93457: seek offset per play-log entry) in dev and 2.11.0b9, not in 2.10.12; cherry-picks cleanly onto stable. Repeat on is unconfirmed (fmunkes asked). | Repro (hw, 11-17, lab Sendspin player, flow mode, 6-chapter m4b): stable 2.10.12 with repeat all resets elapsed 150 -> 0.25 within 0.3 s of a seek; clean with repeat off; dev clean in both modes (#6810). | From #7217 (formatBCE's write-up, closed here as its duplicate): Dev: _get_next_index (queue_loader.py:639) returns the current index for repeat one / single-item repeat all; load_next_queue_item (controller.py:1943-1946) reloads the same QueueItem with seek 0; get_stream_details reuses queue_item.streamdetails (audio.py:4124-4140) and sets seek_position=0 (audio.py:4238) ~1 s into every stream via _preload_next_item (stream_feeder.py:384-420). Flow mode fixed on dev by server#6810 (per-entry seek_position, audio.py:3125-3128, playback_tracker.py:432-436, sendspin/player.py:3096; in b10, not in 2.10.13). Non-flow still reads the overwritten value (playback_tracker.py:144-152, controller.py:1825-1828, resume_pos controller.py:1123), code reading only; #6810's non-flow test mocks get_stream_details. #6810 picks cleanly except a test, but PlayLogEntry.seek_position needs models >=1.1.222 (stable pins 1.1.205). Same bug as #7135's repeat case (mobile-app#1429 confirmed repeat off fixes it); plausibly #7194. Lab repro (11-24, 900 s track, seek 300 / skip +30 / pause-resume): stable 2.10.13 Sendspin resets with repeat one and repeat all (elapsed 0.3-9 s after the seek, resume_pos 6 instead of ~344), repeat off correct; dev Sendspin and DLNA (flow) correct in all modes; dev squeezelite (non-flow) still resets with repeat one and all.",
+   "plan": "Two calls: backport #6810 to 2.10.x (needs a models pin bump or a shim), and the non-flow fix on dev (don't let the repeat preload change the playing item's seek_position, or track the play's seek offset outside the shared StreamDetails; an existing test's expectation shifts).",
    "diff": "",
    "waiting_on": null,
    "regression": false,
    "domains": [
+    "player_queues",
     "sendspin"
    ],
    "repro": "hw",
@@ -5372,15 +5372,11 @@
     "11-17 repro: hw on stable with repeat all only, fixed on dev. Card stays in dev; #6810 cherry-picks cleanly (muted backport?).",
     "11-17 08:30 run: zakpatat: repeat is not on (audiobooks don't show a repeat option for them). OzGav relayed fmunkes's question first. Conflicts with the lab repro (only repeat all on 2.10.12), so the card goes to norepro with a 'what differs' draft for you; it doesn't auto-post outside info.",
     "11-23 14:30 run: bwjohnson207 (12:35-13:14 UTC): same issue, only on the Android mobile app, web works; opened music-assistant/mobile-app#1429 after OzGav pointed them there. Points at the app client, as our lab found no reset with repeat off.",
-    "11-24 07:30 run: #7217 (formatBCE) has the root cause; same bug as this card's repeat case. Switched to close-dup with a closing comment; old web-vs-app reply-info draft replaced."
+    "11-24 07:30 run: #7217 (formatBCE) has the root cause; same bug as this card's repeat case. Switched to close-dup with a closing comment; old web-vs-app reply-info draft replaced.",
+    "11-24 08:45: duplicate flipped on your call: the older #7135 is the original. Took over #7217's repro findings (stable Sendspin resets with repeat one/all; dev fine in flow mode, squeezelite still resets), its plan and its input ask (#6810 backport + non-flow fix). The #7217 write-up is appended to repros/support-7135.md. Closing-comment draft dropped."
    ],
-   "fix_owner": "contributor",
+   "fix_owner": "ours",
    "links": [
-    {
-     "id": "music-assistant/server#6810",
-     "rel": "fixes",
-     "src": "model"
-    },
     {
      "id": "music-assistant/mobile-app#1429",
      "rel": "related",
@@ -5392,8 +5388,13 @@
      "src": "model"
     },
     {
+     "id": "music-assistant/server#6810",
+     "rel": "related",
+     "src": "model"
+    },
+    {
      "id": "music-assistant/support#7217",
-     "rel": "duplicate_of",
+     "rel": "related",
      "src": "model"
     }
    ],
@@ -5441,7 +5442,8 @@
      "version": "2.10.12"
     },
     "checklist": null
-   }
+   },
+   "fix_size": "M"
   },
   {
    "n": 179557,
@@ -8228,10 +8230,11 @@
    "notes": [
     "11-24 07:30 run: new issue (Opus subagent triage).",
     "11-24 07:30 run: repro session started.",
-    "11-24 07:30 repro final: hw on stable (Sendspin) and on dev for non-flow squeezelite; dev flow players fine. Write-up in repros/support-7217.md."
+    "11-24 07:30 repro final: hw on stable (Sendspin) and on dev for non-flow squeezelite; dev flow players fine. Write-up in repros/support-7217.md.",
+    "11-24 08:45: flipped on your call: #7217 is the duplicate of the older #7135. Repro findings and the input ask moved to #7135; this card closes with a comment pointing there."
    ],
-   "ask": "input",
-   "effort": 15,
+   "ask": "close-dup",
+   "effort": 2,
    "regression": false,
    "domains": [
     "player_queues",
@@ -8242,11 +8245,6 @@
    "fix_owner": "ours",
    "links": [
     {
-     "id": "music-assistant/support#7135",
-     "rel": "related",
-     "src": "model"
-    },
-    {
      "id": "music-assistant/support#7194",
      "rel": "related",
      "src": "model"
@@ -8254,6 +8252,11 @@
     {
      "id": "music-assistant/mobile-app#1429",
      "rel": "related",
+     "src": "model"
+    },
+    {
+     "id": "music-assistant/support#7135",
+     "rel": "duplicate_of",
      "src": "model"
     }
    ],
@@ -8263,15 +8266,9 @@
      "label": "server#6810 (merged 10-14, in 2.11.0b10: fixes the flow-mode case; not on 2.10.x, needs models >=1.1.222)"
     }
    ],
-   "badges": [
-    [
-     "muted",
-     "#6810 needs a models pin bump on 2.10.x",
-     "backport?"
-    ]
-   ],
-   "action": "Reproduced on the lab: with repeat on, seek/skip/resume fall back to the start. Fixed on dev for flow-mode players by #6810 (not on 2.10.x, needs a models bump); still broken on dev for non-flow players (squeezelite). Decide on the #6810 backport and a non-flow fix in the shared seek_position overwrite.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the write-up, the analysis holds. server#6810 (on dev and in 2.11.0b10, not in 2.10.13) already covers flow mode: each flow log entry keeps its own seek position, and the tracker and the Sendspin anchor read it there, so the mobile app's built-in player should no longer fall back. The overwrite itself is still on dev, though, and the non-flow path still reads it (`playback_tracker.py` ~L150, `controller.py` ~L1827), so players without flow mode should still show this with repeat on. Did you reproduce it on dev with the Sendspin player, or was that from reading the code?",
+   "badges": [],
+   "action": "Same bug as the older #7135: with repeat one or repeat all on a single item, the repeat preload overwrites the playing item's seek position, so the reported position falls back to 0 (lab-reproduced on both). Close #7217 as a duplicate of #7135; the findings and the input ask now live on #7135.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the thorough analysis, it pinned this down. It's the same bug as #7135, so I'm closing this one as a duplicate and tracking it there. server#6810 fixes the flow-mode case (the mobile app's Sendspin player) in 2.11.0b10, but it isn't in 2.10.x, and players without flow mode still lose the position on dev; your findings are carried over to #7135. If it still happens once a fix ships, please reopen.",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Af80421a3-ed3a-4ab5-a1ad-ca6e747734fa%3Adelegate-task%3A490ed4fb-6721-4cbd-acdc-fbc1118e7691",
     "title": "Repro: seek lost when the queue repeats its only item",
