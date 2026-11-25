@@ -80,6 +80,7 @@ A fix thread replaces the old chip session. Call `t3_thread_launch` with:
 
 - `title`: "Fix: <short card title>"
 - `workspaceStrategy`: `{"type": "root"}`
+- `modelSelection`: `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`
 - `message`: tell the thread to work inside `/Users/marvin/git/music-assistant/server`, fetch origin and
   create a Claude worktree there before touching code, with EnterWorktree or
   `git worktree add .claude/worktrees/<slug> -b fix/<slug> origin/dev`, then start with the gogogo skill

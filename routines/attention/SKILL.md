@@ -100,7 +100,7 @@ Command words per routine, from their "Replies" sections:
 
 | routine | words |
 |---|---|
-| pr-review | `post`, `fix`, `approve`, `chip`, `prompt`, `show`, `review`, `skip`, `unskip`, `render` |
+| pr-review | `post`, `fix`, `approve`, `chip`, `discuss`, `prompt`, `show`, `review`, `skip`, `unskip`, `render` |
 | issue-triage | `reply`, `edit`, `book`, `answer`, `fix`, `repro`, `discuss`, `release`, `done`, `drop` |
 | security-inbox | `close`, `dismiss`, `fix`, `draft` |
 | lab-deep | `investigate`, `known` |
@@ -137,12 +137,12 @@ if any, shows under See also.
 
 When Marvin asks for a chip, a fix, a repro or a look at a row:
 
-- When the owner has its own launch command, forward that command: `chip <pr>` (pr-review), `fix`,
+- When the owner has its own launch command, forward that command: `chip <pr>` or `discuss <pr>` (pr-review), `fix`,
   `repro` or `discuss` (issue-triage), `fix` (security-inbox, triage-ma-nightly), `investigate`
   (lab-deep). The routine's launch carries its card context.
 - A `github` or `release` member has no card, so launch here: `t3_thread_launch` with
   `workspaceStrategy` `{"type":"root"}`, `modelSelection`
-  `{"instanceId":"claudeAgent","model":"claude-opus-5-5"}` and title "Fix: <short title>". The message
+  `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}` and title "Fix: <short title>". The message
   tells the thread to work inside `/Users/marvin/git/music-assistant/<repo>`, create a Claude worktree
   there with `EnterWorktree` or `git worktree add .claude/worktrees/<slug> -b fix/<slug> origin/dev`
   (frontend and docs branch off `origin/main`), and, for coding work, to invoke `/gogogo` first. It

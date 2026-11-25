@@ -85,6 +85,14 @@ def test_expanded_row_has_the_commands_of_every_member_and_the_queue_keeps_its_s
     assert [q["id"] for q in build.queue(rows, "pr-review")] == [carded.id]
 
 
+def test_a_lab_red_has_the_lab_routines_commands() -> None:
+    red = Ask(id="lab:deep/test_streams.py::test_pause[snap-1]", kind="lab", src="lab-deep", title="t", url="u",
+              action="investigate")
+    html = build.render([_row(red)], _meta({}))
+    assert 'data-cmd="investigate lab:deep/test_streams.py::test_pause[snap-1]"' in html
+    assert 'data-cmd="known lab:deep/test_streams.py::test_pause[snap-1]"' in html
+
+
 def test_a_done_mark_crosses_the_row_out_and_leaves_the_budget() -> None:
     ask = Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post",
               last_activity=NOW - timedelta(hours=1))

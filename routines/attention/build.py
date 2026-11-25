@@ -43,13 +43,13 @@ TIER_NOTES = {
 }
 # Copy chips per source, in the owning routine's reply grammar; an action entry replaces the source's list.
 SOURCE_COMMANDS = {
-    "pr-review": ("show {r}", "review {r}", "chip {r}"),
+    "pr-review": ("show {r}", "review {r}", "chip {r}", "discuss {r}"),
     "issue-triage": ("fix {r}", "repro {r}", "discuss {r}", "done {r}"),
     "security-inbox": ("fix {r}", "draft {r}"),
+    "lab-deep": ("investigate {r}", "known {r}"),
 }
 ACTION_COMMANDS = {
-    ("pr-review", "approve"): ("approve {r}", "show {r}"),
-    ("issue-triage", "post"): ("done {r}",),
+    ("pr-review", "approve"): ("approve {r}", "show {r}", "discuss {r}"),
     **{(source, "question"): ("{r}",) for source in collect.SOURCES},  # the row id opens the answer popup
 }
 

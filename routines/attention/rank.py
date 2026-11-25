@@ -146,6 +146,8 @@ class Ask:
     pr: PRFacts | None = None
     flagged: bool | None = None  # pr-review card: the routine marks it for Marvin; None without a card
     checked_at: datetime | None = None  # pr-review card: when the routine last looked
+    confirmed: dict | None = None  # pr-review card: {"who", "issue"} of the reporter who confirmed the fix
+    backport: bool | None = None  # pr-review card: backport recommendation; None without one or with the label on
     size: str | None = None  # S | M | L | XL
     impact_high: bool = False
     regression_stable: bool = False
@@ -217,6 +219,8 @@ def gate(ask: Ask, now: datetime) -> bool:
     """True when it is Marvin's turn on the ask. Snoozes are not checked here."""
     if not ask.open or ask.waiting_on is not None:
         return False
+    if ask.confirmed:
+        return True  # a reporter-confirmed fix is his to merge, draft or not
     if ask.pr is not None:
         return _pr_turn(ask)
     if ask.kind == "advisory":
@@ -262,6 +266,8 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
         return Tier.ACT, "due"
     if any(ask.regression_stable for ask in cluster):
         return Tier.ACT, "regression"
+    if act.confirmed:
+        return Tier.ACT, "confirmed"
     if act.action == "investigate":
         return Tier.ACT, "lab_red"
     if act.action == "close_duplicate" and act.kind in ISSUE_KINDS:
@@ -347,6 +353,8 @@ def reason(row: Row, now: datetime) -> str:
             return "dev regression in the lab"
         case "duplicate":
             return "possible duplicate, check and close"
+        case "confirmed":
+            return f"{act.confirmed['who']} confirmed the fix on {act.confirmed['issue']}"
         case "quick_answer":
             return f"{waits}, quick answer"
         case "small_fix":
@@ -388,6 +396,8 @@ def effort_of(ask: Ask) -> int:
 def _checked_action(ask: Ask) -> str:
     """Action corrected by PR facts: own PRs by readiness, no merge when not ready, no approval over an open thread."""
     pr = ask.pr
+    if ask.confirmed and (pr is None or (pr.ci != "red" and not pr.unresolved_threads and pr.merge_state != "DIRTY")):
+        return "merge"  # pr-review flips a confirmed draft and asks Bot-MArley, so what is left is the merge
     if pr is None:
         return ask.action
     if pr.own:
@@ -449,10 +459,10 @@ def _root(parent: dict[str, str], id: str) -> str:
     return id
 
 
-def _act_on_rank(ask: Ask) -> tuple[int, bool, int]:
-    """Act-on preference: PR, then canonical advisory, then the rest; the larger step among equals."""
+def _act_on_rank(ask: Ask) -> tuple[int, bool, bool, int]:
+    """Act-on preference: PR (a reporter-confirmed one first), then canonical advisory, then the rest; the larger step among equals."""
     kind_rank = {"pr": 0, "advisory": 1}.get(ask.kind, 2)
-    return kind_rank, any(link["rel"] == "duplicate_of" for link in ask.links), -effort_of(ask)
+    return kind_rank, ask.confirmed is None, any(link["rel"] == "duplicate_of" for link in ask.links), -effort_of(ask)
 
 
 def _row(cluster: list[Ask], now: datetime) -> Row:
@@ -492,6 +502,8 @@ def _sentence(cluster: list[Ask]) -> str:
     resolves = [short_id(ask.id) for ask in cluster[1:] if ask.kind != "pr"]
     if act.kind == "pr" and resolves:
         text += f", it resolves {', '.join(resolves)}"
+    if act.action == "merge" and act.backport is not None:
+        text += "; add the backport label" if act.backport else "; no backport"
     return text
 
 

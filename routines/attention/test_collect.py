@@ -6,6 +6,7 @@ import pytest
 
 import build
 import collect
+import gh_sync
 import rank
 from rank import ME, Tier
 
@@ -64,6 +65,24 @@ def test_pr_card_with_facts_falls_back_to_rereview_and_skips_the_backport() -> N
     ask = asks[0]
     assert (ask.action, ask.who_waits, ask.size) == ("rereview", "alice", "S")
     assert ask.detail_url == "http://127.0.0.1:8765/pr-review.html#pr-server-90002"
+
+
+def test_a_reporter_confirmed_own_draft_is_an_act_merge_row_that_takes_in_its_issue() -> None:
+    reply = {"issue": "support#90001", "author": "bob", "at": "2026-11-09T00:00:00Z", "verdict": "confirmed"}
+    draft = pr_facts(author=ME, draft=True, review_decision="REVIEW_REQUIRED", merge_state="BLOCKED", other_last=None)
+    issue = collect.issue_ask(issue_card(reply="Thanks!"))
+    confirmed = card(status="attention", reporter_reply=reply, backport={"rec": True, "why": "bugfix"})
+    [pr] = collect.pr_review_asks({"prs": [confirmed]}, {"prs": {PR: draft}})
+    [row] = rank.rank([pr, issue], NOW)
+    assert (row.tier, row.action) == (Tier.ACT, "Merge server#90002, it resolves support#90001; add the backport label")
+    [labelled] = collect.pr_review_asks({"prs": [confirmed]}, {"prs": {PR: draft | {"labels": [gh_sync.BACKPORT_LABEL]}}})
+    assert labelled.backport is None  # the label is already on, nothing to suggest
+    assert rank.reason(row, NOW) == "bob confirmed the fix on support#90001"
+    [red] = collect.pr_review_asks({"prs": [card(reporter_reply=reply)]}, {"prs": {PR: draft | {"ci": "red"}}})
+    [red_row] = rank.rank([red], NOW)
+    assert red_row.tier is Tier.ACT and not red_row.action.startswith("Merge")  # red CI comes before the merge
+    [broken] = collect.pr_review_asks({"prs": [card(reporter_reply=reply | {"verdict": "broken"})]}, {"prs": {PR: draft}})
+    assert broken.confirmed is None and not rank.gate(broken, NOW)
 
 
 def test_unflagged_pr_card_is_off_although_the_author_pushed_after_his_review() -> None:

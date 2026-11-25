@@ -167,7 +167,9 @@ issue; a PR that fixes part of it stays `related`. Never link an advisory id.
 
 Duplicates. When an issue reports the same bug as another issue, open or closed, with the same cause and
 not only the same symptom, set `ask` `close-dup` with `effort` 2 instead of a reply ask, and link the
-original as `duplicate_of`. Issues only, never a discussion. `col` is the outcome of the original. Say in
+original as `duplicate_of`. The original is always the older issue, so the newer one is the card that
+closes, even when it has the better write-up or the repro; move its findings and open asks onto the
+original's card. Issues only, never a discussion. `col` is the outcome of the original. Say in
 `action` what makes it the same bug, since Marvin checks that before he closes. Draft the closing comment
 in `reply`: name the original; when its fix is released, name the release and ask them to update; when it
 is still open, say it is tracked there; and ask them to reopen when it still happens on that release. The
@@ -183,7 +185,7 @@ A real repro takes longer than a run, so the run hands each attempt to a repro s
   `repro_try` `queued`, oldest first. An issue over the cap gets `repro_try` `queued`. Skip a card with a
   `fix_thread` that is not `done`: a card holds one session at a time.
 - Start a session with `delegate_task`: `mode` `async`, `role` `test`, `target`
-  `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5"}`, title `Repro: <short issue title>`.
+  `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`, title `Repro: <short issue title>`.
   The child sees none of this thread, so the task tells it to read
   `~/git/dotfiles/routines/issue-triage/REPRO.md` first and carries the URL and title of the issue or
   discussion and the card's summary, area, domains, checked and plan.
@@ -407,7 +409,7 @@ filtered and opened: `[#6823](http://127.0.0.1:8765/issue-triage.html?q=6823#c-6
 ## Replies
 
 Every session launched from this thread or the board (fix, repro, discussion) runs on Marvin's main Claude
-account: pass `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5"}` to
+account: pass `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}` to
 `t3_thread_launch`. Never let it inherit this routine's `claudeAgent_claude_2` instance. The repro
 sessions a run starts on its own use `delegate_task` with the same account and model, see "Reproduction
 rules".
@@ -436,7 +438,7 @@ that repo.
 - `answer <pr>`: post the card's drafted `review_replies` for that PR with
   `addPullRequestReviewThreadReply`, then resolve each thread with `resolveReviewThread`.
 - `fix <n>` or `fix <n> <extra instructions>`: start a fix session. Call `t3_thread_launch` with
-  `workspaceStrategy` `{"type":"root"}`, `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5"}`, title `Fix: <short issue title>`, and a message that tells the
+  `workspaceStrategy` `{"type":"root"}`, `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`, title `Fix: <short issue title>`, and a message that tells the
   thread to:
   - work inside `/Users/marvin/git/music-assistant/server`, or the repo the issue belongs to;
   - create a Claude worktree there with EnterWorktree, or

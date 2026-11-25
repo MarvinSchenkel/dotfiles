@@ -84,7 +84,8 @@ sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC 
 summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
 remove that question and run the attention build with `--source triage-ma-nightly --handled`.
 
-- `fix <id>`: launch a thread with `t3_thread_launch`, workspaceStrategy `{"type":"root"}`, title
+- `fix <id>`: launch a thread with `t3_thread_launch`, workspaceStrategy `{"type":"root"}`, modelSelection
+  `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`, title
   "Fix: <finding title>". T3 cannot make worktrees for this project because the workspace root is not a
   git repo, so the message tells the new thread to work inside `/Users/marvin/git/music-assistant/server`,
   create a Claude worktree there (`EnterWorktree`, or `git worktree add .claude/worktrees/<slug> -b

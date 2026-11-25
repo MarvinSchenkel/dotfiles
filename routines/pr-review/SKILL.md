@@ -38,6 +38,7 @@ Repositories to monitor:
 - https://github.com/music-assistant/home-assistant-addon
 - https://github.com/music-assistant/aioslimproto
 - https://github.com/music-assistant/aiosonos
+- https://github.com/music-assistant/community-catalog
 
 Drafts are not reviewed. They stay in the report with the draft badge: a PR that goes back to draft keeps
 its last review, and a new draft is carded unreviewed. Marvin's own drafts matter for the reporter
@@ -121,11 +122,18 @@ Code state:
 
 Backport:
 
-- PRs that are ready to merge or auto-approved carry `backport: {rec, why}`. We backport bugfixes that can
+- PRs that are ready to merge, auto-approved or carry a `confirmed` reporter verdict (existing ones
+  included) have `backport: {rec, why}`, with `rec` a JSON `true` or `false`, never a string. The attention
+  page words a merge row with it. When the `backport-to-stable` label is added or removed on the PR, set
+  `rec` to match. We backport bugfixes that can
   be cherry-picked to stable cleanly or almost cleanly. Judge it from the labels, whether the touched files
   exist on `origin/stable`, and whether the fix is already in the stable backport bot PR.
 - Dry-run it with `git merge-tree --write-tree --merge-base $(git merge-base origin/dev <head>)
   origin/stable <head>`. Never cherry-pick in the main checkout.
+- A conflict alone is not a no. Read the conflicting hunks: when they only touch import blocks or context
+  that dev changed around the fix, and every logic hunk applies, it is almost clean. Set `rec` true and say
+  in `why` that it needs a hand pick and what to resolve. Recommend no only when the bug is not on stable
+  or the fix depends on dev-only code and would need a rewrite.
 
 Tooling:
 
@@ -262,9 +270,20 @@ For every open PR authored by MarvinSchenkel, drafts included, find the support 
 PR body and comments, for example music-assistant/support#N. Each run, check those issues for a non-bot
 comment posted after Marvin's last comment there. If you find one, mark the PR as needs my attention with
 `attention_since` set to that comment's time, and add a short summary of the reply to the PR's
-`reporter_reply`. Say it in the run summary too, for example "reporter confirmed the fix" or "reporter
-reports a new problem". When Marvin asked for a test and nobody has replied after 7 days, mention it in
-the run summary. Track this per PR in `support`.
+`reporter_reply`, with `issue` as the short id (`support#6948`). Set its `verdict`: `confirmed` when the
+reporter ran this PR's change (a PR build, the dev branch with it, or the same patch applied locally) and
+the problem is gone, `broken` when it is still there or the change broke something else, `other` for
+anything else, a reply without a test result included. A later reply replaces `reporter_reply`, except
+that a `confirmed` one is only replaced by a `broken` one, from any linked issue, and a `broken` one only
+by a later reply on the same issue. The attention page puts
+a `confirmed` PR in Act as a merge, draft or not. Say it in the run summary too, for example "reporter
+confirmed the fix" or "reporter reports a new problem". When Marvin asked for a test and nobody has
+replied after 7 days, mention it in the run summary. Track this per PR in `support`.
+
+Every draft whose verdict is `confirmed`, a backfilled one included, gets marked ready for review
+(`gh pr ready <n> -R <repo>`) and a `@Bot-MArley review` comment, once per head, setting
+`marley.recheck_head`. Marvin allowed both on 2026-11-23. Clear the `snooze` of every card whose verdict
+turns `confirmed`, draft or not, so the merge row shows. Merging stays his.
 
 ## Auto approval
 
@@ -395,8 +414,8 @@ page shows. One reply can hold several commands, for example `post 7045 f1 f3, a
   `pushed: {at, sha}` on the suggested fix.
 - `approve <pr>`: approve with a short thank-you to the author and the NOTE line, then turn auto-merge on
   as in auto approval. Not possible on Marvin's own PRs; say so.
-- `chip <pr>`: start a fix session. Call `t3_thread_launch` with workspaceStrategy `{"type":"root"}` and
-  title "Fix: <short PR title>". T3 cannot make worktrees for this project because the workspace root is
+- `chip <pr>`: start a fix session. Call `t3_thread_launch` with workspaceStrategy `{"type":"root"}`,
+  modelSelection `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}` and title "Fix: <short PR title>". T3 cannot make worktrees for this project because the workspace root is
   not a git repo, so the message tells the new thread to work inside
   `/Users/marvin/git/music-assistant/server`, or the PR's own repo next to it, create a Claude worktree
   there with `EnterWorktree` or `git worktree add .claude/worktrees/<slug> -b fix/<slug> origin/dev`, and
@@ -404,6 +423,10 @@ page shows. One reply can hold several commands, for example `post 7045 f1 f3, a
   `refs/remotes/pr/N` in place of `origin/dev`. The message carries the PR number and URL, the head sha, the
   findings and the PR's prepared `prompt`. Link the launched thread in your reply and record it in
   `fix_thread`.
+- `discuss <pr> [text]`: start a discussion session the same way as `chip`, titled "Discuss: <short PR
+  title>", with the same PR context plus Marvin's text. The session explains the problem the PR solves,
+  judges whether the change fits that problem, changes no code and posts nothing. Link it in your reply
+  and record it in `fix_thread`.
 - `prompt <pr>`: print the prepared prompt in a code block.
 - `show <pr>`: print the full review in chat: tldr, summary, findings with their bodies and the patch.
 - `review <pr>`: review the PR again now with the full workflow above.
@@ -466,7 +489,8 @@ remove that question and run the attention build with `--source pr-review --hand
       "auto_approved": { "at": "2026-10-21 07:20 CEST", "note": "" },
       "author_replied": { "at": "", "url": "", "summary": "" },
       "needs_reply": { "at": "", "who": "", "url": "", "summary": "" },
-      "reporter_reply": { "issue": "support#6731", "author": "", "at": "", "url": "", "summary": "" },
+      "reporter_reply": { "issue": "support#6731", "author": "", "at": "", "url": "", "summary": "",
+                          "verdict": "confirmed | broken | other" },
       "support": [ { "issue": "support#6731", "my_last_comment_at": "", "test_asked_at": "" } ],
       "fix_thread": "link to the launched thread",
       "action": "reply | approve | merge | decide | review | rereview", "effort": 10,

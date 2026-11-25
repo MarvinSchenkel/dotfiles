@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import gh_sync
 import rank
 from rank import ME, Ask, PRFacts
 
@@ -151,6 +152,9 @@ def pr_ask(id: str, facts: dict | None, card: dict | None = None, src: str = "pr
     my_last = _time((facts.get("my_last") or {}).get("at"))
     other_last = _time((facts.get("other_last") or {}).get("at"))
     repo, number = id.split("#")
+    confirmed = _confirmed(card)
+    # The confirmed issue joins the PR's row instead of standing alone or in the drafted replies batch.
+    fixes = [{"id": f"{ORG}/{confirmed['issue']}", "rel": "fixes", "src": "pr-review"}] if confirmed else []
     return Ask(
         id=id, kind="pr", src=src, title=card.get("title") or facts.get("title", ""),
         url=card.get("url") or facts.get("url", ""), action=card.get("action") or _pr_action(pr, facts, needs),
@@ -161,8 +165,9 @@ def pr_ask(id: str, facts: dict | None, card: dict | None = None, src: str = "pr
         last_activity=max((t for t in (my_last, other_last) if t), default=None),
         open=facts.get("state", "OPEN") == "OPEN", pr=pr, size=card.get("size"),
         draft_reply=_unposted_draft(card.get("preread")),
-        links=list(card.get("links") or []) + list(facts.get("links") or []),
-        snooze=_card_snooze(card.get("snooze"), facts),
+        links=list(card.get("links") or []) + list(facts.get("links") or []) + fixes,
+        snooze=_card_snooze(card.get("snooze"), facts), confirmed=confirmed,
+        backport=_backport_rec(card, facts),
     )
 
 
@@ -418,6 +423,23 @@ def _pr_action(pr: PRFacts | None, facts: dict, needs: dict) -> str:
     if (pr and pr.question_for_me) or (pr is None and needs):
         return "reply"
     return "rereview" if ME in facts.get("reviews", {}) else "review"
+
+
+def _confirmed(card: dict) -> dict | None:
+    """Reporter and short issue id of a reporter reply that confirms the fix, else None."""
+    reply = card.get("reporter_reply") or {}
+    if reply.get("verdict") != "confirmed":
+        return None
+    return {"who": reply.get("author") or "the reporter", "issue": reply["issue"]}
+
+
+def _backport_rec(card: dict, facts: dict) -> bool | None:
+    """The card's backport recommendation, None when it has none or the label is already on."""
+    rec = (card.get("backport") or {}).get("rec")
+    # Older cards hold strings like "no"; only a boolean is a recommendation.
+    if gh_sync.BACKPORT_LABEL in facts.get("labels", []) or not isinstance(rec, bool):
+        return None
+    return rec
 
 
 def _card_snooze(snooze: dict | None, facts: dict) -> dict | None:
