@@ -2367,7 +2367,7 @@
     "pr_draft": false
    },
    "summary": "dentedbread (#6658/#6895, same NP5 now on DLNA), 2.11.0b8 Docker: tracks jump within ('needle jumping a groove') on about half of tracks, Emby and streaming; DLNA only. 3 diagnostics with verbose DLNA + streams.",
-   "action": "",
+   "action": "NP5 drops the connection every 7-16 min and asks to resume by byte; MA can't, so it restarts (the stop). Jumps with the toggle on were all on b8's 3 s pacing; b9+ sends 10 s ahead, so they may be gone. Reply asks to turn the toggle back on and retest on the nightly; if clean, a small Primare default.",
    "badges": [
     [
      "info",
@@ -2375,11 +2375,11 @@
      "waiting"
     ]
    ],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, these logs show the stop clearly. Without a fixed content length the NP5 drops the connection by itself every 7 to 16 minutes, mid-track and at no fixed size or time. It then asks to continue from the exact byte it had. MA can't continue a live stream from a byte offset, so it restarts playback where you were, and that restart is the short stop you hear.\n\nThe jumps you had with the setting on were all logged on 2.11.0b8. Since b9 MA sends audio with a much larger head start (10 s instead of 3 s), so those jumps may be gone too.\n\nCould you turn \"Requires a fixed content length\" back on (Settings > Players > Primare NP5 > Output Protocol(s) > DLNA > Show advanced settings) and play a few albums on this nightly? Let us know if the jumps come back, ideally with a diagnostics file saved right after one.",
    "prs": [],
    "fix": "",
-   "checked": "Same player id as #6658/#6895; Cast provider now disabled, so the 'last nightlies' timing likely matches the switch to DLNA. Server side clean: one HEAD + GET per track, one uninterrupted flow, no re-requests/Range/ffmpeg errors, streamed seconds = track length. Player is on HTTP profile 3 (forced_content_length, 12 h fake length) while DLNA default is profile 2 (per-player override, likely left from Cast troubleshooting). Flow pacing NEAR_REALTIME (1.01, 3 s burst) since #6584, so the NP5 holds ~3-11 s (hypothesis, unverified). #7306 not involved (flow path). Side finding: at queue end the player is 10.5-11.7 s behind but the connection closes after 8 s; on 3 of 4 ends it closed 1.6-2.9 s early, the NP5 re-requested with Range and was denied 'already streamed to the end', same mechanism as #6658 on DLNA. Lab DLNA check (position vs wall clock to queue end on profile 3) would catch the lead-out cut.",
-   "plan": "Info: switch the NP5's DLNA HTTP profile to 2 and retest. Pass the DLNA lead-out finding to GoatsAndMonkeys (#6658). Keep the tone neutral (reporter irritated after OzGav's #6658 reply).",
+   "checked": "Same player id as #6658/#6895; Cast provider now disabled, so the 'last nightlies' timing likely matches the switch to DLNA. Server side clean: one HEAD + GET per track, one uninterrupted flow, no re-requests/Range/ffmpeg errors, streamed seconds = track length. Player is on HTTP profile 3 (forced_content_length, 12 h fake length) while DLNA default is profile 2 (per-player override, likely left from Cast troubleshooting). Flow pacing NEAR_REALTIME (1.01, 3 s burst) since #6584, so the NP5 holds ~3-11 s (hypothesis, unverified). #7306 not involved (flow path). Side finding: at queue end the player is 10.5-11.7 s behind but the connection closes after 8 s; on 3 of 4 ends it closed 1.6-2.9 s early, the NP5 re-requested with Range and was denied 'already streamed to the end', same mechanism as #6658 on DLNA. Lab DLNA check (position vs wall clock to queue end on profile 3) would catch the lead-out cut. 11-25 analysis (nightly 2.11.0.dev2026112403 2aa5b4bc, 10 attachments in /tmp/it-run/6970b/): toggle off, the NP5 (stagefright HTTP stack) resets the TCP connection every 7-16 min mid-track (50-110 MB, no DLNA event before), then ~2.9 s later re-GETs the same URL with Range from the byte it holds (21 KB short of what MA sent); MA answers 416 and restarts at the estimated position (controller.py:1625-1638 -> player_queues/controller.py:2257), the audible stop. Server was 10.0 s ahead (REALTIME pacing since #7559/b9), never stalled. Toggle on: no mid-track requests at all, so jumps happen inside the NP5; all toggle-on logs were on b8's 3 s cushion, so the pacing change may have fixed the jumps (confounded with the 12 h fake length). Queue-end lead-out cut from the earlier side finding is fixed on this build (play-out hold up to 300 s).",
+   "plan": "Retest with the toggle back on on the nightly. If clean: per-model DLNA default (dlna/player.py:252-254 returns CONF_ENTRY_REQUIRES_FIXED_CONTENT_LENGTH_DEFAULT_ENABLED for Primare; ~10 lines + test, like Bluesound). If jumps return: flow off + toggle on gives each track a real length (needs SetNextAVTransportURI). Only MA-side fix without a length: answer a tail Range (park ~2 MB of encoded tail, 206 instead of 416), M ~150 lines, your call (memory says no Range support). Unit test or lab check: client resets and re-GETs with Range, exercises the 416-and-restart path.",
    "diff": "",
    "waiting_on": null,
    "notes": [
@@ -2388,7 +2388,8 @@
     "11-24 15:48 sync: you posted from the board (https://github.com/music-assistant/support/issues/6970#issuecomment-7134990690)",
     "11-24 16:30 run: dentedbread: enabled that option for another playback issue earlier, will disable it and report back.",
     "11-25 07:30 run: dentedbread had turned on 'Requires a fixed content length' because long tracks stopped/restarted; with it off, no skips so far but wants to test longer. Two diagnostics attached.",
-    "11-25 12:30 run: dentedbread (10:59 UTC): with the fixed content length off, no in-track jumps, but playback stops and restarts almost immediately, as often as the jumps were; that's why they had enabled it. Two more diagnostics. Sent to an analysis agent."
+    "11-25 12:30 run: dentedbread (10:59 UTC): with the fixed content length off, no in-track jumps, but playback stops and restarts almost immediately, as often as the jumps were; that's why they had enabled it. Two more diagnostics. Sent to an analysis agent.",
+    "11-25 13:10: analysis done (Opus): NP5 stagefright resets + Range resume; jumps possibly fixed by b9 pacing. Retest ask drafted (reporter wrote last; info-type ask, card col info)."
    ],
    "milestone": null,
    "sync": {
@@ -2422,8 +2423,9 @@
    "domains": [
     "dlna"
    ],
-   "effort": 10,
-   "links": []
+   "effort": 5,
+   "links": [],
+   "ask": "reply-info"
   },
   {
    "n": 6974,
