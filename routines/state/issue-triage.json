@@ -7912,19 +7912,20 @@
     "pr_draft": false
    },
    "summary": "skandalfo, 2.10.13 Docker (bgutil 2.0.2): since 11-24 most YTM tracks won't play; reconfiguring with a fresh cookie fails with 'media item cannot be played'. amigacli (add-on) and redmosquito98 (HAOS) the same; redmosquito98's log shows deno failing the n challenge; sscottify links yt-dlp#18123. OzGav: will be looked at.",
-   "checked": "Setup's _user_has_ytm_premium (2.10.13 ytmusic/__init__.py:1249) runs yt-dlp on a test video; DownloadError -> UnplayableMediaError (:1199) = the UI message; diagnostics show 92 'Requested format is not available', no cookie/PO errors. yt-dlp#18123 fixed in yt-dlp 2026.11.23 (released 11-23 23:49 UTC). yt-dlp isn't in requirements_all; the provider installs yt-dlp[default] at load (:170, :1721) via install_package = `uv pip install --no-cache <pkg>` without --upgrade (helpers/util.py:1440, same on 2.10.13); verified in a throwaway venv it keeps an installed 2026.10.26. So reload/reconfigure/restart keep the broken yt-dlp; only a recreated container gets the fix. amigacli uptime 2.7 days. #8113/#8114/#8130 don't touch this. Not an MA regression.",
-   "plan": "Let ytmusic's _install_packages upgrade (an upgrade flag on install_package adding --upgrade, used only by ytmusic) so a provider reload picks up yt-dlp fixes; tradeoff: a PyPI round trip per load and a broken yt-dlp release arrives automatically. Unit test asserts --upgrade. Lab check: load ytmusic on a long-running container. Workaround now: recreate the container.",
+   "checked": "Setup's _user_has_ytm_premium (2.10.13 ytmusic/__init__.py:1249) runs yt-dlp on a test video; DownloadError -> UnplayableMediaError (:1199) = the UI message; diagnostics show 92 'Requested format is not available', no cookie/PO errors. yt-dlp#18123 fixed in yt-dlp 2026.11.23 (released 11-23 23:49 UTC). yt-dlp isn't in requirements_all; the provider installs yt-dlp[default] at load (:170, :1721) via install_package = `uv pip install --no-cache <pkg>` without --upgrade (helpers/util.py:1440, same on 2.10.13); verified in a throwaway venv it keeps an installed 2026.10.26. So reload/reconfigure/restart keep the broken yt-dlp; only a recreated container gets the fix. amigacli uptime 2.7 days. #8113/#8114/#8130 don't touch this. Not an MA regression. Lab repro (11-25, dev, ytm-a): with yt-dlp 2026.10.26 installed, a container restart keeps it (install_package without --upgrade) and the provider fails to load with 'Requested format is not available' -> UnplayableMediaError via the premium check (handle_async_init :313 -> _user_has_ytm_premium :1678); upgrading to 2026.11.23 + restart loads and plays (2 lab scenarios pass). Fresh containers install the latest yt-dlp, which is why the 11-24 lab runs passed.",
+   "plan": "--upgrade for ytmusic's package install, plus making the new yt_dlp actually load: it's imported in the server process, so a provider reload alone keeps the old module until a server restart (needs a restart hint or running yt-dlp in a subprocess; check before sizing). Also worth a thought: the premium check needs a working yt-dlp, so a yt-dlp break blocks provider load and cookie re-entry. Unit test asserts --upgrade.",
    "notes": [
     "11-25 07:30 run: new issue (Opus subagent triage).",
-    "11-25 07:30 run: repro session started."
+    "11-25 07:30 run: repro session started.",
+    "11-25 07:30 repro final: hw on dev. Write-up in repros/support-7227.md."
    ],
-   "ask": "input",
-   "effort": 10,
+   "ask": "fix",
+   "effort": 2,
    "regression": false,
    "domains": [
     "ytmusic"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "badges": [
@@ -7934,7 +7935,7 @@
      "multi"
     ]
    ],
-   "action": "Your YTM provider, 3 reporters: a YouTube change on 11-23 broke yt-dlp (fixed in yt-dlp 2026.11.23), but MA installs yt-dlp once per container and never upgrades it, so restarts keep the broken version. Go for an S fix (install with --upgrade on provider load)? Workaround reply drafted.",
+   "action": "Reproduced on the lab: a container restart keeps a broken yt-dlp, so the provider can't load ('cannot be played'); upgrading fixes it. Small fix of ours (--upgrade on provider load), with one catch: yt_dlp stays imported in the process, so a reload alone may not pick it up. Say fix 7227. Workaround reply drafted.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nYour cookie looks fine. Setup plays a test track through yt-dlp, and yt-dlp is failing on a change YouTube rolled out on Nov 23 (see the deno error in the comment above). yt-dlp fixed this in version 2026.11.23. Music Assistant installs yt-dlp when the provider first loads in a container and doesn't update it after that, so reconfiguring or restarting the container keeps the old version. Could you recreate the container (for example `docker compose up -d --force-recreate`, or remove it and run it again), then reconfigure the provider and tell us if setup works?",
    "links": [],
    "prs": [],
@@ -7943,7 +7944,7 @@
     "title": "Repro: YouTube Music yt-dlp never upgraded after a YouTube break",
     "kind": "repro",
     "at": "2026-11-25 07:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae164b1f2-7699-4117-a936-35200657578d%3Adelegate-task%3A2e61cabc-2a12-4a78-92b0-cedf4a110b10"
    }
   },
