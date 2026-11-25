@@ -8011,11 +8011,12 @@
     "pr_draft": false
    },
    "summary": "ChrisMisker, 2.11.0.dev2026112403 add-on on an HA Blue (aarch64): a turntable via a Sendspin audio source to Sendspin speakers gets ~85-110 ms gaps every few minutes, each at 'Connected MRP playback monitoring for <HomePod>' (2 idle HomePod minis); disabling AirPlay stops them. Own root cause: stall stack in pyatv hap_srp step2 / srptools, ~85 ms per SRP on the N2+.",
-   "checked": "Dev: control_player.py:1293 _handle_connection_closed reconnects at once, _connect_mrp (:591) -> _pyatv_connect (:655); transient HAP pairing runs SRP synchronously on the loop (pyatv 0.18.0/srptools 1.0.1, hap_transient.py:72); same on 2.10.13. The gap is ours: helpers/audio.py:430 audio_source_silence_keepalive (wraps CUSTOM sources, streams/audio.py:5909; idle_threshold_s=0.1) times out during a >100 ms loop stall and inserts 100 ms of silence on top of the waiting audio. Isolated script: 85/110 ms block -> 100 ms silence, 50 ms -> none. #8119/#8118/#8040 don't touch it; srptools 2.0 (#8061) parked. Not a regression.",
+   "checked": "Dev: control_player.py:1293 _handle_connection_closed reconnects at once, _connect_mrp (:591) -> _pyatv_connect (:655); transient HAP pairing runs SRP synchronously on the loop (pyatv 0.18.0/srptools 1.0.1, hap_transient.py:72); same on 2.10.13. The gap is ours: helpers/audio.py:430 audio_source_silence_keepalive (wraps CUSTOM sources, streams/audio.py:5909; idle_threshold_s=0.1) times out during a >100 ms loop stall and inserts 100 ms of silence on top of the waiting audio. Isolated script: 85/110 ms block -> 100 ms silence, 50 ms -> none. #8119/#8118/#8040 don't touch it; srptools 2.0 (#8061) parked. Not a regression. Lab repro (11-25, dev, bench HomePod mini + sendspin-cli 0.4.0 tone line-in, capture on lab-sendspin-1): forced MRP reconnects run SRP step2 on the loop (~38 ms on the x86 VM, no gaps); with the MA container at 0.3 CPU (N2+-like) SRP 91-142 ms gave exactly 100 ms gaps every time, 56-72 ms none. Synthetic 90 ms blocks: 4/6 gaps, 50 ms: 0.",
    "plan": "Core helper fix (S, ~10 lines + test): wait ~0.3 s before the first silence chunk (default threshold only), then pace silence at the chunk rate; keep explicit idle_threshold_s (test_audio_sources.py:719 uses 0.05). Optional upstream: move SRP into an executor in pyatv. Unit test: blocking sleep(0.085) while a real-time source produces. Lab repro running.",
    "notes": [
     "11-25 07:30 run: new issue (Opus subagent triage).",
-    "11-25 07:30 run: repro session started."
+    "11-25 07:30 run: repro session started.",
+    "11-25 07:30 repro final: hw on dev (CPU-throttled). Write-up in repros/support-7229.md. Stays an input ask because the fix is a core helper change."
    ],
    "ask": "input",
    "effort": 10,
@@ -8025,7 +8026,7 @@
     "airplay",
     "sendspin"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "links": [
@@ -8035,7 +8036,7 @@
      "src": "model"
     }
    ],
-   "action": "Real: HomePod MRP reconnects block the loop ~90 ms (SRP), and our silence keepalive turns any >100 ms stall into 100 ms of inserted silence on a live source. Core helper change (S): tolerate short stalls before inserting silence. Go? (core change)",
+   "action": "Reproduced on the lab (bench HomePod, slow-CPU emulation): each HomePod reconnect's SRP stalls the loop and a stall over ~95 ms becomes a 100 ms gap in a live line-in. S fix in the core keepalive helper (tolerate short stalls); moving SRP off the loop needs pyatv. Core change, so your go (say fix 7229).",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this is a very complete analysis. Your stall stack matches the code. When a HomePod closes the playback-monitoring connection, MA reconnects right away, and the transient pairing does its SRP math on the main loop. That blocks the loop for about 90 ms on your HA Blue.\n\nThe part that turns that short stall into a gap is ours. The wrapper that keeps a live source flowing while it's paused gives up after 100 ms without audio and inserts 100 ms of silence, even though your turntable audio is already waiting. I reproduced that in isolation: an 85 ms stall adds 100 ms of silence to a live source, and a 50 ms stall adds nothing. We'll look at making that wrapper tolerate short stalls. Moving the pairing off the main loop would need a change in pyatv. Nothing to do on your side for now.",
    "badges": [],
    "prs": [],
@@ -8044,7 +8045,7 @@
     "title": "Repro: short gaps in a Sendspin line-in when HomePods reconnect",
     "kind": "repro",
     "at": "2026-11-25 07:30",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae164b1f2-7699-4117-a936-35200657578d%3Adelegate-task%3A4352fa1b-a6c3-46ce-a5a9-168a81e3f536"
    }
   },
@@ -8232,7 +8233,8 @@
   "Lab check: a sync group shown as playing must have a moving position (catches #7204 and #7208).",
   "UI paths changed on 2.11/nightly: all log levels now live under Settings > System > Diagnostics ('Log levels' section, frontend en.json 'log_levels'); Settings > System > Streams is gone there (support#7149, OzGav 11-24). The SKILL's 'Known paths' and the triage prompt still give the 2.10 path (provider settings > Show advanced settings > Log level); drafts must pick the path by the reporter's version.",
   "Tidal DASH 404 (from support#7208): providers/tidal/streaming.py:91-127 serves /tidal-dash/<md5> and drops the route 300 s + duration after fetching (_DASH_ROUTE_IDLE_BUFFER :28), but stream details are reused up to 600 s (streams/audio.py:4089-4104), so tracks <300 s prepared earlier 404 and get skipped. Fix: keep the route alive for the reuse window or shorten DASH streamdetails expiry (~3 lines + test). Worth its own issue.",
-  "Lab check: cut a native Sonos connection during sync-group playback; the queue must still advance at the next track change (support#7208 poll-loop death)."
+  "Lab check: cut a native Sonos connection during sync-group playback; the queue must still advance at the next track change (support#7208 poll-loop death).",
+  "Lab check: play a Sendspin audio source while blocking the loop ~100 ms and assert no inserted silence (support#7229 keepalive); no HomePod needed."
  ],
  "milestones": {
   "2.10.5": 34,
