@@ -204,7 +204,7 @@
    },
    "summary": "2.10.5 HA add-on. A Sonos Move 2 (native SONOS preferred, AirPlay second) grouped with a Sendspin player (Echo Show 5, TECHO5 firmware) plays over the Sendspin to AirPlay bridge. Volume changes for it land 20-65 s late, one partial step per cycle, and keep stepping through old slider values after the user stopped. PTP timing shortens the cycle to ~20-26 s, buffer size and \"ignore volume reports\" change nothing. Same symptom as the closed support#6110 (Aug), which the reporter of that one thought 2.10.0 fixed.",
    "fix": "",
-   "checked": "Code read on origin/dev 61842140c and 2.10.5 (identical on this path), plus cliairplay v0.5.5 and aiosonos 0.1.13. With the Sonos rendering over AirPlay, volume_control still resolves to NATIVE, so MA sends the user's volume through aiosonos setVolume and never through AirPlay. No MA-side queue fits a ~65 s cadence: the per-player VOLUME lock gives up after 30 s, the AirPlay VOLUME pipe write is non-blocking, cliairplay runs each VOLUME as one SET_PARAMETER with a 2 s budget, and nothing in airplay/sonos/sendspin/players has a 60-70 s timer. The diagnostics show the bridge restarting often, DACP server running, and one 5 s SET_PARAMETER timeout at 13:42, but no volume lines (not debug). Likely (about 35%) the Sonos itself serializes native volume while it's in an AirPlay 2 session with DACP, the same device behaviour as #6110. The timing-mode effect fits a device-side cause better than an MA one. Staying on AirPlay after the Sendspin player leaves is by design on 2.10.5. server#6675 (in 2.11.0b4) moves the group back to native sync on the next start. Not reproducible here: Sonos is off-limits at night and the cadence needs real hardware. 10-14: Opus subagent on mawi13's 10-13 test (2.10.6, Move 2 on 27.1). MA never sent a volume to Küche: every cmd_volume_set is for Echo Show 5 (its own Sendspin role, controller.py:4199-4208), Küche (AirPlay) group_volume lines are just the max-of-members display (player.py:1604-1629), and every Küche volume_level change starts as a device report (mirror triplets 19:00:40-19:07:47). mawi13's own native 25 % test via HA was held until the AirPlay session ended, so the 65 s grid is the Sonos holding native-API volume during AirPlay. MA's part: __control_for_output returns NATIVE whenever the parent supports VOLUME_SET (player.py:2468), and the AirPlay output doesn't own volume for a Sonos-linked output (airplay/player.py:935-948), so MA's own changes take the held native path too. No 60/65 s timer in MA. Nothing on dev. Their log excerpt was filtered (no DACP lines). 10-21 investigation session (your approval to post): HA's Sonos integration isn't the cause of the delay; the speaker held both MA's aiosonos change and the HA SoCo 25 % set. The 10-07 diagnostics show hass player_controls 0, so no HA entity was a volume control. The sender of Küche's 10-13 steps is unknown: an HA dashboard/automation on the HA Sonos entity, or the Sendspin bridge role path (airplay/sendspin_bridge.py _on_volume_change > AirPlayPlayer.volume_set sends VOLUME= without an owns_volume check). A solo AirPlay test removes the bridge. 10-26 11:46 UTC josiasmontag, second setup (2.10.8 Docker, Sonos Arc Ultra via MA's AirPlay player in a sync group, no Sendspin): a single volume change applies within 0.5 s; three changes 0.4 s apart do nothing for 45 s, then the Sonos reports all three via DACP within 30 ms and MA echoes each back over AirPlay. Nothing from the SONOS provider in between at Verbose. Reads as the Sonos queuing native volume changes during an AirPlay session and applying them on a fixed ~45 s tick (HA recorder shows the same 45.05 s grid). Suggests Verbose logging of outbound Sonos volume calls.",
+   "checked": "Code read on origin/dev 61842140c and 2.10.5 (identical on this path), plus cliairplay v0.5.5 and aiosonos 0.1.13. With the Sonos rendering over AirPlay, volume_control still resolves to NATIVE, so MA sends the user's volume through aiosonos setVolume and never through AirPlay. No MA-side queue fits a ~65 s cadence: the per-player VOLUME lock gives up after 30 s, the AirPlay VOLUME pipe write is non-blocking, cliairplay runs each VOLUME as one SET_PARAMETER with a 2 s budget, and nothing in airplay/sonos/sendspin/players has a 60-70 s timer. The diagnostics show the bridge restarting often, DACP server running, and one 5 s SET_PARAMETER timeout at 13:42, but no volume lines (not debug). Likely (about 35%) the Sonos itself serializes native volume while it's in an AirPlay 2 session with DACP, the same device behaviour as #6110. The timing-mode effect fits a device-side cause better than an MA one. Staying on AirPlay after the Sendspin player leaves is by design on 2.10.5. server#6675 (in 2.11.0b4) moves the group back to native sync on the next start. Not reproducible here: Sonos is off-limits at night and the cadence needs real hardware. 10-14: Opus subagent on mawi13's 10-13 test (2.10.6, Move 2 on 27.1). MA never sent a volume to Küche: every cmd_volume_set is for Echo Show 5 (its own Sendspin role, controller.py:4199-4208), Küche (AirPlay) group_volume lines are just the max-of-members display (player.py:1604-1629), and every Küche volume_level change starts as a device report (mirror triplets 19:00:40-19:07:47). mawi13's own native 25 % test via HA was held until the AirPlay session ended, so the 65 s grid is the Sonos holding native-API volume during AirPlay. MA's part: __control_for_output returns NATIVE whenever the parent supports VOLUME_SET (player.py:2468), and the AirPlay output doesn't own volume for a Sonos-linked output (airplay/player.py:935-948), so MA's own changes take the held native path too. No 60/65 s timer in MA. Nothing on dev. Their log excerpt was filtered (no DACP lines). 10-21 investigation session (your approval to post): HA's Sonos integration isn't the cause of the delay; the speaker held both MA's aiosonos change and the HA SoCo 25 % set. The 10-07 diagnostics show hass player_controls 0, so no HA entity was a volume control. The sender of Küche's 10-13 steps is unknown: an HA dashboard/automation on the HA Sonos entity, or the Sendspin bridge role path (airplay/sendspin_bridge.py _on_volume_change > AirPlayPlayer.volume_set sends VOLUME= without an owns_volume check). A solo AirPlay test removes the bridge. 10-26 11:46 UTC josiasmontag, second setup (2.10.8 Docker, Sonos Arc Ultra via MA's AirPlay player in a sync group, no Sendspin): a single volume change applies within 0.5 s; three changes 0.4 s apart do nothing for 45 s, then the Sonos reports all three via DACP within 30 ms and MA echoes each back over AirPlay. Nothing from the SONOS provider in between at Verbose. Reads as the Sonos queuing native volume changes during an AirPlay session and applying them on a fixed ~45 s tick (HA recorder shows the same 45.05 s grid). Suggests Verbose logging of outbound Sonos volume calls. 11-26 sweep (Move 2, dev fea07bffa1 after #8187): native volume control over AirPlay applies no volume change, 12/12; quick ±1 steps lost on stable+dev (update_volume_from_device guard abs>1 or >3 s); 65 s hold not reproduced.",
    "plan": "Wait for mawi13: solo Küche on AirPlay (no group, no bridge), one volume change from the MA UI with timestamps, full unfiltered log; plus whether a dashboard slider or automation drives the HA Sonos entity.",
    "branch": "",
    "diff": "",
@@ -223,7 +223,7 @@
     },
     {
      "url": "https://github.com/music-assistant/server/pull/8189",
-     "label": "server#8189 (yours, open 11-26: apply quick small volume changes on Sonos speakers playing over AirPlay)"
+     "label": "server#8189 (yours, back in draft: conflicts with #8187 merged 11-26)"
     }
    ],
    "badges": [
@@ -254,9 +254,10 @@
     "11-16 17:30 run: Marcel merged server#7732 (Sonos volume during AirPlay; clean pick on stable, no backport label) and server#7733 (AirPlay Receiver announces only reachable addresses; conflicts on stable). Booked FtbC + 2.11.0.",
     "11-17 07:30 run: Marcel told the reporter the delay should be fixed in 2.11.0b10. backport? badge stays muted, his comment points at the beta.",
     "11-23 07:30 run: Marcel asked the reporter (11-21) to confirm on 2.11.0b10.",
-    "11-26 14:30 run: your server#8189 opened (ready for review): quick small Sonos volume changes over AirPlay."
+    "11-26 14:30 run: your server#8189 opened (ready for review): quick small Sonos volume changes over AirPlay.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): #8189 back in draft (conflicts with #8187); Move 2 applies no volume change on dev after #8187 (12/12): design call Marvin + Marcel."
    ],
-   "action": "Marcel's #7732 + #7733 merged (FtbC + 2.11.0). #7732 alone picks cleanly onto stable: backport it?",
+   "action": "Hardware finding: on dev after #8187 a Move 2 playing over AirPlay with native volume control applies no volume change at all (12/12). Your #8189 (lost quick volume steps) is back in draft, conflicting with #8187. Design call with Marcel.",
    "fix_thread": {
     "id": "mcp:2f731df0-9c10-4818-a82d-3f2d694a394e",
     "title": "Discuss #6664: Sonos volume via AirPlay bridge",
@@ -334,7 +335,7 @@
     },
     "checklist": null
    },
-   "ask": null,
+   "ask": "design",
    "regression": false,
    "domains": [
     "sonos"
@@ -351,7 +352,7 @@
      "src": "model"
     }
    ],
-   "effort": null,
+   "effort": 30,
    "waiting_on": "user"
   },
   {
@@ -724,7 +725,8 @@
    "notes": [
     "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
     "11-13 repro backfill: repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6810.result.md).",
-    "11-23 07:30 run: You posted a different reply 11-20 18:10: no repro in 21 lab switches on dev, asked suporte640 to retest on the nightly. Design ask and old draft dropped."
+    "11-23 07:30 run: You posted a different reply 11-20 18:10: no repro in 21 lab switches on dev, asked suporte640 to retest on the nightly. Design ask and old draft dropped.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): not tested: still needs a Spotify Connect pairing tap."
    ],
    "milestone": null,
    "sync": {
@@ -886,13 +888,7 @@
    "branch": "",
    "diff": "",
    "prs": [],
-   "badges": [
-    [
-     "info",
-     "Waiting for user",
-     "waiting"
-    ]
-   ],
+   "badges": [],
    "reply": "",
    "bookkeeping": [],
    "notes": [
@@ -900,7 +896,8 @@
     "10-20 17:38 run: you posted the Soloist + upstream go-librespot reply (14:50 UTC). Waiting for meggsico.",
     "10-26 07:30 run: meggsico's Soloist test: device not visible, asks how pairing works. Question for you/Marcel.",
     "11-12 07:30 run: meggsico: network fully tested; standalone go-librespot with device_auth (spotify.com/pair) works on the same network. Asks whether MA will bump the bundled go-librespot (0.9.0) and offer device_auth as an alternative login.",
-    "11-13 repro backfill (recorded 11-14): repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6787.result.md)."
+    "11-13 repro backfill (recorded 11-14): repro blocked (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6787.result.md).",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): waits on the team, not the reporter (e.g. 6800's 10-21 packet captures unanswered)."
    ],
    "action": "meggsico: device never shows in the Spotify app with zeroconf, but standalone go-librespot with device_auth works on the same network. Asks for a go-librespot bump past 0.9.0 and device_auth as an option in the Spotify Connect plugin. Roadmap answer is Marcel's; answer or hand off.",
    "milestone": null,
@@ -942,7 +939,8 @@
    "fix_size": "L",
    "fix_owner": "other",
    "repro_try": "blocked: needs a person with a Spotify app on the MA Lab Wi-Fi (lab account) and a host-network go-librespot run",
-   "links": []
+   "links": [],
+   "waiting_on": "team"
   },
   {
    "n": 6800,
@@ -965,13 +963,7 @@
    "branch": "",
    "diff": "",
    "prs": [],
-   "badges": [
-    [
-     "info",
-     "Waiting for user",
-     "waiting"
-    ]
-   ],
+   "badges": [],
    "reply": "",
    "bookkeeping": [],
    "notes": [
@@ -980,7 +972,8 @@
     "10-21 09:11 run: Vivi92821 (06:02 + 06:17 UTC) sent firmware 1.6.15 and Verbose idle logs for both players, T8 alone and DMP-A6 alone; all cycle at ~127-130 s. The logs have no aioslimproto output because Verbose was set at runtime without a restart. Reply redrafted to ask for a log after restart plus a tcpdump.",
     "10-21 11:20 reply: you posted the restart + tcpdump ask from the board (09:15 UTC, https://github.com/music-assistant/support/issues/6800#issuecomment-6312422645). Waiting for Vivi92821.",
     "10-21 14:30 run: Vivi92821 (11:32 UTC) sent a TCP timeline: the T8 hangs up first, MA's FIN on the old socket comes ~52 s late (aioslimproto CLOSE-WAIT bug, see checked). Posted on your behalf (https://github.com/music-assistant/support/issues/6800#issuecomment-6316208611): ask for the missing Verbose log and the original PCAP, no new capture yet. GPT: revise to that single ask (port filter idea and a second capture held back), accepted.",
-    "10-21 15:30 run: Vivi92821 attached the Verbose log + PCAP (13:23 UTC): the T8 restarts CometD on 9000 every ~127 s and then drops slimproto, MA answers everything on slimproto. Posted on your behalf (https://github.com/music-assistant/support/issues/6800#issuecomment-6317411793): paired idle captures against LMS and MA filtered on the T8's host. GPT: revise (host filter instead of ports, separate file names, LMS version, no overclaim), accepted."
+    "10-21 15:30 run: Vivi92821 attached the Verbose log + PCAP (13:23 UTC): the T8 restarts CometD on 9000 every ~127 s and then drops slimproto, MA answers everything on slimproto. Posted on your behalf (https://github.com/music-assistant/support/issues/6800#issuecomment-6317411793): paired idle captures against LMS and MA filtered on the T8's host. GPT: revise (host filter instead of ports, separate file names, LMS version, no overclaim), accepted.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): waits on the team, not the reporter (e.g. 6800's 10-21 packet captures unanswered)."
    ],
    "action": "",
    "milestone": null,
@@ -1015,7 +1008,8 @@
    "domains": [
     "squeezelite"
    ],
-   "links": []
+   "links": [],
+   "waiting_on": "team"
   },
   {
    "n": 6791,
@@ -1063,7 +1057,8 @@
     "11-13 repro backfill (recorded 11-14): norepro (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6791.result.md).",
     "11-24 15:32 sync: you posted from the board (https://github.com/music-assistant/support/issues/6791#issuecomment-7134546623)",
     "11-26 07:30 run: ChangoMunk (17:11 UTC): still happening, 184/497 tracks (37%; 46% on 2.10.13) lost ~5.6 s each, ~1 in 85 Tidal segment requests failing (4 Nov Verbose); local files 0 losses; router DPI off: 4/8 still lost. Asked where our lab ran; offers a 2.10.13 Verbose capture and a lower-quality test. Reply drafted (Netherlands; take both offers). Related idea, unverified: the Tidal DASH route/streamdetails reuse window from #7208's side bug.",
-    "11-26 12:56 sync: you posted from the board (https://github.com/music-assistant/support/issues/6791#issuecomment-7191369503)"
+    "11-26 12:56 sync: you posted from the board (https://github.com/music-assistant/support/issues/6791#issuecomment-7191369503)",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): norepro again: external snapserver 0.31, 19.5 min, 0 resyncs (Tidal DASH lead remains)."
    ],
    "action": "",
    "milestone": null,
@@ -1416,7 +1411,7 @@
    },
    "summary": "2.10.8 Docker: ~0.8 s after a seek/resume, GetPositionInfo returns the new URI with the previous stream's position; a stop in that window saved 774 s for a seek to 750 s (8/36 seeks live). Reporter supplies a pytest.",
    "fix": "",
-   "checked": "player.py:44-49 maps LOADING to PLAYING; :443-448 reads position on TRANSITIONING; :630-641 guard lifts on the first read with our URI and any position != duration, no plausibility check; :314-319 stop() lifts it. Reporter's test on dev: 2 fail, 2 pass. No fix, no PR. Guard from #5609, extended by #7149.",
+   "checked": "player.py:44-49 maps LOADING to PLAYING; :443-448 reads position on TRANSITIONING; :630-641 guard lifts on the first read with our URI and any position != duration, no plausibility check; :314-319 stop() lifts it. Reporter's test on dev: 2 fail, 2 pass. No fix, no PR. Guard from #5609, extended by #7149. 11-26 sweep: server#7271 on bench wiim-1: dev 6 of 30 seeks wrong, with the fix 0 of 30.",
    "plan": "Pick: wall-clock bound (accept a position <= time since play_media handed over + ~1 s; needs a mocked clock) or the LOADING one-liner (status != LOADING, relies on cached status). Stop-while-loading is display only, defer.",
    "branch": "",
    "diff": "",
@@ -1429,13 +1424,14 @@
    "badges": [],
    "reply": "",
    "bookkeeping": [],
-   "ask": null,
+   "ask": "input",
    "milestone": null,
-   "action": "",
-   "waiting_on": "team",
+   "action": "Closed contributor PR server#7271 verified on bench wiim-1 (dev 6/30 seeks wrong, with the fix 0/30). Local branch fix/wiim-seek-position-guard (server-worktrees/wiim-seek-position-guard) adds a guard timeout, unpushed. Go for a PR?",
+   "waiting_on": null,
    "notes": [
     "10-26 07:30 run: new issue (Opus subagent triage).",
-    "10-28 13:30 run: GoatsAndMonkeys opened server#7271 for this; your pick between the options moves to the PR review. Draft answer dropped."
+    "10-28 13:30 run: GoatsAndMonkeys opened server#7271 for this; your pick between the options moves to the PR review. Draft answer dropped.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): server#7271 verified on wiim-1; local guard-timeout branch waits on you."
    ],
    "sync": {
     "at": "2026-11-26T14:30:07Z",
@@ -1477,7 +1473,9 @@
    "domains": [
     "wiim"
    ],
-   "links": []
+   "links": [],
+   "repro": "hw",
+   "effort": 10
   },
   {
    "n": 6896,
@@ -1514,6 +1512,16 @@
      "muted",
      "#8019 clean cherry-pick, no backport label",
      "backport?"
+    ],
+    [
+     "ok",
+     "FtbC + 2.10.14 booked",
+     "booked"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "reply": "",
@@ -1525,7 +1533,9 @@
     "11-02 07:30 run: GoatsAndMonkeys posted a test ask (10-31) for branch fix-6896-member-start-keeps-group: a failed start on a member of a playing group leaves the group alone instead of stopping the member. No PR yet; the design it picks gets reviewed when the PR opens. Off your list until the reporter tests.",
     "11-14 13:30 run: tomyo hot-patched GoatsAndMonkeys' fix: the deadlock is gone. New follow-up: switching group -> individual -> group often leaves one player silent; OzGav: open a PR if verified.",
     "11-16 07:30 run: OzGav: if tomyo's follow-up fix is verified, open a PR rather than an issue.",
-    "11-23 07:30 run: Marcel's server#8019 merged 11-21 (no backport label, picks cleanly onto stable); FtbC was already set. Marcel told the reporter it's in b10 and not in 2.10.13."
+    "11-23 07:30 run: Marcel's server#8019 merged 11-21 (no backport label, picks cleanly onto stable); FtbC was already set. Marcel told the reporter it's in b10 and not in 2.10.13.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): milestone 2.10.14.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab."
    ],
    "sync": {
     "at": "2026-11-26T14:30:07Z",
@@ -1784,6 +1794,11 @@
      "ok",
      "Tested 11-02 (mattford63, branch on 2.10.9)",
      "tested"
+    ],
+    [
+     "ok",
+     "FtbC + 2.11.0 booked",
+     "booked"
     ]
    ],
    "reply": "",
@@ -1810,7 +1825,9 @@
     "11-02 13:30 run: mattford63 tested GoatsAndMonkeys/server@fix-6907-native-leader-protocol-state on 2.10.9: works, members fold into the group tile while playing and split when stopped. OzGav asked to confirm; mattford63 clarified it was the branch, not stock 2.10.9. Waiting for GoatsAndMonkeys to open the PR.",
     "11-03 07:30 run: GoatsAndMonkeys opened draft server#7342 from the branch mattford63 tested. PR review routine picks it up.",
     "11-16 07:30 run: Marcel: should be fixed in the next beta, the player rework (server#7649) changed how a speaker follows an AirPlay leader.",
-    "11-23 07:30 run: Marcel (11-21): fixed in 2.11.0b10, asked the reporter to confirm."
+    "11-23 07:30 run: Marcel (11-21): fixed in 2.11.0b10, asked the reporter to confirm.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): FtbC + 2.11.0 set (Marcel: fixed by server#7649 in b10).",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): not testable: the WiiM Bar has AirPlay off (switch on in the WiiM Home app)."
    ],
    "milestone": "2.11.0",
    "sync": {
@@ -1897,7 +1914,9 @@
     "10-30 15:30 run: new issue (Opus subagent triage).",
     "11-13 repro backfill (recorded 11-14): reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6931.result.md). Side: cliairplay v0.5.9 --protocol raop without the TXT flags crashes with free(): invalid pointer (MA always passes them).",
     "11-16 07:30 run: Marcel merged airplay-cli#113 (v0.5.13) + server#7671 (11-14): release the AirPlay speaker on stop (TEARDOWN) and notice when another app takes it over; 'fixed in 2.11.0b9'. FtbC already set; #7671 cherry-picks cleanly on stable but has no backport label (needs the airplay-cli pin too).",
-    "11-26 13:30 run: airplay-cli#139 (Marcel) merged: no more false 'request failed' warning when an AirPlay 1 speaker closes the session on takeover; related, needs a pin bump."
+    "11-26 13:30 run: airplay-cli#139 (Marcel) merged: no more false 'request failed' warning when an AirPlay 1 speaker closes the session on takeover; related, needs a pin bump.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): milestone 2.10.13 set.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): fix not showable on the lab (7075: the reporter's 'not fixed' was on 2.10.9, without the fix)."
    ],
    "milestone": "2.10.13",
    "sync": {
@@ -2007,7 +2026,8 @@
     "11-03 14:30 run: Janos-Suto: always the Sonos lagging the WiiM; starts small and slowly drifts to 250-500 ms, then self-corrects. A slow drift points at clock-rate drift (cf. #6924 / airplay-cli#99: PTP-slave receivers follow the raw-clock grandmaster) rather than a start offset; 250-500 ms is larger than #6924's ~20 ppm would give in minutes, so unconfirmed.",
     "11-23 07:30 run: vermeuch (11-20): same WiiM + Symfonisk setup out of sync on 2.10.12 (also forced RAOP), 2.10.6 fine. Claimed regression between 2.10.6 and 2.10.7.",
     "11-23 14:30 run: Marcel found it (12:49 UTC): since 2.10.7 AirPlay timing uses the host's raw hardware clock, which runs 857 ppm slow on the reporter's machine; reproduced with a WiiM Pro + Sonos. Fix server#8040 (merged 11-22, nightly, next beta b11) measures and corrects the clock offset. He asked Janos-Suto and vermeuch to test. Booked FtbC + 2.11.0 (no backport label, conflicts in 16 files).",
-    "11-24 07:30 run: Janos-Suto (19:43 UTC): seems to work on the nightly, no drift after 30 min idle and an hour of play; logs attached."
+    "11-24 07:30 run: Janos-Suto (19:43 UTC): seems to work on the nightly, no drift after 30 min idle and an hour of play; logs attached.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): not testable: the WiiM Bar has AirPlay off (switch on in the WiiM Home app)."
    ],
    "milestone": "2.11.0",
    "sync": {
@@ -2603,7 +2623,8 @@
     "11-13 07:30 run: Your server#7554 merged 11-12 (dev). Booked FtbC; cherry-pick clean on stable, no backport label.",
     "11-13 11:30 run: smartmatic answered: started before 2.10.9; HA Apple TV integration not tested; no 27.3 update offered. New Verbose log (11-06..11-13): 07:17 audio stopped while MA kept 'playing' to 07:33, keepalives/metadata 200, PTP 'ahead' stable, no warnings. Asks how to see whether MA still receives audio from the radio stream. Side bug: library radios fail 'Radio station <uuid> not found' (radiobrowser/__init__.py:345/357) since ~11-12, no other reports yet.",
     "11-23 07:30 run: Marcel (11-21) asked smartmatic to retest on 2.10.13 / b10, which change how HomePods follow our clock. Covers the input ask.",
-    "11-24 08:30 run: smartmatic: still drops on 2.10.13. Their debug log points at a ~106 KB updateMRNowPlayingInfo /command (artwork on a radio metadata change) that the HomePod never answers; it holds the RTSP control lock, the /feedback keepalive is skipped and the session is torn down after 5 s. They suggest smaller artwork or not letting /command block /feedback. Marcel's area (he asked); waiting on him."
+    "11-24 08:30 run: smartmatic: still drops on 2.10.13. Their debug log points at a ~106 KB updateMRNowPlayingInfo /command (artwork on a radio metadata change) that the HomePod never answers; it holds the RTSP control lock, the /feedback keepalive is skipped and the session is torn down after 5 s. They suggest smaller artwork or not letting /command block /feedback. Marcel's area (he asked); waiting on him.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): waits on the team, not the reporter (e.g. 6800's 10-21 packet captures unanswered)."
    ],
    "milestone": null,
    "sync": {
@@ -3039,7 +3060,13 @@
     "pr_draft": false
    },
    "summary": "metzger100, 2.10.9 HA add-on, squeezelite-esp32 2.1779-16 (AirPlay only): after Stop in MA the ESP stays busy for BT/Spotify Connect >72 s; a manual TEARDOWN frees it at once.",
-   "badges": [],
+   "badges": [
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
+    ]
+   ],
    "prs": [
     {
      "url": "https://github.com/music-assistant/server/pull/7671",
@@ -3057,7 +3084,9 @@
     "11-09 07:30 run: iVolt1 suggested asking the firmware vendor for shairport-sync allow_session_interruption; metzger100 will check.",
     "11-13 repro backfill (recorded 11-14): reproduced (~/git/music-assistant/.claude/plans/attention-queue/repro-backfill/6997.result.md).",
     "11-16 07:30 run: Marcel merged airplay-cli#113 (v0.5.13) + server#7671 (11-14): release the AirPlay speaker on stop (TEARDOWN) and notice when another app takes it over; 'fixed in 2.11.0b9'. FtbC already set; #7671 cherry-picks cleanly on stable but has no backport label (needs the airplay-cli pin too).",
-    "11-23 07:30 run: Marcel (11-20) told the reporter the fix is in 2.10.13 and asked to confirm. Draft and backport? badge dropped."
+    "11-23 07:30 run: Marcel (11-20) told the reporter the fix is in 2.10.13 and asked to confirm. Draft and backport? badge dropped.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): milestone 2.10.13 set.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab."
    ],
    "milestone": "2.10.13",
    "sync": {
@@ -3322,6 +3351,11 @@
      "ok",
      "FtbC + 2.11.0 booked",
      "booked"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "reply": "",
@@ -3345,7 +3379,8 @@
     "11-09 15:30 run: ivbeck opened server#7467 (13:54 UTC, not draft): call_later republish at audible time + rebase via on_player_position_jumped; tests in tests/providers/sendspin. Draft reply dropped (their PR supersedes it).",
     "11-12 07:30 run: cayers71 sees MA about 1 s ahead with Spotify Connect to Sendspin; ivbeck says that is a separate cause (Spotify Connect stores position and timestamp in whole seconds) and opened server#7541 (draft, untested, no Spotify).",
     "11-16 14:30 run: ivbeck's server#7467 merged; booked FtbC + 2.11.0 (conflicts on stable, no backport label). #7541 (Spotify Connect ms positions) is separate.",
-    "11-23 07:30 run: OzGav (11-21) asked ivbeck to test again."
+    "11-23 07:30 run: OzGav (11-21) asked ivbeck to test again.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab."
    ],
    "milestone": "2.11.0",
    "sync": {
@@ -3420,7 +3455,7 @@
    "badges": [
     [
      "ok",
-     "FtbC + 2.11.0 booked",
+     "FtbC + 2.10.12 booked",
      "booked"
     ],
     [
@@ -3432,6 +3467,11 @@
      "info",
      "Waiting for user",
      "waiting"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "reply": "",
@@ -3485,7 +3525,9 @@
     "11-19 12:30 run: swegn: Spotify Soloist setup only shows 'Rate limit reached' even after waiting (screenshot, no version). Marcel's area.",
     "11-19 14:30 run: HarvsG: the log says how long to wait (often up to 18 h); suggests the UI show that value.",
     "11-19 16:30 run: swegn: found the wait in the log (about an hour), retried and it worked.",
-    "11-23 07:30 run: Marcel (11-21): 2.10.13 also caps artist releases at 100 (server#8018), asked HarvsG to confirm. Merged since: server#8025 (rate-limit wait shown), server#8030 (fewer Spotify searches), frontend#3302 (search on Enter); #8025/#8030 conflict on stable. jdaberkow (11-22): the 100 cap hides older releases of long Deezer audio drama series (Die drei ???), asks for paging in 'see all'. Marcel's call, on the follow-up list."
+    "11-23 07:30 run: Marcel (11-21): 2.10.13 also caps artist releases at 100 (server#8018), asked HarvsG to confirm. Merged since: server#8025 (rate-limit wait shown), server#8030 (fewer Spotify searches), frontend#3302 (search on Enter); #8025/#8030 conflict on stable. jdaberkow (11-22): the 100 cap hides older releases of long Deezer audio drama series (Die drei ???), asks for paging in 'see all'. Marcel's call, on the follow-up list.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): badge fixed: milestone is 2.10.12."
    ],
    "milestone": "2.10.12",
    "sync": {
@@ -3752,7 +3794,7 @@
     }
    ],
    "fix": "",
-   "checked": "Filter only checks cast_type != CHROMECAST. The audios come in via manual IPs (known_hosts); pychromecast's host path sets the type from display_supported, default True, while mDNS maps those models to audio. Same on 2.10.9. Unit-testable (host-path CastInfo). | Repro try (11-13, blocked): bench Nest Mini sends display_supported:false, so no dashboard appears even via manual IP.",
+   "checked": "Filter only checks cast_type != CHROMECAST. The audios come in via manual IPs (known_hosts); pychromecast's host path sets the type from display_supported, default True, while mDNS maps those models to audio. Same on 2.10.9. Unit-testable (host-path CastInfo). | Repro try (11-13, blocked): bench Nest Mini sends display_supported:false, so no dashboard appears even via manual IP. 11-26 sweep (bench Nest Mini): cause found, the HTTP fallback reports no display info, but the bug doesn't show on dev with bench devices.",
    "plan": "Small PR: also skip models pychromecast lists as audio/group, or require display_supported explicitly. Root cause is narrower: manual IP plus firmware that omits display_supported (pychromecast defaults it to True).",
    "diff": "",
    "waiting_on": null,
@@ -3764,7 +3806,8 @@
     "11-20 12:30 run: You posted the test ask for the draft fix (devaddon reply).",
     "11-24 07:30 run: JoeKarlsson (18:13 UTC): four Audio Pro A10 MkII + two WiiM Pro all got Dashboard devices; failed host lookup gives cast_type='cast' and 'Unknown manufacturer', which ChromecastDashboards.register() accepts; varies between restarts. Asks to skip registration then, and to let the HA integration remove a dashboard device once MA stops listing it.",
     "11-24 10:10: repro 7018 from you: session started on JoeKarlsson's failed-host-lookup case (cast_type 'cast' + Unknown manufacturer), using the bench WiiM, with advice on extending #7997. Stale draft reply ('Thanks, that's enough to go on...', from before the 11-20 test ask) dropped.",
-    "11-24 11:30 run: you extended server#7997 to also skip speakers reporting 'Unknown manufacturer' (Audio Pro, WiiM, Home Mini with 'Unknown model name') and asked all three reporters to retest pr-7997 (09:57 UTC). Repro session marked done."
+    "11-24 11:30 run: you extended server#7997 to also skip speakers reporting 'Unknown manufacturer' (Audio Pro, WiiM, Home Mini with 'Unknown model name') and asked all three reporters to retest pr-7997 (09:57 UTC). Repro session marked done.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): cause found on the Nest Mini, not shown on dev."
    ],
    "milestone": null,
    "sync": {
@@ -4027,13 +4070,18 @@
    "badges": [
     [
      "ok",
-     "FtbC + 2.10.13 booked",
+     "FtbC + 2.11.0 booked",
      "booked"
     ],
     [
      "muted",
      "#7835 conflicts on stable (player_queues controller/playback_tracker/state and tests)",
      "backport?"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "reply": "",
@@ -4056,7 +4104,9 @@
     "2026-11-17 12:00 discuss: session started on Marvin's `discuss 7012` (Fable 5.2 on his request): regression risks of lowering the 5 s floor and a plan that counts short tracks while skips stay uncounted.",
     "11-17 14:30 run: From the discussion: draft server#7835 (count tracks shorter than 5 s as played).",
     "11-18 07:30 run: server#7835 merged (backport label). Fix to be Confirmed + 2.10.13; the cherry-pick conflicts (player_queues controller/playback_tracker/state and tests).",
-    "11-23 07:30 run: OzGav (11-21): fixed in 2.11.0b10."
+    "11-23 07:30 run: OzGav (11-21): fixed in 2.11.0b10.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): badge fixed: milestone is 2.11.0 (no backport label)."
    ],
    "milestone": "2.11.0",
    "sync": {
@@ -4242,7 +4292,8 @@
     "11-25 10:46 sync: you posted from the board (https://github.com/music-assistant/support/issues/7048#issuecomment-7158774349)",
     "11-25 11:30 run: you posted the answer from the board (expected with the music provider; use the Connect plugin for app control).",
     "11-25 12:30 run: your server#8007 merged 10:35 UTC with backport-to-stable: booked FtbC + 2.10.14 (hand port).",
-    "11-25 16:30 run: velisiska (second reporter) tested pr-8007 in a separate Docker instance with Soloist: switching to the phone stops MA's queue, music stays on the phone, no loop."
+    "11-25 16:30 run: velisiska (second reporter) tested pr-8007 in a separate Docker instance with Soloist: switching to the phone stops MA's queue, music stays on the phone, no loop.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): not tested: still needs a Spotify Connect pairing tap."
    ],
    "milestone": "2.10.14",
    "sync": {
@@ -4545,7 +4596,8 @@
     "11-20 07:30 run: server#7968 merged without a backport label; the cherry-pick conflicts (squeezelite/player.py, test), so Fix to be Confirmed + 2.11.0.",
     "11-24 16:30 run: OzGav asked the reporter whether it's fixed.",
     "11-25 17:30 run: MariuszLeszcom: still on 2.10.9, 4 verbose incidents: a JSON-RPC 'pause 1' via aioslimproto cli ~3.4 s after the announcement's play url, then STMp. That matches #7968 (WiiM answers MA's power-off on stop with a pause ~3.5 s later; in b10, not 2.10.x). Test ask on b10 drafted; backport? noted.",
-    "11-26 12:55 sync: you posted from the board (https://github.com/music-assistant/support/issues/7075#issuecomment-7191332594)"
+    "11-26 12:55 sync: you posted from the board (https://github.com/music-assistant/support/issues/7075#issuecomment-7191332594)",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): fix not showable on the lab (7075: the reporter's 'not fixed' was on 2.10.9, without the fix)."
    ],
    "effort": 5,
    "milestone": "2.11.0",
@@ -4949,7 +5001,8 @@
     "11-26 07:30 run: Marcel opened draft server#8176 (keep WiiM and Bose SoundTouch at their own volume when AirPlay starts).",
     "11-26 12:30 run: server#8176 merged; Fix to be Confirmed + milestone 2.11.0 (no backport label, cherry-pick conflicts in airplay player.py/stream.py/test_player.py).",
     "11-26 13:30 run: Marcel explained the cause and asked the reporter to test the next nightly (server#8176).",
-    "11-26 15:30 run: Marcel's follow-up server#8187 merged (references the issue). Stays on 2.11.0: it picks clean on stable but needs #8176, which conflicts."
+    "11-26 15:30 run: Marcel's follow-up server#8187 merged (references the issue). Stays on 2.11.0: it picks clean on stable but needs #8176, which conflicts.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): not testable: the WiiM Bar has AirPlay off (switch on in the WiiM Home app)."
    ],
    "fix_size": "M",
    "fix_owner": "other",
@@ -5053,7 +5106,8 @@
    "fix_owner": "other",
    "notes": [
     "11-16 11:30 run: new HA core item (Opus subagent triage).",
-    "11-19 10:09 sync: you posted from the board (https://github.com/home-assistant/core/issues/179255#issuecomment-7004727525)"
+    "11-19 10:09 sync: you posted from the board (https://github.com/home-assistant/core/issues/179255#issuecomment-7004727525)",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): MA side norepro on stable and dev with sonos-1 + sonos-2."
    ],
    "milestone": null,
    "sync": {
@@ -5243,6 +5297,11 @@
      "muted",
      "#8042 clean cherry-pick, no backport label",
      "backport?"
+    ],
+    [
+     "warn",
+     "Dup of #7118? (sweep, high)",
+     "dup"
     ]
    ],
    "prs": [
@@ -5268,20 +5327,21 @@
     "11-16 07:30 run: new issue (Opus subagent triage).",
     "11-20 16:30 run: jayjay0022312 has the same HomeView problem: silent on Automatic and PTP, plays in compatibility mode but 1-2 s behind grouped speakers, even when they are also in compatibility mode. airplay-cli still has no 'HomeAccessory' (code search 11-20).",
     "11-20 16:30 run: auto-post held. GPT Sol round 1: revise ('promises follow-up and bundles several questions'), suggested only: 'Which speaker brands and models are grouped with the HomeView when you hear the 1-2 second delay?'. My trimmed version (on the card) asks brand/model plus how they're grouped; GPT round 2: marvin ('still bundles two separate asks'). Both versions here for you.",
-    "11-23 07:30 run: Marcel's airplay-cli#122 shipped in v0.5.16, pinned on dev by server#8042 (nightly from 11-22, next beta b11). Marcel asked the reporter to confirm. FtbC already set; the pin picks cleanly onto stable without a backport label. Draft dropped."
+    "11-23 07:30 run: Marcel's airplay-cli#122 shipped in v0.5.16, pinned on dev by server#8042 (nightly from 11-22, next beta b11). Marcel asked the reporter to confirm. FtbC already set; the pin picks cleanly onto stable without a backport label. Draft dropped.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): duplicate of #7118 (high confidence); you confirm."
    ],
    "fix_size": "L",
    "fix_owner": "other",
    "repro_try": "blocked: needs an Apple HomeView on the bench (HomePod mini has no capture)",
    "links": [
     {
-     "id": "music-assistant/support#7118",
+     "id": "music-assistant/support#7113",
      "rel": "related",
      "src": "model"
     },
     {
-     "id": "music-assistant/support#7113",
-     "rel": "related",
+     "id": "music-assistant/support#7118",
+     "rel": "duplicate_of",
      "src": "model"
     }
    ],
@@ -5594,7 +5654,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "MA reaches end of queue, replays last track but no music can be heard, playback can't be stopped",
-   "col": "norepro",
+   "col": "cantfix",
    "area": "server / providers/dlna/player.py (pause errors, TRANSITIONING->PLAYING :751); controllers/player_queues/playback_tracker.py:381-382,442,520; streams/controller.py:1598-1601,2656",
    "since": "2026-11-18 07:30",
    "last": "OzGav 2026-11-24 14:56",
@@ -5606,34 +5666,29 @@
     "pr_draft": false
    },
    "summary": "dentedbread (Primare NP5 over DLNA, Docker, 2.11.0.dev2026111703): an album ends, the last track seems to restart silently, and Pause does nothing until a container restart. Some queues, more often lately; 2.10 and earlier 2.11 builds were fine. Other apps still control the NP5.",
-   "action": "",
-   "effort": 5,
-   "badges": [
-    [
-     "info",
-     "Waiting for user",
-     "waiting"
-    ]
-   ],
+   "action": "Reproduced on bench sonos-1 (stable and dev, flow mode): tracks replay after the queue ends because the denied flow re-request resets the index. Failing test on a local branch, four options; pick one with Marcel.",
+   "effort": 30,
+   "badges": [],
    "reply": "",
    "prs": [],
    "fix": "",
-   "checked": "Diagnostics + video: flow album from 20:18:18, last track ~20:41:36, 'Finished Queue Flow stream' 20:47:32, no 'End of queue reached'; every Pause 20:48:23-20:49:45 fails 'upnp error: 401 (Invalid Action)'. Queue 'playing' with 0 active streams; device available, eventing on. Force polls kept reading PLAYING/TRANSITIONING (TRANSITIONING maps to PLAYING, dlna/player.py:751), so _handle_end_of_queue (playback_tracker.py:520) never fires. The 'replay' is display: past the streamed total, _get_flow_queue_stream_index returns track_time 0.0 (:381-382,442). Not #7100 (#7846 not in this build, no renewal/unavailable lines). Candidates, unconfirmed: #7550 (11-12, holds the finished flow connection open, 416/404 on re-request) and #7273 (11-15, MA clock takes over). Logs at INFO can't tell. | Repro (norepro, 11-18, lab dev + stable, gmediarender dlna-1, flow): dev ends cleanly (End of queue reached, idle, Pause/Stop accepted); gmediarender reports STOPPED at EOF and never re-fetches, so it can't show the NP5. #7550 changed late re-requests: stable answers 200 with a new flow, dev 404 ('Flow stream already finished') / 416 for a Range GET, logged only at DEBUG ('Denying flow stream request'). Reporter's INFO-level log has no such lines, so inconclusive. Hypothesis: the NP5 re-fetches near the end, gets 404/416 on dev and hangs in TRANSITIONING (mapped to PLAYING), so end of queue never fires.",
-   "plan": "Lab repro on dev: short flow album to the end on the DLNA renderer; expect idle + 'End of queue reached', pause/stop accepted, elapsed not reset. Possible small fixes later: Pause refused -> fall back to Stop and refresh; cap flow elapsed at the end of the last entry.",
+   "checked": "Diagnostics + video: flow album from 20:18:18, last track ~20:41:36, 'Finished Queue Flow stream' 20:47:32, no 'End of queue reached'; every Pause 20:48:23-20:49:45 fails 'upnp error: 401 (Invalid Action)'. Queue 'playing' with 0 active streams; device available, eventing on. Force polls kept reading PLAYING/TRANSITIONING (TRANSITIONING maps to PLAYING, dlna/player.py:751), so _handle_end_of_queue (playback_tracker.py:520) never fires. The 'replay' is display: past the streamed total, _get_flow_queue_stream_index returns track_time 0.0 (:381-382,442). Not #7100 (#7846 not in this build, no renewal/unavailable lines). Candidates, unconfirmed: #7550 (11-12, holds the finished flow connection open, 416/404 on re-request) and #7273 (11-15, MA clock takes over). Logs at INFO can't tell. | Repro (norepro, 11-18, lab dev + stable, gmediarender dlna-1, flow): dev ends cleanly (End of queue reached, idle, Pause/Stop accepted); gmediarender reports STOPPED at EOF and never re-fetches, so it can't show the NP5. #7550 changed late re-requests: stable answers 200 with a new flow, dev 404 ('Flow stream already finished') / 416 for a Range GET, logged only at DEBUG ('Denying flow stream request'). Reporter's INFO-level log has no such lines, so inconclusive. Hypothesis: the NP5 re-fetches near the end, gets 404/416 on dev and hangs in TRANSITIONING (mapped to PLAYING), so end of queue never fires. 11-26 sweep (bench sonos-1, flow mode, stable 2.10.13 runs 20261126-130005-9967 and dev 20261126-123810-5d73): after the flow end the Sonos re-requests the finished flow URL, MA denies it (#6782), the player reports elapsed 0 on the first item, the index goes back and 'Resuming playback after flow stream completed' replays tracks 2,3 then 3; End of queue ~66 s late; also after a sample-rate restart. Non-flow fine.",
+   "plan": "Failing test on local branch fix/flow-end-denied-rerequest-replay (server-worktrees/flow-end-denied-replay); four options A-D in memory project_sonos_flow_restart_replay.md. Core code, needs you or Marcel.",
    "diff": "",
    "waiting_on": null,
    "regression": false,
    "domains": [
     "dlna"
    ],
-   "repro": "code",
+   "repro": "hw",
    "notes": [
     "11-18 07:30 run: new issue (Opus subagent triage).",
     "11-18 07:30 run: repro session started.",
     "11-18 repro: norepro on the lab renderer (it stops cleanly). #7550 hypothesis noted; reporter's log at INFO can't show the debug-level denial. Reply now also asks for Streams debug.",
     "11-18 10:30 run: reporter (on #7100) expects #7846 to fix this too; our analysis says it's separate (NP5 stayed connected), the drafted reply says so.",
     "11-24 15:28 sync: you posted from the board (https://github.com/music-assistant/support/issues/7149#issuecomment-7134432649)",
-    "11-24 16:30 run: dentedbread: Settings > System > Streams disappeared from the UI about five nightlies ago, asked where it is; OzGav answered that all log levels are now under Settings > System > Diagnostics (nightly/2.11). Our posted ask used the 2.10 path."
+    "11-24 16:30 run: dentedbread: Settings > System > Streams disappeared from the UI about five nightlies ago, asked where it is; OzGav answered that all log levels are now under Settings > System > Diagnostics (nightly/2.11). Our posted ask used the 2.10 path.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): reproduced hw on sonos-1; design call (four options)."
    ],
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ac59fb368-82c0-4676-a95d-c47e08352208%3Adelegate-task%3A87d67ff5-429c-4307-887b-cce8d6c83491",
@@ -5671,7 +5726,10 @@
     },
     "checklist": null
    },
-   "links": []
+   "links": [],
+   "fix_size": "M",
+   "fix_owner": "ours",
+   "ask": "design"
   },
   {
    "n": 7153,
@@ -5690,7 +5748,13 @@
     "pr_draft": false
    },
    "summary": "mattyh78, 2.10.12 add-on: Spotify Connect (Soloist and go-librespot) on a squeezelite sync group with dynamic members; adding/removing a member mid-play stops playback and Spotify drops the device. AirPlay groups fine; pausing first works. Also reproduced from the MA UI. Diagnostics and debug excerpts attached.",
-   "badges": [],
+   "badges": [
+    [
+     "warn",
+     "Dup of #6796? (sweep, medium, test b11 first)",
+     "dup"
+    ]
+   ],
    "prs": [],
    "fix": "",
    "checked": "Same on dev after #7649: a squeezelite member change calls cmd_resume on the leader (squeezelite/player.py:480-485), which re-selects the same source on the sync group (players/playback.py:722-724); _start_audio_source_session keeps the session with a new playback id (audio_sources.py:571-583); the old stream loop stops ('a newer request took the source over', streams/controller.py:1536-1548) and its cleanup calls on_source_unselected with the old id (:1556-1567) before squeezelite's new request arrives, so spotify_connect calls backend.deactivate() (provider.py:524-550): matches the reporter's pause/'session inactive' 25 ms later. AirPlay groups take members without a restart. Related: draft server#7739 (Marcel) removes the squeezelite regroup restart; support#6796 same teardown race on a Sonos reconnect (1 s grace patch on a branch, no PR). Not a regression. Repro: unit-level only (needs live Spotify Connect).",
@@ -5705,7 +5769,9 @@
    "repro": "code",
    "notes": [
     "11-18 07:30 run: new issue (Opus subagent triage).",
-    "11-23 13:30 run: you posted 11:31 UTC: reproduced on 2.10.12, fine on 2.11, asked the reporter to retest on 2.11. Input ask and draft cleared."
+    "11-23 13:30 run: you posted 11:31 UTC: reproduced on 2.10.12, fine on 2.11, asked the reporter to retest on 2.11. Input ask and draft cleared.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): not tested: still needs a Spotify Connect pairing tap.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): maybe duplicate of #6796 (medium, b11 test first)."
    ],
    "fix_size": "S",
    "fix_owner": "ours",
@@ -6409,6 +6475,11 @@
      "ok",
      "Tested 11-26",
      "tested"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "reply": "",
@@ -6436,7 +6507,8 @@
     "11-24 14:53 sync: you posted from the board (https://github.com/music-assistant/support/issues/7174#issuecomment-7133490276)",
     "11-26 07:30 run: saschajungbluth's Verbose log analysed: #7205 fragment scan, slow network; #8099 fixes it. Booked FtbC + 2.10.14; reply drafted.",
     "11-26 08:47 sync: you posted from the board (https://github.com/music-assistant/support/issues/7174#issuecomment-7185832148)",
-    "11-26 13:30 run: saschajungbluth confirms on 2.11.0b11: Apple Music plays on Firefox web player, kitchen HomePod mini and living-room AirPlay, no 30 s timeout; request to audio 7.2-9.1 s (still slow-ish, see the Apple Music start latency follow-up). Closes with the release."
+    "11-26 13:30 run: saschajungbluth confirms on 2.11.0b11: Apple Music plays on Firefox web player, kitchen HomePod mini and living-room AirPlay, no 30 s timeout; request to audio 7.2-9.1 s (still slow-ish, see the Apple Music start latency follow-up). Closes with the release.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab."
    ],
    "fix_owner": "ours",
    "links": [
@@ -6621,7 +6693,8 @@
     "11-25 07:30 run: thrunkmo: two more freezes (22:47 diagnostics only; 22:54 with Players/Player Queues Verbose). New: elapsed updates stop for ALL members ~5 s into each flow stream, leader was Back Living Room (ESPHome) not Dining Room, so the stale-leader read is incomplete. Side bug: Tidal DASH /tidal-dash/<token> 404s and skips tracks. Sent to the log-analysis agent.",
     "11-25 07:45: re-analysis (Opus) found the poll-loop death via an aiosonos-cancelled Sonos poll; stale-leader demoted. Draft replaced; your call on fixes 1 (aiosonos) and 1b (core).",
     "11-25 09:30 run: atslom (08:17 UTC, 2.10.13 add-on on a Pi, single MPD player in flow mode over flaky A2DP, no sync group, no Sonos): reproduces on demand via repeated flow-stream restarts; elapsed keeps counting past the track (1320/420 s, 'Fully played: True') while current_index stays 0 and the buffer index climbs to 4; Next resyncs. Verbose log, diagnostics and queue samples attached. Sent to the analysis agent (sibling bug or same root?).",
-    "11-25 10:00: atslom's log analysed: sibling bug (probe connection's flow log takes over, fix C), not fixed on dev; MPD total freeze likely fixed by #7522 in b10. Reply now covers both reporters."
+    "11-25 10:00: atslom's log analysed: sibling bug (probe connection's flow log takes over, fix C), not fixed on dev; MPD total freeze likely fixed by #7522 in b10. Reply now covers both reporters.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): stale 'Waiting for user' dropped: the reporter answered with verbose logs."
    ],
    "effort": 15,
    "regression": false,
@@ -6651,13 +6724,7 @@
     "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae4674587-02f3-475b-9a8c-c8ce410408cb%3Adelegate-task%3Ab1123fee-6a82-4143-9a02-4bb01e6cd3b6"
    },
-   "badges": [
-    [
-     "info",
-     "Waiting for user",
-     "waiting"
-    ]
-   ],
+   "badges": [],
    "action": "Two causes behind 'stuck on the first track of a flow stream': (1) thrunkmo: a Sonos disconnect cancels a poll and silently kills the poll loop that also drives every queue's 1 s tick (fix 1 in aiosonos + core guard 1b); (2) atslom, single MPD player: a second probe connection's flow log replaces the live one, so the index never advances (fix C in streams/audio.py). Your call on 1/1b/C (1b and C are core). Combined reply drafted.",
    "prs": [],
    "milestone": null,
@@ -6715,7 +6782,8 @@
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
     "11-23 10:30 run: repro session started.",
-    "11-23 10:30 repro final: blocked for the audible cut (no BluOS, bench devices offline), server-side early close confirmed on stable. Write-up in repros/support-7206.md."
+    "11-23 10:30 repro final: blocked for the audible cut (no BluOS, bench devices offline), server-side early close confirmed on stable. Write-up in repros/support-7206.md.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): still blocked, needs BluOS (MA closes the flow early; restart gap 1.8/2.3/5.5 s)."
    ],
    "ask": "design",
    "effort": 30,
@@ -6766,7 +6834,7 @@
     "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ae5595cb6-863c-436c-91b1-edda62a45d3c%3Adelegate-task%3A7cd7ec34-7327-40ca-a576-4652bd07eca9"
    },
-   "repro_try": "blocked: needs a BluOS device (or a bench player that drops its buffer on close; wiim-1/nestmini-1 were offline, bench WLAN switch likely off)"
+   "repro_try": "blocked: needs a BluOS device (wiim-1, nestmini-1, sonos-1 keep the tail)"
   },
   {
    "n": 7203,
@@ -6976,7 +7044,8 @@
     "11-23 07:30 run: posted on your behalf (https://github.com/music-assistant/support/issues/7194#issuecomment-7093606743), GPT: post, asks for a new server log of one seek, not the device log already given.",
     "11-23 10:30 run: repro session started.",
     "11-23 10:30 repro final: blocked (no HA/ESPHome media player or legacy Sendspin client in the lab); generic Sendspin flow path is fine on both refs. Write-up in repros/support-7194.md. The debug log we asked for decides the next step.",
-    "11-26 13:30 run: Daverover66 added observations (paused time counted into elapsed on Native+Spotify, correct after ~2 min stopped). Our debug-log ask to maurobender is still open, so no new ask."
+    "11-26 13:30 run: Daverover66 added observations (paused time counted into elapsed on Native+Spotify, correct after ~2 min stopped). Our debug-log ask to maurobender is still open, so no new ask.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): maybe duplicate of closed #7135 (medium, b11 test first)."
    ],
    "regression": false,
    "domains": [
@@ -6996,6 +7065,11 @@
      "info",
      "Waiting for user",
      "waiting"
+    ],
+    [
+     "warn",
+     "Dup of closed #7135? (sweep, medium, test b11 first)",
+     "dup"
     ]
    ],
    "prs": [],
@@ -7135,7 +7209,8 @@
     "11-23 08:30 repro final: hw on dev (apple-a). Linear in track length, 12-15 min tracks near the 15 s buffer timeout, likely the cause of #6667. Write-up in repros/support-7205.md.",
     "11-24 09:00: fix 7205 from you: fix session started (-fflags +ignidx for ENCRYPTED_HTTP, seek/resume/disconnect checks, lab A/B). Reply draft kept, unposted.",
     "11-24 09:30 run: the fix session opened draft server#8099.",
-    "11-24 10:30 run: your server#8099 merged 08:46 UTC with backport-to-stable: booked FtbC + 2.10.14; the pick conflicts only in tests/providers/apple_music/test_streaming.py."
+    "11-24 10:30 run: your server#8099 merged 08:46 UTC with backport-to-stable: booked FtbC + 2.10.14; the pick conflicts only in tests/providers/apple_music/test_streaming.py.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab."
    ],
    "domains": [
     "apple_music"
@@ -7167,6 +7242,11 @@
      "muted",
      "#8099 conflicts on stable (test_streaming.py)",
      "backport?"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "prs": [
@@ -7555,7 +7635,9 @@
    "plan": "Backport is a label call for the next 2.10.x round (pin bump in sonos manifest + requirements_all after a check against #170/#172). No reply until then; OzGav already answered.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
-    "11-23 17:30 run: mikkelke: no freeze since mounting aiosonos 0.1.14 on 2.10.13 (11-21), but it only hit once in 6 months; will wait for 2.11 and close it then."
+    "11-23 17:30 run: mikkelke: no freeze since mounting aiosonos 0.1.14 on 2.10.13 (11-21), but it only hit once in 6 months; will wait for 2.11 and close it then.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): Fix to be Confirmed set; backport would be the aiosonos pin bump.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): duplicate of closed #6670 (high); you confirm."
    ],
    "domains": [
     "sonos"
@@ -7566,6 +7648,16 @@
      "muted",
      "aiosonos 0.1.14 pin bump not on 2.10.x (server#6760)",
      "backport?"
+    ],
+    [
+     "ok",
+     "FtbC (fixed in 2.11 beta)",
+     "booked"
+    ],
+    [
+     "warn",
+     "Dup of closed #6670? (sweep, high)",
+     "dup"
     ]
    ],
    "prs": [
@@ -7574,7 +7666,13 @@
      "label": "server#6760 (merged 10-08: aiosonos 0.1.14, in 2.11.0b5+)"
     }
    ],
-   "links": [],
+   "links": [
+    {
+     "id": "music-assistant/support#6670",
+     "rel": "duplicate_of",
+     "src": "model"
+    }
+   ],
    "milestone": null,
    "sync": {
     "at": "2026-11-26T14:30:07Z",
@@ -7805,7 +7903,8 @@
     "11-23 11:30 run: the fix session opened draft server#8074.",
     "11-23 12:30 run: you posted the devaddon test ask for server#8074 (11:04 UTC). The triage draft was dropped.",
     "11-24 07:30 run: dooda99 interim test of pr-8074: Local files sync completes without the NUL error, which still shows on 2.10.13; Kiss/Rock and Sylvester/Disco not checked yet.",
-    "11-24 09:30 run: your server#8074 merged with backport-to-stable: booked FtbC + 2.10.14 (conflicts on stable in music/helpers.py, genres.py, migrations.py)."
+    "11-24 09:30 run: your server#8074 merged with backport-to-stable: booked FtbC + 2.10.14 (conflicts on stable in music/helpers.py, genres.py, migrations.py).",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): merged fix confirmed on the lab."
    ],
    "domains": [
     "genres"
@@ -7829,6 +7928,11 @@
      "muted",
      "#8074 conflicts on stable (genres.py, helpers.py, migrations.py)",
      "backport?"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab)",
+     "tested-lab"
     ]
    ],
    "links": [],
@@ -7911,7 +8015,8 @@
     "11-24 10:30 run: the fix session opened draft server#8102.",
     "11-24 11:30 run: you posted the explanation plus a test ask for server#8102 (09:47 UTC).",
     "11-25 07:30 run: scottshanafelt is running pr-8102 (a966869) next to production 2.11.0b9 with its own data dir and ports; will report.",
-    "11-26 13:30 run: server#8102 is now ready for review."
+    "11-26 13:30 run: server#8102 is now ready for review.",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): the reporter is running pr-8102 since 11-24; #8102 ready, Bot-MArley wants a real BluOS test before merge."
    ],
    "regression": false,
    "domains": [
@@ -8246,7 +8351,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "2.11.0b10: every playlist fails with 'No playable items found' (single tracks and albums still play); no repro, likely setup-specific",
-   "col": "info",
+   "col": "user",
    "area": "server / player_queues/media_resolver.py, providers/jellyfin",
    "since": "2026-11-25 16:30",
    "last": "joopdo 2026-11-25 14:36",
@@ -8258,10 +8363,11 @@
     "pr_draft": false
    },
    "summary": "joopdo, 2.11.0b10 Docker (upgraded from b9): every playlist fails within ms with 'No playable items found': Jellyfin playlists, builtin Infinite Mix (favorites) and a custom 'YouTube Music (Free)' provider, on Sendspin and web players, from the UI and HA. Single Jellyfin tracks/albums and radio play. Two MA users share one Jellyfin; two custom providers. AI guess: the available filter in get_playlist_tracks drops everything.",
-   "checked": "No silent filtering added b9..b10: media_resolver available filter unchanged (:391/407/423, can_be_enqueued); its b9..b10 diff only adds fully_played for audiobooks/episodes; models 1.1.239->1.1.248 don't touch MediaItem.available. #7774/#7771 can't affect Jellyfin. Jellyfin get_playlist_tracks (:493) and available=CanDownload (parsers.py:225) unchanged. #8114/#8130/#8135 are dev-only. Hermetic e2e on the 2.11.0b10 tag: builtin playlists and Infinite Mix (favorites) queue fine for an admin and a regular user. No duplicates in 5 days of b10. Unverified Jellyfin-only idea: account lost 'Allow media downloading' -> every track unavailable (doesn't explain builtin/YTM).",
+   "checked": "No silent filtering added b9..b10: media_resolver available filter unchanged (:391/407/423, can_be_enqueued); its b9..b10 diff only adds fully_played for audiobooks/episodes; models 1.1.239->1.1.248 don't touch MediaItem.available. #7774/#7771 can't affect Jellyfin. Jellyfin get_playlist_tracks (:493) and available=CanDownload (parsers.py:225) unchanged. #8114/#8130/#8135 are dev-only. Hermetic e2e on the 2.11.0b10 tag: builtin playlists and Infinite Mix (favorites) queue fine for an admin and a regular user. No duplicates in 5 days of b10. Unverified Jellyfin-only idea: account lost 'Allow media downloading' -> every track unavailable (doesn't explain builtin/YTM). 11-26 sweep (lab run 20261126-124739-97f5, throwaway Jellyfin): symptom reproduced on b9, b10, b11 and dev, so not a b10 regression. Causes: (a) MA's Jellyfin account lacks 'Allow media downloading' -> parsers.py:225 available=CanDownload false -> media_resolver.py:391 drops all playlist tracks (albums play from the library DB until next sync, listing cached 1 h); (b) builtin favorites playlists are per user, a user without favorites gets the same error. b10 only changed logging. Possible S core fix: a specific 'all tracks unavailable on <provider>' error (UX call).",
    "plan": "Wait for a debug log of one failing play (Music, Player Queues, Jellyfin on Debug) and whether playlist tracks look greyed out. Lab check worth adding: play a local-files playlist and assert the queue fills.",
    "notes": [
-    "11-25 16:30 run: new issue (Opus subagent triage)."
+    "11-25 16:30 run: new issue (Opus subagent triage).",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): reproduced on a throwaway Jellyfin; fits 'user'. No new draft (you handle the reply)."
    ],
    "ask": "reply-info",
    "effort": 5,
@@ -8270,7 +8376,7 @@
     "player_queues",
     "jellyfin"
    ],
-   "repro": "code",
+   "repro": "hw",
    "badges": [
     [
      "warn",
@@ -8278,7 +8384,7 @@
      "auto held"
     ]
    ],
-   "action": "Auto-post held: bot wrote last. Not reproducible on the b10 tag and no code change explains it; asks for a debug log (2.11 log-level path) and whether the playlist tracks look greyed out.",
+   "action": "Auto-post held: bot wrote last. Sweep: user/config (Jellyfin 'Allow media downloading' off, or per-user favorites), not a b10 regression. Info ask of three questions in the sweep NOTES.md (14:15): download permission on and changed around the upgrade?; playlist tracks greyed out / play after a refresh?; which MA user plays Infinite Mix and does it have favorites? Your draft call.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up. I couldn't reproduce this on 2.11.0b10: builtin playlists, and Infinite Mix (favorites) with a favorited track, play fine there for both an admin and a regular user. The playlist code didn't change between b9 and b10 in a way that would filter out every track. So something specific to this setup seems to be involved.\n\nCould you go to Settings > System > Diagnostics and, under \"Log levels\", set \"Music\", \"Player Queues\" and your Jellyfin provider to \"Debug\"? Then play one Jellyfin playlist once and attach the downloaded diagnostics file here. If the tracks look greyed out when you open that playlist, please mention that too.",
    "links": [],
    "prs": [],
@@ -8405,7 +8511,8 @@
    "checked": "2.10.13: when the current track is fully buffered, track_fully_buffered prepares the then-next item (player_queues/stream_feeder.py:39-167); a later 'play next' leaves that prepared buffer holding Spotify's only stream, and _cleanup_stale_queue_buffers (:315) only clears current-2 and earlier; the new track waits 15 s (streams/audio.py:1586-1609), fails and is skipped. Fixed on dev by server#7867 (maintenance, 11-18, in b10/b11): update_items -> release_unneeded_audio (player_queues/controller.py:2068, :2375-2396) releases a prepared track that no longer plays next; tested in tests/controllers/player_queues/test_queue_audio_scope.py:89. #8007/#8136 unrelated. Not a regression.",
    "plan": "Ask the reporter to test the 2.11 beta. #7867 is large (+1149/-394, maintenance) so not a realistic backport; a targeted 2.10.x fix would be M.",
    "notes": [
-    "11-26 07:30 run: new issue (Opus subagent triage)."
+    "11-26 07:30 run: new issue (Opus subagent triage).",
+    "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): FtbC + 2.11.0 set (server#7867). Lab dev 13/13: reported failure fixed. Remaining: a 'play next' added in the last 3-4 s (after the next item's buffer started) is silently skipped 10/10, queue index jumps 0->2; own card candidate."
    ],
    "ask": "reply-test",
    "effort": 5,
@@ -8432,6 +8539,16 @@
      "muted",
      "#7867 is large and maintenance-labelled; a 2.10.x fix would be a targeted M port",
      "backport?"
+    ],
+    [
+     "ok",
+     "FtbC + 2.11.0 booked",
+     "booked"
+    ],
+    [
+     "ok",
+     "Tested 11-26 (lab, late play-next still skipped)",
+     "tested-lab"
     ]
    ],
    "action": "Fixed on dev/beta by #7867 (releases a prepared next track that no longer plays next); 2.10.13 lacks it. Test ask on the beta drafted.",
@@ -8933,7 +9050,9 @@
   "Lab check: play a Sendspin audio source while blocking the loop ~100 ms and assert no inserted silence (support#7229 keepalive); no HomePod needed.",
   "Lab check: play a local-files playlist (and Infinite Mix from a favorited track) and assert the queue fills (support#7232; the lab has no playlist playback check).",
   "Apple Music: after 'Skipping unplayable item' the queue retried the same library track, so the user waited ~60 s before the final error (support#7174 log); not looked into.",
-  "Security: the diagnostics .log export leaves the Emby api_key unredacted in ffmpeg URL lines (support#6970, 6 public attachments incl. 2.11.0b11). Fix the server log redaction; consider editing the reporter's comments to drop the files."
+  "Security: the diagnostics .log export leaves the Emby api_key unredacted in ffmpeg URL lines (support#6970, 6 public attachments incl. 2.11.0b11). Fix the server log redaction; consider editing the reporter's comments to drop the files.",
+  "Queue: a 'play next' added in the last 3-4 s of a track (after the next item's buffer started) is silently skipped, index jumps over it (support#7236 lab, 10/10 on dev); own card candidate.",
+  "Bench: WiiM Bar has AirPlay off (WiiM Home app), blocks 7122/6958/6907 retests; Spotify Connect pairing tap still needed for 6810/7153/7048."
  ],
  "milestones": {
   "2.10.5": 34,
