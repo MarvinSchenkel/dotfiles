@@ -13,9 +13,9 @@
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1600",
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1700"
  ],
- "last_run": "2026-11-26T16:00:00+01:00",
+ "last_run": "2026-11-26T17:00:00+01:00",
  "dev": "765952368",
- "run_note": "Five PRs merged (#8184, #8175, #8186, #8187, #8188) and Marvin reopened #7271 after the reporter's WiiM test; it is approved and waits on a merge. #8184 merged mid-run and now conflicts #8083 and #8084 in sendspin/player.py. #8144 and #8143 got new Bot-MArley PROBLEMs; #8143 also hangs a pytest shard and conflicts with dev. #5928 waits on Marvin's direction, and #7997 is ready but waits on the support#7018 reporters.",
+ "run_note": "Quiet hour. Marcel reworked #8143 into a 56-line AirPlay hold() change; Bot-MArley wants the description rewritten and a HomeView retest. Your 12a4e08 push on #7271 needs a fresh Bot-MArley pass, requested. New draft #8194 (Sonos flow replay) is carded unreviewed.",
  "skip": {
   "server#6184": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
   "server#5161": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
@@ -686,7 +686,7 @@
    },
    "reporter_reply": null,
    "waiting_on": "you: tell jozef how to move visualizer settings to per-dashboard config (Marcel's view asked)",
-   "changed_now": "author replied",
+   "changed_now": "",
    "lab": {
     "head": "1d231abbf",
     "areas": [
@@ -8966,7 +8966,7 @@
    "auto_approved": null,
    "add": 0,
    "del": 0,
-   "attention_since": "2026-11-26T14:54:39Z",
+   "attention_since": null,
    "findings": [
     {
      "model": "Claude",
@@ -9004,7 +9004,7 @@
    "copilot_reviewed_head": true,
    "copilot_note": "Approval recommended on fec84206f.",
    "summary": "MA seeks on WiiM always go through play_index/play_media with a stream that starts at the seek offset, so the device's position restarts at 0 for each handover. In the wiim 0.3.1 SDK, current_media.uri comes from the AVTransportURIMetaData event, which echoes MA's own DIDL right after SetAVTransportURI. current_media.position is _current_position, which only changes on a GetPositionInfo RelTime read (integer seconds, clamped at >= 0), a RelativeTimePosition/A_ARG_TYPE_SeekTarget event, or not at all when RelTime is missing. So the new URI shows up next to the old stream's position, exactly as the PR describes, and the existing _ma_stream_uri guard (end-of-stream check) let it through. The new guard is _ma_stream_sent = (url, monotonic), set just before async_play and dropped when async_play fails or on seek(). A position is ignored while it is larger than time since handover plus 2 s. A real reading can't trip it: the stream starts at 0, a pause only lowers the position against the clock, and RelTime truncates down. The guard ends at the first plausible reading that is not at the stream's end and is either nonzero or PLAYING at 0. That covers both Copilot CRITICALs (the 1 s stream at its end, and PLAYING at 0 followed by an app seek), and each has a test. The only path that can still be blocked is a WiiM Home app seek forward while the stream is still loading, before any accepted reading. That is a sub-second window and it self-heals as time passes. A stale reading of 2 s or less (a seek within ~2 s of the previous handover) still gets through and ends the guard, so the error there is at most 2 s. Followers read the leader's state and have no guard of their own. Gapless enqueue changes the URI away from the guarded one, so it is unaffected. elapsed is only written in _sync_position, so no other path bypasses the guard. stop() keeps _ma_stream_sent on purpose (test_stopped_stream_still_loading_keeps_its_start_position). Copilot threads are answered, with fixes in ab304ec4d and fec84206f.",
-   "whats_new": "Marvin reopened it 14:54Z after riskywhat's hardware test (10-30): 0 of 6 stale seeks jumped ahead vs 8 of 8 without. Residual: a forward seek from the WiiM app before the first good reading keeps the check open.",
+   "whats_new": "Marvin merged dev and pushed 12a4e08 (15:11Z): the WiiM time check now ends on a nonzero read or 10 s after the handover, closing the forward-seek gap from riskywhat's review. @Bot-MArley review requested 16:02Z.",
    "core_touched": false,
    "providers_touched": [
     "wiim"
@@ -9013,22 +9013,22 @@
    "title": "Keep a WiiM seek from jumping ahead by the previous stream's position",
    "author": "GoatsAndMonkeys",
    "draft": false,
-   "verdict": "ready",
-   "assessment": "approve",
-   "status": "attention",
-   "waiting_on": "you: reopened 14:54Z; Bot-MArley approved, reporter riskywhat verified on a WiiM Ultra; queue the merge",
+   "verdict": "almost",
+   "assessment": "comment",
+   "status": "waiting",
+   "waiting_on": "Bot-MArley review of 12a4e08 (your fix: end the time check on a nonzero read or 10 s after handover); requested 16:02Z",
    "gpt_sol": "0 critical, 1 problems",
    "size": "S",
    "code": 26,
    "ci": "green",
    "merge_state": "clean on origin/dev 765952368",
-   "head_sha": "fec84206f",
+   "head_sha": "12a4e08cc",
    "tldr": "Fixes a WiiM seek showing the previous stream's position (750 s shown as 774 s) by ignoring positions further than the time since MA handed the device the stream, plus 2 s. The SDK confirms the race, and the guard cannot reject a real reading of an MA stream. 243 WiiM tests pass, and 4 new ones fail on dev.",
    "blockers": [],
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 16:00 CET",
-   "changed_now": "reopened",
-   "action": "merge",
+   "changed_now": "pushed",
+   "action": null,
    "effort": 5,
    "links": [
     {
@@ -9038,10 +9038,11 @@
     }
    ],
    "marley": {
-    "verdict": "approved",
-    "reviewed_head": true,
+    "verdict": "none",
+    "reviewed_head": false,
     "open_threads": 0,
-    "note": "Approved fec84206f on 10-28."
+    "note": "Approved fec84206f; no review on 12a4e08 yet, review requested.",
+    "recheck_head": "12a4e08cc"
    }
   },
   {
@@ -35305,7 +35306,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "ready for review",
+   "changed_now": "",
    "action": null,
    "effort": 10,
    "verdict": "ready",
@@ -35326,7 +35327,7 @@
      "test_asked_at": ""
     }
    ],
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reporter_reply": {
     "issue": "support#7018",
     "author": "JoeKarlsson",
@@ -37580,7 +37581,7 @@
     }
    ],
    "created_at": "2026-11-23T18:27:53Z",
-   "changed_now": "conflict",
+   "changed_now": "",
    "action": "approve",
    "effort": 10,
    "size": "M",
@@ -37652,7 +37653,7 @@
     }
    ],
    "created_at": "2026-11-23T18:27:50Z",
-   "changed_now": "conflict",
+   "changed_now": "",
    "action": null,
    "effort": null,
    "size": "M",
@@ -39505,10 +39506,10 @@
      "src": "model"
     }
    ],
-   "changed_now": "pushed",
+   "changed_now": "",
    "action": null,
    "effort": 20,
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 16:00 CET",
    "verdict": "almost",
    "status": "waiting",
@@ -39552,76 +39553,64 @@
    "url": "https://github.com/music-assistant/server/pull/8143",
    "draft": false,
    "created_at": "2026-11-25T13:35:24Z",
-   "size": "L",
-   "code": 681,
-   "add": 1901,
+   "size": "M",
+   "code": 57,
+   "add": 56,
    "del": 32,
-   "head_sha": "bda267797",
-   "tldr": "With the Soloist engine, pausing a Spotify Connect stream stops the player, whether you pause on the speaker or in the Spotify app. On a HomeView that means it drops back to its own source (Apple Music), so pressing play on the speaker doesn't resume Spotify and you have to go back to the Spotify app to start playback again. It's a pain when you pause in the kitchen for a quick conversation and then want to carry on ",
+   "head_sha": "f1530e970",
+   "tldr": "Now a small AirPlay change by Marcel on top of Lewis's branch: hold() parks the AirPlay session while a live source (Spotify Connect) is paused, so the speaker stays connected. Bot-MArley says the code reads fine, but the description is stale and the hardware test predates this version.",
    "findings": [
     {
      "model": "Bot-MArley",
      "severity": "PROBLEM",
-     "file": "music_assistant/providers/spotify_connect/provider.py",
-     "line": 1140,
-     "title": "Provider pauses and resumes the output protocol itself",
-     "detail": "Skips the players controller, so playback-owner locks and source-session state are not updated.",
-     "fix": "Go through the players controller.",
-     "url": "https://github.com/music-assistant/server/pull/8143#discussion_r4710101382"
-    },
-    {
-     "model": "Bot-MArley",
-     "severity": "PROBLEM",
-     "file": "music_assistant/controllers/streams/audio.py",
-     "line": 1119,
-     "title": "Pacer polls get_source_pause every 20 ms for every PCM live source",
-     "detail": "Only Spotify Connect overrides it; every other live source pays the polling.",
-     "fix": "Start the poll only for sources that can pause.",
-     "url": "https://github.com/music-assistant/server/pull/8143#discussion_r4710101397"
+     "file": "",
+     "line": 0,
+     "title": "PR description no longer matches the diff",
+     "detail": "It still describes pause-in-place, a 2 s delay, a live-source hook and a read-ahead cap; none of that is in the PR now.",
+     "fix": "Rewrite the description for the hold()/standby() change."
     }
    ],
    "blockers": [
-    "Bot-MArley: pauses/resumes the output protocol directly, bypassing the players controller",
-    "Bot-MArley: live-source pacer polls every PCM source every 20 ms",
-    "pytest (2/3) hit the 30-minute job timeout (hang)",
-    "Conflicts with dev in controllers/players/SCENARIOS.md"
+    "Bot-MArley PROBLEM: description still describes the old pause-in-place design",
+    "2 old Bot-MArley threads on removed code still open",
+    "Hardware retest of the hold()/standby() version on the HomeView"
    ],
    "links": [],
    "changed_now": "pushed",
    "action": null,
    "effort": null,
    "reviewed_now": true,
-   "reviewed_at": "2026-11-26 16:00 CET",
-   "verdict": "not_ready",
+   "reviewed_at": "2026-11-26 17:00 CET",
+   "verdict": "almost",
    "status": "waiting",
-   "ci": "failing",
-   "ci_fail": true,
-   "core_touched": true,
+   "ci": "green",
+   "ci_fail": false,
+   "core_touched": false,
    "providers_touched": [
-    "spotify_connect"
+    "airplay"
    ],
    "marley": {
     "verdict": "changes",
     "reviewed_head": true,
     "open_threads": 2,
-    "review_url": "https://github.com/music-assistant/server/pull/8143#pullrequestreview-6076317966",
-    "note": "2 PROBLEMs; review marked unfinished; wants a maintainer look at the fit with #8152.",
+    "review_url": "",
+    "note": "Code fine; description mismatch PROBLEM; asks for a HomeView retest. 2 old threads on removed code unresolved.",
     "recheck_head": "6824ed07e"
    },
-   "waiting_on": "LewisSmallwood: 2 Bot-MArley PROBLEMs, a dev conflict and a hung pytest shard",
+   "waiting_on": "LewisSmallwood: rewrite the description for Marcel's smaller change and retest on the HomeView; 2 old Bot-MArley threads still open",
    "lab": {
-    "head": "45195f781",
+    "head": "f1530e970",
     "areas": [
-     "streams"
+     "airplay"
     ],
     "result": "green",
-    "run_id": "20261125-141904-b0c0",
-    "note": "Lab ran on 45195f7; rerun once CI is green."
+    "run_id": "20261126-160125-5e81",
+    "note": "AirPlay 1/1 with the known AirPlay red skipped."
    },
-   "merge_state": "conflict (SCENARIOS.md) on origin/dev 765952368",
-   "assessment": "request_changes",
+   "merge_state": "clean on origin/dev 765952368",
+   "assessment": "comment",
    "attention_since": null,
-   "whats_new": "bda2677: rebased onto #8152; a pausable speaker is paused in place, others fall back to #8152. Bot-MArley opened 2 PROBLEMs; pytest (2/3) cancelled at the 30 min limit."
+   "whats_new": "marcelveldt merged dev and replaced the change (15:42Z): AirPlayPlayer.hold() parks the session with standby() so a speaker stays connected while a live source is paused. 56 lines, airplay only. LewisSmallwood offered to retest on the HomeView."
   },
   {
    "repo": "server",
@@ -40480,7 +40469,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T00:27:00Z",
-   "changed_now": "merged",
+   "changed_now": "",
    "action": null,
    "effort": null,
    "size": "M",
@@ -40688,8 +40677,8 @@
     "sendspin_lights"
    ],
    "links": [],
-   "changed_now": "merged",
-   "reviewed_now": true,
+   "changed_now": "",
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 16:00 CET",
    "blockers": [],
    "findings": [],
@@ -40923,7 +40912,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "reviewed_at": "2026-11-26 14:00 CET",
    "marley": {
@@ -40970,7 +40959,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": "",
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -41005,7 +40994,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": "",
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -41044,7 +41033,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "drafted",
+   "changed_now": "",
    "reviewed_now": false,
    "reviewed_at": "2026-11-26 15:00 CET",
    "marley": {
@@ -41105,7 +41094,7 @@
     "note": "Reviewed as a draft on request.",
     "recheck_head": null
    },
-   "changed_now": "new",
+   "changed_now": "",
    "reviewed_now": false
   },
   {
@@ -41139,6 +41128,52 @@
     "note": "Reviewed as a draft on request.",
     "recheck_head": null
    },
+   "changed_now": "",
+   "reviewed_now": false
+  },
+  {
+   "repo": "server",
+   "number": 8194,
+   "state": "open",
+   "closed_at": null,
+   "title": "Stop a Sonos in flow mode from replaying tracks at the end of a stream",
+   "author": "MarvinSchenkel",
+   "url": "https://github.com/music-assistant/server/pull/8194",
+   "draft": true,
+   "created_at": "2026-11-26T15:55:49Z",
+   "size": "S",
+   "code": 42,
+   "head_sha": "23615fba2",
+   "verdict": "not_ready",
+   "status": "waiting",
+   "waiting_on": "your draft; Bot-MArley review requested 15:55Z",
+   "tldr": "Your draft: stops a Sonos in flow mode from replaying the last tracks at the end of a stream (player_queues). Measured on Sonos; the Primare NP5 hang in support#7149 is untested.",
+   "findings": [],
+   "blockers": [],
+   "core_touched": true,
+   "providers_touched": [],
+   "marley": {
+    "verdict": "none",
+    "reviewed_head": false,
+    "open_threads": 0,
+    "review_url": "",
+    "note": "Review requested by Marvin 15:55Z.",
+    "recheck_head": null
+   },
+   "support": [
+    {
+     "issue": "support#7149",
+     "my_last_comment_at": "2026-11-24T14:28:27Z",
+     "test_asked_at": null
+    }
+   ],
+   "links": [
+    {
+     "id": "music-assistant/support#7149",
+     "rel": "fixes",
+     "src": "model"
+    }
+   ],
    "changed_now": "new",
    "reviewed_now": false
   }
