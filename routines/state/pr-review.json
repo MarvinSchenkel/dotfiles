@@ -13,9 +13,9 @@
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1600",
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1700"
  ],
- "last_run": "2026-11-26T07:00:00+01:00",
+ "last_run": "2026-11-26T08:00:00+01:00",
  "dev": "9b0ab9b62",
- "run_note": "Overnight 11 server PRs merged, including #7926, plus aiosonos#210/#211; I auto-merged client#367 (models 1.1.252). Marcel's #8161 (owner-chosen play rules for shared accounts) waits on your review, because Bot-MArley can't approve the models pin; the server pin bump #8163 fails until it lands. jgruber's #8154 is clean for your approval, and Marcel opened nine drafts.",
+ "run_note": "OzGav's #8182 merged. He took the web broadcast provider #4050 out of draft again; Bot-MArley found a problem with track items bypassing the stream path, and the design questions on its threads stay for the maintainers.",
  "skip": {
   "server#6184": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
   "server#5161": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
@@ -907,11 +907,11 @@
    "title": "Add web broadcast provider",
    "author": "OzGav",
    "url": "https://github.com/music-assistant/server/pull/4050",
-   "verdict": "ready",
+   "verdict": "almost",
    "assessment": "request_changes",
    "status": "waiting",
    "size": "XL",
-   "code": 1131,
+   "code": 1146,
    "add": 1652,
    "del": 6,
    "ci_fail": false,
@@ -921,14 +921,23 @@
     "webradio"
    ],
    "merge_state": "clean on origin/dev 31a9e32aa",
-   "head_sha": "12766da2d",
-   "tldr": "Adds a 'Web Broadcast' player provider. Each configured station becomes a virtual player whose queue is served as a Shoutcast/ICY stream at a stable URL, with one shared ffmpeg pipeline per station. Core only gains a shared ICY frame helper. Marcel set the direction on 06-27 (permanent players plus a dynamic API mode). OzGav asked whether to merge this part first and pinged on 07-15, and nobody has answered. On current dev the stations setting never appears, because the provider still uses the old module-level get_config_entries, so it loads with zero stations.",
+   "head_sha": "57854b53c",
+   "tldr": "Satisfies https://github.com/orgs/music-assistant/discussions/2410 and maybe https://github.com/orgs/music-assistant/discussions/2972 Meets the OHF objective of sustainability in that older devices can now receive a stream from MA. Removes the current advertised workaround in the docs of using the HA MPD integration to act as a middleman to create the radio stream. Each configured station appears in Music Assistant a",
    "summary": "The architecture discussion is waiting on us. Marcel proposed permanent players plus dynamic API-created temporary players, a better name, and folding in (or replacing) MultiClientStream. OzGav answered on 06-27 with a concrete plan (merge permanent stations now, dynamic mode as a follow-up, 'Web Broadcast' name, multi-value stations entry) and pinged on 07-15. No maintainer reply. The code has one blocker that CI cannot catch. The stations entry lives in a module-level get_config_entries(mass, instance_id, action, values) in __init__.py. Since #5017 the loader only calls the instance method and rehydrates config against it, so the entry never shows and config.get_value('stations') is None. _raw_station_names() then returns [] and no players register. The patch below moves it to WebRadioProvider.get_config_entries(). The producer/subscriber design is sound: lock-guarded subscriber set, slow-listener drop, a producer that stops with the last listener, play_media-driven media resolution, and MP3/AAC only so mid-stream joins work. The ICY helper extraction produces the same bytes and has tests. Everything else in the 880-line provider is untested: only the slug helper and ICY frame have tests. The domain and URL path are still 'webradio' while the display name is 'Web Broadcast'. Renaming after release needs a config migration, so settle the name before merge. WebRadioPlayer.get_config_entries keeps the old (action, values) parameters, which dev's base no longer passes.",
    "blockers": [
-    "XL with core streams/audio changes: your review",
-    "marcelveldt's direction (OzGav waited on it)"
+    "Bot-MArley PROBLEM: track items call get_queue_flow_stream directly, so a station playing an album is not counted as active and gets no overlay"
    ],
-   "findings": [],
+   "findings": [
+    {
+     "model": "Bot-MArley",
+     "severity": "PROBLEM",
+     "file": "music_assistant/providers/webradio/provider.py",
+     "line": 551,
+     "title": "Track items bypass get_stream, so album playback is not counted as an active stream",
+     "detail": "Radio items get the overlay and count as active output; track items do not.",
+     "fix": "Go through get_stream(..., force_flow_mode=True) for every item."
+    }
+   ],
    "unaddressed_comments": [
     "marcelveldt provider.py:109 architecture thread: OzGav's 06-27 proposal (merge permanent stations now, dynamic API mode later, name 'Web Broadcast') and 07-15 ping have no maintainer reply (open, our move)",
     "marcelveldt __init__.py:52 dynamic URL/API player creation (answered by OzGav, folded into the thread above)"
@@ -961,36 +970,36 @@
     "rec": false,
     "why": "New provider."
    },
-   "draft": true,
+   "draft": false,
    "stacked": false,
-   "reviewed_now": false,
-   "reviewed_at": "2026-11-12 07:10 CET",
+   "reviewed_now": true,
+   "reviewed_at": "2026-11-26 08:00 CET",
    "auto_approved": null,
    "attention_since": "2026-11-12T06:13:45Z",
    "author_replied": null,
    "reporter_reply": null,
-   "waiting_on": "OzGav (back to draft)",
-   "changed_now": "drafted",
+   "waiting_on": "OzGav: Bot-MArley PROBLEM on track items (use get_stream with force_flow_mode); the design questions on the threads stay for the maintainers; streams lab green",
+   "changed_now": "ready for review",
    "action": null,
    "effort": null,
    "needs_reply": null,
    "rank_reason": "OzGav fixed Bot-MArley's points and tested on HTTP/1.0 and 1.1; core streams changes, XL",
    "lab": {
-    "head": "12766da2d",
+    "head": "57854b53c",
     "areas": [
      "streams"
     ],
     "result": "green",
-    "run_id": "20261112-060522-bc97",
-    "note": "streams green (3 checks)."
+    "run_id": "20261126-070042-a0f4",
+    "note": "streams 3/3."
    },
    "marley": {
-    "verdict": "approved",
+    "verdict": "changes",
     "reviewed_head": true,
-    "open_threads": 0,
+    "open_threads": 1,
     "review_url": "",
-    "note": "Recheck 06:13Z: stale pending media, elapsed time and chunked encoding fixed.",
-    "recheck_head": "12766da2d"
+    "note": "PROBLEM on 57854b5.",
+    "recheck_head": null
    }
   },
   {
@@ -21714,9 +21723,9 @@
    "support": [],
    "fix_thread": null,
    "related_prs": [],
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET",
-   "changed_now": "pushed",
+   "changed_now": null,
    "suggested_fix": null,
    "lab": {
     "head": "a2206764f",
@@ -32885,7 +32894,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-25 08:00 CET",
-   "changed_now": "merged",
+   "changed_now": null,
    "suggested_fix": null,
    "lab": {
     "head": "cbcd3b28c",
@@ -37848,7 +37857,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "clean",
     "reviewed_head": true,
@@ -38871,7 +38880,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-24T23:15:44Z",
-   "changed_now": "merged",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "S",
@@ -38907,7 +38916,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-24T22:59:44Z",
-   "changed_now": "merged",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "M",
@@ -39483,7 +39492,7 @@
     "test check fails"
    ],
    "links": [],
-   "changed_now": "pushed",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "reviewed_now": false,
@@ -39535,7 +39544,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "reviewed_now": false,
@@ -39577,7 +39586,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -39613,7 +39622,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "changes",
     "reviewed_head": false,
@@ -39661,7 +39670,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -39697,7 +39706,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -39733,7 +39742,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -39769,7 +39778,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "merged",
+   "changed_now": null,
    "marley": {
     "verdict": "none",
     "reviewed_head": false,
@@ -39805,7 +39814,7 @@
    "findings": [],
    "blockers": [],
    "links": [],
-   "changed_now": "ready for review",
+   "changed_now": null,
    "marley": {
     "verdict": "clean",
     "reviewed_head": true,
@@ -39814,7 +39823,7 @@
     "note": "Full review of 2469b16: nothing to change.",
     "recheck_head": null
    },
-   "reviewed_now": true,
+   "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
    "providers_touched": [
@@ -39827,8 +39836,8 @@
   {
    "repo": "server",
    "number": 8182,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-11-26T06:03:02Z",
    "title": "Fix ARD Sounds failing on every request",
    "author": "OzGav",
    "url": "https://github.com/music-assistant/server/pull/8182",
@@ -39836,7 +39845,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T04:52:34Z",
-   "changed_now": "new",
+   "changed_now": "merged",
    "action": null,
    "effort": null,
    "size": "S",
@@ -39847,7 +39856,7 @@
    "draft": false,
    "tldr": "ARD Sounds stopped working on dev and in the 2.11 betas. Searching, browsing, opening a podcast and playing a station or an episode all fail with a long list of \"must not be deprecated\" errors. The gql upgrade in #8062 brought in a newer graphql-core that checks a schema more strictly. The provider downloaded the schema ARD publishes and checked every request against it before sending, and that schema no longer passe",
    "verdict": "ready",
-   "status": "waiting",
+   "status": "done",
    "ci": "green",
    "ci_fail": false,
    "marley": {
@@ -39859,7 +39868,7 @@
     "recheck_head": null
    },
    "waiting_on": "OzGav merges (approved on head)",
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET"
   },
   {
@@ -39874,7 +39883,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-25T23:42:47Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "S",
@@ -39897,7 +39906,7 @@
     "recheck_head": null
    },
    "waiting_on": "OzGav merges (approved on head)",
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET"
   },
   {
@@ -39920,7 +39929,7 @@
     }
    ],
    "created_at": "2026-11-25T23:22:12Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "S",
@@ -39942,7 +39951,8 @@
     "note": "Bot pin bump.",
     "recheck_head": null
    },
-   "waiting_on": "#8161 lands first (it carries the server side of models 1.1.252); then the repo workflow merges this"
+   "waiting_on": "#8161 lands first (it carries the server side of models 1.1.252); then the repo workflow merges this",
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -39962,7 +39972,7 @@
     }
    ],
    "created_at": "2026-11-25T23:03:38Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": "review",
    "effort": 10,
    "size": "M",
@@ -39988,7 +39998,7 @@
     "recheck_head": null
    },
    "attention_since": "2026-11-26T00:41:15Z",
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET",
    "waiting_on": "your review: Bot-MArley clean but cannot approve the models pin change; conflicts with dev; companion frontend#3343; queue and streams lab green (one snap-1 flake)",
    "lab": {
@@ -40014,7 +40024,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-25T23:58:33Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "M",
@@ -40049,7 +40059,7 @@
     "run_id": "20261126-060140-4c14",
     "note": "sonos-1 bench speaker missing after 60 s; not a PR result."
    },
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET"
   },
   {
@@ -40064,7 +40074,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-25T18:03:40Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": "approve",
    "effort": 10,
    "size": "M",
@@ -40089,7 +40099,7 @@
     "recheck_head": null
    },
    "attention_since": "2026-11-25T18:58:22Z",
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET",
    "waiting_on": "your approval: Bot-MArley clean (several dev provider folders, dev mode only); players lab green",
    "lab": {
@@ -40114,7 +40124,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-25T23:22:07Z",
-   "changed_now": "auto-approved",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "status": "done",
@@ -40134,7 +40144,8 @@
    "backport": {
     "rec": false,
     "why": "Dependency bump."
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40148,14 +40159,14 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T04:13:56Z",
-   "changed_now": "new",
+   "changed_now": "pushed",
    "action": null,
    "effort": null,
    "size": "L",
    "code": 536,
    "add": 1448,
    "del": 39,
-   "head_sha": "371cf3faa",
+   "head_sha": "15d6cd737",
    "draft": true,
    "tldr": "AcoustID is going to require every user to send their own AcoustID key with lookups, next to the key of the application. AcoustID has built a way for an application to be connected to a user account without copying a key by hand, and Music Assistant now uses it. Lookups keep working without it for now, as AcoustID has exempted Music Assistant for the time being, so connecting is optional today and will be required la",
    "verdict": "not_ready",
@@ -40168,7 +40179,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40182,7 +40194,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T01:49:45Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "L",
@@ -40202,7 +40214,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40216,7 +40229,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T01:40:41Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "S",
@@ -40236,7 +40249,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40250,7 +40264,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T00:32:34Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "M",
@@ -40270,7 +40284,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40284,7 +40299,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T00:32:29Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "M",
@@ -40304,7 +40319,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40318,7 +40334,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T00:27:00Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "M",
@@ -40338,7 +40354,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40352,7 +40369,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T00:26:54Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "S",
@@ -40372,7 +40389,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40386,7 +40404,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-26T00:24:26Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "S",
@@ -40406,7 +40424,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   },
   {
    "repo": "server",
@@ -40420,7 +40439,7 @@
    "blockers": [],
    "links": [],
    "created_at": "2026-11-25T23:45:59Z",
-   "changed_now": "new",
+   "changed_now": null,
    "action": null,
    "effort": null,
    "size": "M",
@@ -40440,7 +40459,8 @@
     "review_url": "",
     "note": "Draft, not reviewed.",
     "recheck_head": null
-   }
+   },
+   "reviewed_now": false
   }
  ],
  "preread_budget": {
