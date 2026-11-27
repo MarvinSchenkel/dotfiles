@@ -13,7 +13,7 @@
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1630",
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1730"
  ],
- "last_run": "2026-11-27 13:30 CET",
+ "last_run": "2026-11-27 14:30 CET",
  "columns": [
   [
    "info",
@@ -8339,6 +8339,45 @@
     },
     "checklist": null
    }
+  },
+  {
+   "n": 7251,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "Announcement on a mixed AirPlay + Sonos(over AirPlay) sync group takes the stop/resume fallback, which ends the Spotify Connect session; resume takes Spotify back (next track)",
+   "col": "cantfix",
+   "area": "server controllers/players/announcements.py (dev :396, :780, :1025-1050; stable :1000-1016), playback.py:789, providers/spotify_connect/provider.py:539-579,1131-1148",
+   "since": "2026-11-27 14:30",
+   "last": "Meckslo 2026-11-27 13:27",
+   "gh": {
+    "login": "Meckslo",
+    "team": false,
+    "at": "2026-11-27T13:27:36Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "Meckslo, 2.10.13 add-on: sync group 'Alle HomePods' (2 HomePods, Wohnzimmer leads, plus a Sonos Roam 2 playing over AirPlay) with Spotify Connect; play_announcement on the group (volume 65) drops the Connect session, Spotify comes back on the next track with ~1.5 min of dropouts. Without the Roam 2 it works. Diagnostics + INFO excerpt.",
+   "checked": "A group announcement is split per member only when all members announce via one provider; a Sonos always announces through its own audio clip (even while on AirPlay), so the group takes the fallback: stop, clip, resume. Spotify Connect is a live source, not a queue, so the fallback calls _handle_cmd_stop(group), which Connect treats as a stop and releases the session (58 ms after the announcement start in their log; dev waits 1 s). play_media already avoids releasing for announcements, the stop before it doesn't. Resume -> 'Taking Spotify playback back' from last_track_uri (why the *next* track: unverified). Same path on stable and dev; #8207/#8243/#8143/#8175/#8195/#8228/#8230 don't touch it. No dup (#7048, #6810, #6905, #6328 differ).",
+   "plan": "Design: (a) in the fallback, pause a pausable live source via the plugin instead of stopping (or don't release the Connect session during an announcement); (b) let a Sonos playing over AirPlay in an AirPlay group announce over AirPlay so the fallback never runs. M, core announcements + spotify_connect or sonos/airplay. Scenario test in tests/scenarios/test_announcements.py (mixed-provider group, fake live source, assert not released); lab check needs Spotify Connect paired.",
+   "notes": [
+    "11-27 14:30 run: new issue (Opus subagent triage)."
+   ],
+   "ask": "design",
+   "effort": 30,
+   "regression": false,
+   "domains": [
+    "spotify_connect",
+    "sonos_airplay"
+   ],
+   "repro": "code",
+   "fix_size": "M",
+   "fix_owner": "ours",
+   "repro_try": "blocked: lab Spotify Connect still needs a pairing tap",
+   "action": "Mixed AirPlay + Sonos group makes a group announcement fall back to stop/clip/resume, and that stop ends the Spotify Connect session. Pick (a) pause/keep the live source through the fallback, or (b) let a Sonos on AirPlay announce over AirPlay so no fallback. Core change, M. Reply drafted.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report and the comparison without the Roam 2. That comparison points at the cause: when every speaker in the group plays the announcement through AirPlay, it gets mixed into the running stream. The Roam 2 uses Sonos' own announcement feature instead, so Music Assistant stops the whole group, plays the clip and then restarts. That stop ends the Spotify Connect session, and the restart has to take Spotify back instead of just continuing.",
+   "badges": [],
+   "links": [],
+   "prs": []
   }
  ],
  "design": [
