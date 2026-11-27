@@ -1031,9 +1031,9 @@
   },
   {
    "n": 6791,
-   "title": "External Snapserver resyncs MA's stream, all Snapcast clients skip at once",
+   "title": "Tidal: ~1-2% of DASH segment fetches are cut by the CDN, ffmpeg skips the 4 s segment without retry (heard as skips on every player)",
    "col": "cantfix",
-   "area": "server providers/snapcast/ma_stream.py",
+   "area": "server providers/tidal/streaming.py (/tidal-dash/<hash> manifest route), helpers/ffmpeg.py (_log_reader_task)",
    "since": "2026-10-19 07:38",
    "last": "ChangoMunk 2026-11-26 20:07",
    "gh": {
@@ -1045,8 +1045,8 @@
    },
    "summary": "With an external Snapserver 0.31.0 and MA 2.10.6/2.10.7 (HA add-on), all Snapcast clients skip or pause at the same moment every few minutes. Once it went silent for about 7.6 s. Each glitch lines up with an onResync for MA's stream in the snapserver log. It happens with Tidal and local files, single players and groups. Moving snapserver onto the same Proxmox host did not help, and the built-in server has not been tried.",
    "fix": "",
-   "checked": "In external mode MA pushes PCM through ffmpeg with -re (real-time pacing) to the snapserver TCP source (ma_stream.py:350-370), fed from a 30-chunk buffered() source. -re leaves no slack, so any upstream stall shows up directly as a late delivery and snapserver resyncs. Neither stable nor dev has changed this path: only lint and bump commits since 2.10.7. The diagnostics were taken 527 s after a restart and hold one unrelated zeroconf warning. The snapcast section reports ma_streams 0, so there is no evidence of the glitch window. No root cause found and no repro without their setup. 10-24 ChangoMunk: Profiler worst loop lag 111 ms over ~20 h; MA's PCM to Snapserver has no delivery gap but the content skips; on 2.10.8, ~3.8-3.9 s instant jumps only on Tidal (39/87 Snapcast, 5/14 Chromecast), 0/7 local. Points at the Tidal stream fetch / buffer path, unproven. 11-02 new log (10-30, Tidal Verbose + Streams Debug, 3 skips): nothing logged at any skip. Tidal hi-res = DASH (manifest application/dash+xml) played by ffmpeg dashdec (tidal/streaming.py:82-129). Flow-mode gaps between playback-info calls are ~4 s shorter than the track on flagged tracks. Streams Debug added nothing because 2.10.8/2.10.9 copy streams.audio/ffmpeg log levels only at setup (controller.py:493-494; fixed on dev by #6833, not backported); ffmpeg warnings only reach the log at Verbose. Local repro (ffmpeg 7.1.2, MA's reconnect flags): one 503 on a 4 s segment -> 'Failed to open fragment of playlist', segment dropped gaplessly (20 s -> 15.98 s); mid-body cut -> 'Stream ends prematurely', no retry. -reconnect* only applies to the MPD request. Nothing on 2.10.9/dev fixes it. Lab-catchable: track-start interval vs duration on Tidal flows. | Repro (11-13, norepro): lab dev, built-in Snapcast + tidal-a, 21 hi-res Tidal tracks over DASH: 1706 segment requests to the same CDN host, 0 failed fragments or TLS errors, every track decoded in full. Intermittent CDN fault didn't occur; Snapcast plays no part. 11-27: ChangoMunk (Verbose, 2.10.13, Tidal, sync group) found the cause: ~1-2% of TLS connections to Tidal's CDN (Fastly LHR) are cut right after connect ('[tls] IO error: End of file'); ffmpeg's DASH demuxer logs 'Failed to open fragment of playlist', skips the ~4 s segment without retry and exits 0. Log-predicted loss 59.8 s vs measured 59.3 s over 9 tracks; one skip predicted live. A plain Python TLS probe reproduces the cuts outside MA (6/360). Asks for a fragment retry and whether -reconnect* reaches dashdec's segment opens.",
-   "plan": "Repro session (11-27): fault-injecting DASH server on the lab, MA's exact ffmpeg args, stable + dev; check dashdec option inheritance; smallest fix (ffmpeg option vs MA-side segment fetch with retry).",
+   "checked": "In external mode MA pushes PCM through ffmpeg with -re (real-time pacing) to the snapserver TCP source (ma_stream.py:350-370), fed from a 30-chunk buffered() source. -re leaves no slack, so any upstream stall shows up directly as a late delivery and snapserver resyncs. Neither stable nor dev has changed this path: only lint and bump commits since 2.10.7. The diagnostics were taken 527 s after a restart and hold one unrelated zeroconf warning. The snapcast section reports ma_streams 0, so there is no evidence of the glitch window. No root cause found and no repro without their setup. 10-24 ChangoMunk: Profiler worst loop lag 111 ms over ~20 h; MA's PCM to Snapserver has no delivery gap but the content skips; on 2.10.8, ~3.8-3.9 s instant jumps only on Tidal (39/87 Snapcast, 5/14 Chromecast), 0/7 local. Points at the Tidal stream fetch / buffer path, unproven. 11-02 new log (10-30, Tidal Verbose + Streams Debug, 3 skips): nothing logged at any skip. Tidal hi-res = DASH (manifest application/dash+xml) played by ffmpeg dashdec (tidal/streaming.py:82-129). Flow-mode gaps between playback-info calls are ~4 s shorter than the track on flagged tracks. Streams Debug added nothing because 2.10.8/2.10.9 copy streams.audio/ffmpeg log levels only at setup (controller.py:493-494; fixed on dev by #6833, not backported); ffmpeg warnings only reach the log at Verbose. Local repro (ffmpeg 7.1.2, MA's reconnect flags): one 503 on a 4 s segment -> 'Failed to open fragment of playlist', segment dropped gaplessly (20 s -> 15.98 s); mid-body cut -> 'Stream ends prematurely', no retry. -reconnect* only applies to the MPD request. Nothing on 2.10.9/dev fixes it. Lab-catchable: track-start interval vs duration on Tidal flows. | Repro (11-13, norepro): lab dev, built-in Snapcast + tidal-a, 21 hi-res Tidal tracks over DASH: 1706 segment requests to the same CDN host, 0 failed fragments or TLS errors, every track decoded in full. Intermittent CDN fault didn't occur; Snapcast plays no part. 11-27: ChangoMunk (Verbose, 2.10.13, Tidal, sync group) found the cause: ~1-2% of TLS connections to Tidal's CDN (Fastly LHR) are cut right after connect ('[tls] IO error: End of file'); ffmpeg's DASH demuxer logs 'Failed to open fragment of playlist', skips the ~4 s segment without retry and exits 0. Log-predicted loss 59.8 s vs measured 59.3 s over 9 tracks; one skip predicted live. A plain Python TLS probe reproduces the cuts outside MA (6/360). Asks for a fragment retry and whether -reconnect* reaches dashdec's segment opens. 11-27 repro (lab stable 2.10.13 ffmpeg 7.1.2 and dev ffmpeg 9.0.1, slim-1, fault-injecting DASH server): one segment cut at accept is skipped with exit 0, 43.9 of 48 s played, the reporter's exact log lines; ffmpeg never re-requests it. MA's -reconnect* args don't reach dashdec segment opens (ffio_copy_url_options copies only headers/UA/cookies/proxy/referer/rw_timeout/icy); no ffmpeg option retries a fragment (-max_reload 0 on 9.0 once recovered by accident and once cut the track at 16 s). Tidal is the only DASH provider.",
+   "plan": "Rewrite the SegmentTemplate initialization/media in MA's Tidal manifest to a sibling route /tidal-dash/<hash>/$Number$.mp4 that fetches the CDN segment with aiohttp, retries with short backoff, returns the whole body (also covers mid-body cuts), and logs a WARNING when retries run out; plus a warning in _log_reader_task on 'Failed to open fragment of playlist'. Tidal only, seek stays with ffmpeg. S-M (call it M). Catchable: unit test with a fake CDN failing once; lab check with the fault DASH server (scripts in repros/support-6791/).",
    "branch": "",
    "diff": "",
    "prs": [],
@@ -1072,9 +1072,10 @@
     "11-26 07:30 run: ChangoMunk (17:11 UTC): still happening, 184/497 tracks (37%; 46% on 2.10.13) lost ~5.6 s each, ~1 in 85 Tidal segment requests failing (4 Nov Verbose); local files 0 losses; router DPI off: 4/8 still lost. Asked where our lab ran; offers a 2.10.13 Verbose capture and a lower-quality test. Reply drafted (Netherlands; take both offers). Related idea, unverified: the Tidal DASH route/streamdetails reuse window from #7208's side bug.",
     "11-26 12:56 sync: you posted from the board (https://github.com/music-assistant/support/issues/6791#issuecomment-7191369503)",
     "11-26 sweep (Marvin's backlog thread, out/ in .claude/plans/issue-sweep-2026-11-26): norepro again: external snapserver 0.31, 19.5 min, 0 resyncs (Tidal DASH lead remains).",
-    "11-27 07:30 run: ChangoMunk found the cause (Tidal CDN cuts, ffmpeg DASH skips the segment). Repro session started."
+    "11-27 07:30 run: ChangoMunk found the cause (Tidal CDN cuts, ffmpeg DASH skips the segment). Repro session started.",
+    "11-27 08:00: repro session done (hw): Tidal DASH segment cut -> silent 4 s skip, no ffmpeg retry option; recommended a retrying segment proxy. Write-up repros/support-6791.md."
    ],
-   "action": null,
+   "action": "Reproduced on the lab (stable and dev): a cut Tidal DASH segment is skipped silently, ffmpeg has no option to retry it and our -reconnect args never reach segment fetches. Fix: proxy Tidal segments through MA's existing /tidal-dash route with retries (Tidal only, ~M). Go for a fix session? The reporter asked; no reply drafted yet.",
    "milestone": null,
    "sync": {
     "at": "2026-11-27T06:30:08Z",
@@ -1109,18 +1110,19 @@
    "domains": [
     "tidal"
    ],
-   "effort": 5,
-   "repro": "code",
+   "effort": 15,
+   "repro": "hw",
    "fix_size": "M",
-   "fix_owner": "other",
+   "fix_owner": "ours",
    "links": [],
-   "ask": null,
+   "ask": "input",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Afc1504b5-11a0-4cb3-a77c-29038c6a96c1%3Adelegate-task%3A37235167-25df-4714-a3f8-276c0feb9db9",
     "title": "Repro: Tidal DASH fragment cut skips 4 s",
     "kind": "repro",
     "at": "2026-11-27 07:40",
-    "task": "node:delegated-task:command%3Amcp%3Afc1504b5-11a0-4cb3-a77c-29038c6a96c1%3Adelegate-task%3A37235167-25df-4714-a3f8-276c0feb9db9"
+    "task": "node:delegated-task:command%3Amcp%3Afc1504b5-11a0-4cb3-a77c-29038c6a96c1%3Adelegate-task%3A37235167-25df-4714-a3f8-276c0feb9db9",
+    "done": true
    }
   },
   {
@@ -8277,7 +8279,6 @@
   "Plex provider: the 'Local username and password' sign-in option asks for no username/password and connects without an account (label mismatch); the cannot_connect error / 'Local server IP' description could mention the plex.direct hostname to keep certificate checks on (support#6993, @anatosun).",
   "Lab check: a sync group shown as playing must have a moving position (catches #7204 and #7208).",
   "UI paths changed on 2.11/nightly: all log levels now live under Settings > System > Diagnostics ('Log levels' section, frontend en.json 'log_levels'); Settings > System > Streams is gone there (support#7149, OzGav 11-24). The SKILL's 'Known paths' and the triage prompt still give the 2.10 path (provider settings > Show advanced settings > Log level); drafts must pick the path by the reporter's version.",
-  "Tidal DASH 404 (from support#7208): providers/tidal/streaming.py:91-127 serves /tidal-dash/<md5> and drops the route 300 s + duration after fetching (_DASH_ROUTE_IDLE_BUFFER :28), but stream details are reused up to 600 s (streams/audio.py:4089-4104), so tracks <300 s prepared earlier 404 and get skipped. Fix: keep the route alive for the reuse window or shorten DASH streamdetails expiry (~3 lines + test). Worth its own issue.",
   "Lab check: cut a native Sonos connection during sync-group playback; the queue must still advance at the next track change (support#7208 poll-loop death).",
   "Lab check: play a Sendspin audio source while blocking the loop ~100 ms and assert no inserted silence (support#7229 keepalive); no HomePod needed.",
   "Lab check: play a local-files playlist (and Infinite Mix from a favorited track) and assert the queue fills (support#7232; the lab has no playlist playback check).",
@@ -8285,7 +8286,8 @@
   "Security: the diagnostics .log export leaves the Emby api_key unredacted in ffmpeg URL lines (support#6970, 6 public attachments incl. 2.11.0b11). Fix the server log redaction; consider editing the reporter's comments to drop the files.",
   "Queue: a 'play next' added in the last 3-4 s of a track (after the next item's buffer started) is silently skipped, index jumps over it (support#7236 lab, 10/10 on dev); own card candidate.",
   "Bench: WiiM Bar has AirPlay off (WiiM Home app), blocks 7122/6958/6907 retests; Spotify Connect pairing tap still needed for 6810/7153/7048.",
-  "server#8211 (removes the fixed content length, nightly 11-27): check with Marcel that DLNA renderers reporting position 0 (Arylic A31, support#7245) and the NP5 (support#6970) still get what they need; the 12 h fake length is what helped both reporters."
+  "server#8211 (removes the fixed content length, nightly 11-27): check with Marcel that DLNA renderers reporting position 0 (Arylic A31, support#7245) and the NP5 (support#6970) still get what they need; the 12 h fake length is what helped both reporters.",
+  "Tidal DASH 404 (11-24, #7208 work): folds into support#6791's segment proxy fix (404 isn't retried and -reconnect doesn't reach segments)."
  ],
  "milestones": {
   "2.10.5": 34,
