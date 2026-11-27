@@ -8427,18 +8427,19 @@
     "pr_draft": false
    },
    "summary": "bobg, 2.10.13 HA add-on (HAOS aarch64): adding a WebDAV source fails on Finish with 'list index out of range' at the top of the setup form; cadaver works against the server; nothing in the log. Server type/URL not given (offered private access).",
-   "checked": "helpers.py:169 (same on stable and dev, since #2484): name = href.split('/')[-1] or href.split('/')[-2]. A root-served share returns href '/', stripped to '' at :120, so [-2] raises IndexError when the root has no or an empty displayname (Apache mod_dav, Go x/net/webdav e.g. rclone/sftpgo, from memory). The :123 base-dir skip compares '/' with the full URL, so it never fires. Error reaches the UI via setup_flow.py:51, hence no log line. Parser-level matrix confirmed in a 2.10.13 worktree; wsgidav sends a displayname, so no repro there. Not a regression; no dup (#5667, #6292 differ). Codeowner OzGav.",
+   "checked": "helpers.py:169 (same on stable and dev, since #2484): name = href.split('/')[-1] or href.split('/')[-2]. A root-served share returns href '/', stripped to '' at :120, so [-2] raises IndexError when the root has no or an empty displayname (Apache mod_dav, Go x/net/webdav e.g. rclone/sftpgo, from memory). The :123 base-dir skip compares '/' with the full URL, so it never fires. Error reaches the UI via setup_flow.py:51, hence no log line. Parser-level matrix confirmed in a 2.10.13 worktree; wsgidav sends a displayname, so no repro there. Not a regression; no dup (#5667, #6292 differ). Codeowner OzGav. 11-27 repro (lab stable 00846a4 + dev 5025f4e, rclone 1.68.2 serving at '/', empty root displayname): root URL -> form error 'list index out of range' on both; /music control sets up and syncs 4 tracks; dev with the one-line fix sets up and syncs from the root, reverting brings the error back. No log line (flow turns the IndexError into a form error).",
    "plan": "S fix: href.rsplit('/', 1)[-1] in the name fallback + regression test (href '/', no displayname); keep the self entry (resolve() needs it). Also fixes library sync of a root share. Lab repro session running (rclone serve webdav at '/'). Unit test or a lab WebDAV check would have caught it.",
    "notes": [
-    "11-27 17:30 run: new issue (Opus subagent triage)."
+    "11-27 17:30 run: new issue (Opus subagent triage).",
+    "11-27 18:00: repro session done (hw, A/B on dev). Write-up repros/support-7252.md."
    ],
-   "ask": "reply-info",
-   "effort": 5,
+   "ask": "fix",
+   "effort": 2,
    "regression": false,
    "domains": [
     "webdav"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "fix_thread": {
@@ -8446,16 +8447,17 @@
     "title": "Repro: WebDAV root share list index out of range",
     "kind": "repro",
     "at": "2026-11-27 17:45",
-    "task": "node:delegated-task:command%3Amcp%3A9168b444-b936-49af-a25d-73696b0808f5%3Adelegate-task%3A75eb6fb6-6c28-46f3-bd51-03a48658d912"
+    "task": "node:delegated-task:command%3Amcp%3A9168b444-b936-49af-a25d-73696b0808f5%3Adelegate-task%3A75eb6fb6-6c28-46f3-bd51-03a48658d912",
+    "done": true
    },
    "badges": [
     [
      "warn",
-     "Auto-post held: bot wrote last, repro session running",
+     "Auto-post held: bot wrote last",
      "auto held"
     ]
    ],
-   "action": "Auto-post held: bot wrote last, repro session running. WebDAV setup crashes on a root-served share without a root displayname; one-line parser fix (S). Reply asks for the server software and offers the subfolder workaround; the repro session decides whether this becomes a fix ask.",
+   "action": "Reproduced on the lab (stable and dev, rclone at '/'), one-line fix A/B tested: S, ours, no PR yet. fix 7252 opens it. Reply drafted (server question + subfolder workaround).",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the report. We think we've found the cause: when the WebDAV URL points at the root of the server (for example `http://host:port/`) and the server doesn't return a display name for that root folder, the connection check fails with exactly this error. Could you tell us which WebDAV server software you're running, and whether your URL points at the root? If your server lets you, pointing the URL at a subfolder (for example `http://host:port/music`) should get past this error for now.",
    "links": [],
    "prs": []
@@ -8605,7 +8607,8 @@
   "Bench: WiiM Bar has AirPlay off (WiiM Home app), blocks 7122/6958/6907 retests; Spotify Connect pairing tap still needed for 6810/7153/7048.",
   "server#8211 (removes the fixed content length, nightly 11-27): check with Marcel that DLNA renderers reporting position 0 (Arylic A31, support#7245) and the NP5 (support#6970) still get what they need; the 12 h fake length is what helped both reporters.",
   "Tidal DASH 404 (11-24, #7208 work): folds into support#6791's segment proxy fix (404 isn't retried and -reconnect doesn't reach segments).",
-  "AirPlay: dev ships airplay-cli v0.5.19, which prints '[EVENT] remote command=seek position_ms=<ms>' on receiver scrubbing (airplay-cli#133); dev MA doesn't parse it yet and logs an unknown remote command warning (found triaging support#7247)."
+  "AirPlay: dev ships airplay-cli v0.5.19, which prints '[EVENT] remote command=seek position_ms=<ms>' on receiver scrubbing (airplay-cli#133); dev MA doesn't parse it yet and logs an unknown remote command warning (found triaging support#7247).",
+  "Setup flow swallows unexpected exceptions without logging (controllers/config/flows.py _finish_provider_setup): log non-MusicAssistantError exceptions so a crash like support#7252 leaves a traceback."
  ],
  "milestones": {
   "2.10.5": 34,
