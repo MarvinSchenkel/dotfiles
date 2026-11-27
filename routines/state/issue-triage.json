@@ -8207,7 +8207,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "UniFi PowerAmps: after the amps restart, an AirPlay player can hold another amp's IP (boot-time shared mDNS hostname UPL-AMP.local; no identity check on address change)",
-   "col": "info",
+   "col": "cantfix",
    "area": "server providers/airplay/provider.py:310-317 (stable) / :419-426 (dev) player id; player.py set_discovery_info :842-877 / :1117-1155; helpers/util.py get_primary_ip_address_from_zeroconf",
    "since": "2026-11-27 12:30",
    "last": "artushgrig19 2026-11-27 11:07",
@@ -8219,18 +8219,19 @@
     "pr_draft": false
    },
    "summary": "artushgrig19, 2.10.13 HA add-on, several UniFi PowerAmps (fw 1.0.44): after the amps restart while MA runs, picking one PowerAmp player plays on a different amp. Their analysis: at boot the amps advertise services on the factory host UPL-AMP.local before the name conflict settles; also filed python-zeroconf#1949 (missed Updated callback on a returning SRV record, synthetic only). No logs; asks MA to reject endpoints whose identity doesn't match.",
-   "checked": "Player id follows the service (MAC@name / deviceid), the address comes from the SRV target's A records (first of zeroconf's LIFO list), so two amps sharing a hostname can swap IPs; only the Docker-subnet guard exists, nothing compares the IP with the device identity, and it corrects only on the next Updated event. dev's /info probe reads formats only; server#7978 (dev) checks deviceid for name matches only. Not a regression. Not a dup (#6807 protocol linking fixed 2.10.8, #5983, #5588 differ). Bot asked for diagnostics/log only.",
-   "plan": "Repro session (synthetic zeroconf publishers sharing a hostname on the lab) to see whether the wrong IP sticks or self-corrects. Then decide: /info deviceID check on address change (M: probe per change, fallback for receivers without deviceID, tests) vs firmware bug. Reply asks for an AirPlay debug log of a restart and whether it clears by itself.",
+   "checked": "Player id follows the service (MAC@name / deviceid), the address comes from the SRV target's A records (first of zeroconf's LIFO list), so two amps sharing a hostname can swap IPs; only the Docker-subnet guard exists, nothing compares the IP with the device identity, and it corrects only on the next Updated event. dev's /info probe reads formats only; server#7978 (dev) checks deviceid for name matches only. Not a regression. Not a dup (#6807 protocol linking fixed 2.10.8, #5983, #5588 differ). Bot asked for diagnostics/log only. 11-27 repro (lab stable 00846a4a + zeroconf 0.149.16, dev 5571a35c + 0.151.5; two fake _raop services sharing SRV host UPL-AMP.local pointing at airplay-1/-2): Amp-A takes B's IP when B claims the host, still wrong 6 min after B renames to UPL-AMP-2.local (past the 120 s TTL); playing Amp-A sends audio to B's receiver (2.5 MB vs 0). Identical re-announces don't unstick it; only a changed record does (A's own re-announce fixes it within 1 s). zeroconf#1949 revival shows at MA level (stuck 3/5 stable, 4/5 dev). GET /info on each IP returns the real deviceID, so the mismatch is detectable.",
+   "plan": "DeviceID gate: on an address change in set_discovery_info (and at setup across all addresses zeroconf holds), read /info over RTSP from the new IP; keep the old address and log when deviceID differs; accept as today when /info is unreachable, has no deviceID or the receiver is RAOP-only. ~60-80 lines + 2-3 unit tests (M; more if the aiohttp probe can't parse shairport's 'RTSP/1.0 200 OK'). Lab check: zeroconf advertiser next to two airplay roles, assert each player plays on its own receiver through a hostname flip and an SRV revival.",
    "notes": [
-    "11-27 12:30 run: new issue (Opus subagent triage)."
+    "11-27 12:30 run: new issue (Opus subagent triage).",
+    "11-27 13:10: repro session done (hw on stable and dev, synthetic mDNS + real lab receivers); deviceID gate recommended. Write-up repros/support-7249.md."
    ],
-   "ask": "reply-info",
-   "effort": 5,
+   "ask": "design",
+   "effort": 20,
    "regression": false,
    "domains": [
     "airplay"
    ],
-   "repro": "code",
+   "repro": "hw",
    "links": [
     {
      "id": "music-assistant/support#6807",
@@ -8243,18 +8244,15 @@
     "title": "Repro: AirPlay player gets another amp's IP",
     "kind": "repro",
     "at": "2026-11-27 12:40",
-    "task": "node:delegated-task:command%3Amcp%3A63ee71ee-1d1f-4280-84c3-221c96a7af4c%3Adelegate-task%3Ae4c3f324-f8b9-49ee-a96d-cfab6908d8dd"
+    "task": "node:delegated-task:command%3Amcp%3A63ee71ee-1d1f-4280-84c3-221c96a7af4c%3Adelegate-task%3Ae4c3f324-f8b9-49ee-a96d-cfab6908d8dd",
+    "done": true
    },
-   "badges": [
-    [
-     "warn",
-     "Auto-post held: bot wrote last, repro session running",
-     "auto held"
-    ]
-   ],
-   "action": "Auto-post held: bot wrote last, repro session running. PowerAmps briefly share a hostname at boot, so one player can take another amp's IP; MA never checks the IP against the device. Reply asks for a debug log of an amp restart and whether it clears on its own; repro session checks the same synthetically.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up. Music Assistant takes a player's IP from the host name its AirPlay service points to. If two amps both briefly claim `UPL-AMP.local` while booting, one player can pick up the other amp's address until a corrected record arrives.\n\nCould you set the AirPlay provider's \"Log level\" to Debug (AirPlay provider settings, \"Show advanced settings\"), restart the amps, reproduce the wrong mapping and attach the log? The \"Address updated from ... to ...\" lines show what happened. Please also tell us whether the wrong mapping clears on its own after a few minutes, or stays until you restart Music Assistant.",
-   "prs": []
+   "badges": [],
+   "action": "Reproduced on the lab (stable and dev): with a shared boot hostname, a player keeps another amp's IP for at least 6 min and plays on the wrong receiver; the zeroconf#1949 revival sticks too. Fix: check /info deviceID before accepting a new address (M, AirPlay only). Go for a fix session? Reply drafted (now asks only whether it clears on its own).",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up. We could reproduce this with two simulated amps that share one host name: one player keeps the other amp's address until that amp announces itself again, and it then plays on the wrong amp. Nothing in Music Assistant checks today that the address really belongs to that speaker, so we're looking at adding that check.\n\nOne question: on your amps, does the wrong mapping clear on its own after a while, or does it stay until you restart Music Assistant?",
+   "prs": [],
+   "fix_size": "M",
+   "fix_owner": "ours"
   }
  ],
  "design": [
