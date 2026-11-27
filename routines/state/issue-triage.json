@@ -13,7 +13,7 @@
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1630",
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1730"
  ],
- "last_run": "2026-11-26 17:30 CET",
+ "last_run": "2026-11-27 07:30 CET",
  "columns": [
   [
    "info",
@@ -8079,6 +8079,67 @@
     },
     "checklist": null
    }
+  },
+  {
+   "n": 7245,
+   "repo": "music-assistant/support",
+   "discussion": false,
+   "title": "Arylic A31 (generic LinkPlay over DLNA): track info drifts in flow mode, stops at track end without flow mode (RelTime 0, SetNext 401); asks for the vendor PlayQueue path",
+   "col": "cantfix",
+   "area": "server providers/dlna/player.py:321-336,603-607; providers/wiim/linkplay_player.py:135-137; pywiim pin 2.3.0; streams/controller.py (fixed length, removed by #8211)",
+   "since": "2026-11-27 07:30",
+   "last": "Haloto 2026-11-26 16:44",
+   "gh": {
+    "login": "Haloto",
+    "team": false,
+    "at": "2026-11-26T16:44:26Z",
+    "pr_open": false,
+    "pr_draft": false
+   },
+   "summary": "Haloto (#6425 reporter, same text as their unanswered 10-15 comment there), 2.10.13 add-on + a beta: in flow mode the A31 keeps the first track's title/cover, pause jumps back and position drifts; without flow mode it stops at each track end. Their probes: plain DLNA RelTime stays 00:00:00 and SetNextAVTransportURI fails with UPnP 401; the vendor PlayQueue service gives position, metadata and gapless next. 'Requires a fixed content length' on the beta mostly fixed progress. Asks to force AirPlay.",
+   "checked": "No-flow stops: expected, diagnostics log 'Enqueuing the next track failed ... Enable flow mode' (flow on by default for DLNA, reporter turned it off); DLNA always claims next-track support. Pause drift: fixed by #7273 (keeps MA's clock when the renderer reports 0), in b10/b11, not 2.10.13. Speaker title in flow mode: inherent; ICY option exists (A31 support unverified). 'Force AirPlay' = Preferred Output Protocol. PlayQueue: not implemented (pywiim 2.3.0; 2.3.1+ uses it on WiiM Pro, Arylic unproven), no PR. Flag: #8211 (nightly 2.11.0.dev2026112703, not b11) removes the fixed 12 h length that the reporter says helped; if that is what makes the A31 report position, the next beta takes it away (unverified, could be #7273). Not reproducible on the lab (wiim-1 reports position and accepts next).",
+   "plan": "Decide: PlayQueue path (L, pywiim bump + new play/next path, backlog/board candidate); S option: stop claiming next-track support after the first 401 so the player falls back to flow mode; raise #8211's impact on position-0 renderers with Marcel. Unit test with a mocked renderer (RelTime 0, 401 on next) would catch the silent stop.",
+   "notes": [
+    "11-27 07:30 run: new issue (Opus subagent triage)."
+   ],
+   "ask": "design",
+   "effort": 30,
+   "regression": false,
+   "domains": [
+    "dlna",
+    "wiim_linkplay"
+   ],
+   "repro": "code",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "repro_try": "blocked: needs an A31-class LinkPlay renderer (wiim-1 reports position and accepts next)",
+   "links": [
+    {
+     "id": "music-assistant/support#6425",
+     "rel": "related",
+     "src": "model"
+    },
+    {
+     "id": "music-assistant/server#7273",
+     "rel": "related",
+     "src": "model"
+    },
+    {
+     "id": "music-assistant/server#8211",
+     "rel": "related",
+     "src": "model"
+    }
+   ],
+   "badges": [
+    [
+     "warn",
+     "Auto-post held: bot wrote last",
+     "auto held"
+    ]
+   ],
+   "action": "Auto-post held: bot wrote last. Arylic A31 over DLNA: no-flow stops are a device limit (next-track 401), pause drift is fixed in the betas (#7273). Your calls: PlayQueue path (L, board candidate), an S fallback to flow mode after a 401, and whether #8211 (dropping the fixed length) hurts position on renderers like this; raise with Marcel. Reply drafted (your history with this reporter).",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed measurements, and sorry your follow-up on #6425 got lost after that issue was closed.\n\n- Without flow mode: your speaker rejects the \"next track\" command (the 401 you measured), and your diagnostics show Music Assistant logging \"Enqueuing the next track failed ... Enable 'flow mode' for this player.\" On this speaker \"Enable queue flow mode\" needs to stay on.\n- Track info on the speaker in flow mode: the speaker gets one continuous stream, so it never sees a track change. With \"Show advanced settings\" on, the player settings have \"Try to inject metadata into stream (ICY)\", which sends title and artist inside the stream. I don't know whether the A31 firmware shows it, but it's worth a try.\n- Position jumping back after a pause: 2.10.13 doesn't have the change for speakers that report position 0 (music-assistant/server#7273); the 2.11 betas do. That may be part of what you saw improve on the beta.\n- Using AirPlay: in the player settings, \"Preferred Output Protocol\" lets you pick AirPlay, so you don't need to disable the DLNA provider.\n- The PlayQueue route is a bigger change and needs a decision from the team first.\n\nOne question: when \"Requires a fixed content length\" helped on the beta, which beta version was it, and was flow mode on?",
+   "prs": []
   }
  ],
  "design": [
@@ -8223,7 +8284,8 @@
   "Apple Music: after 'Skipping unplayable item' the queue retried the same library track, so the user waited ~60 s before the final error (support#7174 log); not looked into.",
   "Security: the diagnostics .log export leaves the Emby api_key unredacted in ffmpeg URL lines (support#6970, 6 public attachments incl. 2.11.0b11). Fix the server log redaction; consider editing the reporter's comments to drop the files.",
   "Queue: a 'play next' added in the last 3-4 s of a track (after the next item's buffer started) is silently skipped, index jumps over it (support#7236 lab, 10/10 on dev); own card candidate.",
-  "Bench: WiiM Bar has AirPlay off (WiiM Home app), blocks 7122/6958/6907 retests; Spotify Connect pairing tap still needed for 6810/7153/7048."
+  "Bench: WiiM Bar has AirPlay off (WiiM Home app), blocks 7122/6958/6907 retests; Spotify Connect pairing tap still needed for 6810/7153/7048.",
+  "server#8211 (removes the fixed content length, nightly 11-27): check with Marcel that DLNA renderers reporting position 0 (Arylic A31, support#7245) and the NP5 (support#6970) still get what they need; the 12 h fake length is what helped both reporters."
  ],
  "milestones": {
   "2.10.5": 34,
