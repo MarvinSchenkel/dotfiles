@@ -5708,13 +5708,14 @@
     "pr_draft": false
    },
    "summary": "cpaulik, 2.10.14 HA add-on, Audio Pro A10 MkII 'Kitchen' and a Burchardt A500 via a Platin hub 'Wohnzimmer': Reconfigure asks for a password, AirPlay shows disabled. Removed and re-added the players, factory reset both, sent VERBOSE logs and diagnostics (11-29).",
-   "checked": "Log: the AirPlay entry of Wohnzimmer (apcc90931f25f8) connects to 192.168.2.11, which is Kitchen's address (Cast shows Kitchen .11, Wohnzimmer .3; /tmp/it-run/7270/second.log 838-839, 1250-1284). Both players pair to the same receiver at once and the second HAP transient pair-setup gets M2 error tag 3 (backoff) (:111, :143, :1281). airplay-cli v0.5.19 maps any M2/M4 TLV error to AP2_HAP_ERR_AUTH (ap2_hap.c:1098,1161), with no secret that becomes auth_required (ap2_client.c:2023-2029), MA stores password_invalid (stream.py) and needs_password_setup prompts. TXT flags 0x404, no password bit. Afterwards the user stored a password (23:24 auth_failed) and Kitchen's RAOP fails with 455 while a password-less ANNOUNCE to .11 got 200, fitting the #7241 libraop double ANNOUNCE (likely, not proven). #5720 fixed the 403 variant only. #7096 differs. Why Wohnzimmer's mDNS resolves to .11 is unexplained (IP conflict or shared hostname, cf. #7249).",
-   "plan": "Fix in airplay-cli: only TLV error 2 means auth; 3/5/6/7 report a generic connect failure; then bump the pin (L by size rules: another package's release). Reporter: check who holds .11, and clear a stored password. Lab repro: two AirPlay players at one AP2 receiver started together. An airplay-cli unit test (M2 tag 3 is not auth_required) would have caught it.",
+   "checked": "Log: the AirPlay entry of Wohnzimmer (apcc90931f25f8) connects to 192.168.2.11, which is Kitchen's address (Cast shows Kitchen .11, Wohnzimmer .3; /tmp/it-run/7270/second.log 838-839, 1250-1284). Both players pair to the same receiver at once and the second HAP transient pair-setup gets M2 error tag 3 (backoff) (:111, :143, :1281). airplay-cli v0.5.19 maps any M2/M4 TLV error to AP2_HAP_ERR_AUTH (ap2_hap.c:1098,1161), with no secret that becomes auth_required (ap2_client.c:2023-2029), MA stores password_invalid (stream.py) and needs_password_setup prompts. TXT flags 0x404, no password bit. Afterwards the user stored a password (23:24 auth_failed) and Kitchen's RAOP fails with 455 while a password-less ANNOUNCE to .11 got 200, fitting the #7241 libraop double ANNOUNCE (likely, not proven). #5720 fixed the 403 variant only. #7096 differs. Why Wohnzimmer's mDNS resolves to .11 is unexplained (IP conflict or shared hostname, cf. #7249). 11-30 repro session (blocked, code-confirmed): airplay-cli v0.5.19 ap2_hap.c:1098/:1161 map every TLV error to AUTH; stable stream.py:2089-2103 only spares http 403, so backoff sets password_invalid. Reporter log 11-28 08:20:31/58: 'M2 error tag: 3 (backoff)' -> auth_required -> 'Kitchen requires a password', both players starting in the same 10 ms. The marker persists on the AirPlay protocol player config (player.py:302-315) until a successful connect or a new password, so the factory reset couldn't clear it (no AirPlay connect at all in the 11-29 reset window).",
+   "plan": "airplay-cli (S, ~10 lines + a canned-reply unit test in tests/test_ap2_client.c): only TLV error 2 means AUTH, 3/5/6/7 report a generic connect failure with the tag text kept; then bump the pin. Server follow-up: a stored password_invalid from a backoff never clears; one-time clear or tell the user to remove the AirPlay protocol player itself. Upstream cause still open: why Wohnzimmer's AirPlay mDNS resolves to Kitchen's .11 (cf. #7249). Unit test would have caught it; the lab's shairport never sends backoff.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
-    "11-30 07:30 run: repro session started (lab, stable and dev)."
+    "11-30 07:30 run: repro session started (lab, stable and dev).",
+    "11-30 08:40: repro session done: blocked (no receiver in the lab sends HAP backoff); airplay-cli mis-mapping and the sticky password_invalid marker confirmed in code. Write-up: support-7270.md. Reply redrafted (the factory reset can't clear the stored marker), ask moved to input."
    ],
-   "ask": "reply-answer",
+   "ask": "input",
    "effort": 10,
    "regression": false,
    "domains": [
@@ -5735,8 +5736,8 @@
      "src": "model"
     }
    ],
-   "action": "AirPlay password prompt is a pair-setup backoff misread as auth, after two MA players connect to one receiver (Wohnzimmer's AirPlay entry resolves to Kitchen's IP). Fix belongs in airplay-cli plus a pin bump; repro session started. Reply drafted (IP question, don't store a password).",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the verbose logs, they help a lot. In them, the AirPlay entry of \"Wohnzimmer\" connects to 192.168.2.11, which is the address of the Audio Pro in the kitchen (the Wohnzimmer Chromecast entry uses 192.168.2.3). So when both start, Music Assistant opens two AirPlay connections to the same speaker at once. The speaker then refuses the second pairing for a while, and Music Assistant wrongly reads that refusal as \"password required\". That last part is a bug on our side.\n\nPlease don't enter a password in the setup. If you stored one, remove the player again so it is cleared.\n\nCould you check in your router which device has 192.168.2.11, and which IP address the Platin hub has?",
+   "action": "AirPlay 'password required' is a HAP backoff misread by airplay-cli (code-confirmed; the lab can't send backoff, so the repro is blocked). Fix: airplay-cli S + pin bump; the stored marker also needs clearing on our side. Reply drafted (IP question). Start a fix session for airplay-cli?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the verbose logs, they help a lot. In them, the AirPlay entry of \"Wohnzimmer\" connects to 192.168.2.11, which is the address of the Audio Pro in the kitchen (the Wohnzimmer Chromecast entry uses 192.168.2.3). So when both start, Music Assistant opens two AirPlay connections to the same speaker within a few milliseconds. The speaker then asks the second one to retry later, and Music Assistant wrongly reads that as \"password required\". That is a bug on our side, and the \"needs a password\" state it stored stays on the speaker's AirPlay entry, which is why the factory reset didn't help.\n\nPlease don't enter a password in the setup. Could you check in your router which device has 192.168.2.11, and which IP address the Platin hub has?",
    "badges": [],
    "prs": [],
    "fix_thread": {
@@ -5744,9 +5745,10 @@
     "title": "Repro: AirPlay backoff read as password required",
     "kind": "repro",
     "at": "2026-11-30 07:55",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A86da00f2-62ec-45ff-a4e4-1c11ac08c4f0%3Adelegate-task%3Aa81e7de5-6f25-403e-a8a5-3f61bf08f2d2"
-   }
+   },
+   "repro_try": "blocked: needs an AP2 receiver that answers pair-setup with HAP backoff (tag 3); shairport-sync never does, bench devices unverified"
   },
   {
    "n": 7271,
@@ -6196,7 +6198,8 @@
   "Search: a provider that misses the 8 s soft timeout gives an empty result with no hint in the UI (support#7192, Wellco). Showing 'Spotify didn't answer in time' would avoid 'No items found' confusion.",
   "Streams: a Range resume on a FLAC (non-file) single stream restarts the track from 0 instead of resuming or answering 416 (support#7273, NP5); M, core streams.",
   "DLNA: after #8211 removed 'Requires a fixed content length', live streams sent as WAV have no length; renderers like the NP5 refuse them (support#7273). #8299 covers lossy radio; lossless or unknown stations still go as WAV.",
-  "HA client: async subscribers start a loop tick after the sync cache update, so they can see a newer cache than the event they handle (home-assistant/core#195377)."
+  "HA client: async subscribers start a loop tick after the sync cache update, so they can see a newer cache than the event they handle (home-assistant/core#195377).",
+  "AirPlay: a password_invalid marker stored from a misread backoff never clears; neither a factory reset nor removing the universal player clears it, only a successful connect or a new password (support#7270). One-time clear once airplay-cli maps backoff correctly."
  ],
  "milestones": {
   "2.10.5": 34,
