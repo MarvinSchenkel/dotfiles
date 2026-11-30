@@ -4978,7 +4978,8 @@
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
     "11-30 07:30 run: repro session started (lab, stable and dev).",
-    "11-30 08:50: repro session done: hw on stable and dev with local FLAC; fix sketch (not A/B tested, the lab can't run unpushed refs). Ask fix."
+    "11-30 08:50: repro session done: hw on stable and dev with local FLAC; fix sketch (not A/B tested, the lab can't run unpushed refs). Ask fix.",
+    "11-30 15:10: fix 7284 from you (via Attention): fix session started (squeezelite provider fix, lab A/B, draft PR, Bot-MArley)."
    ],
    "regression": false,
    "domains": [
@@ -4992,17 +4993,13 @@
    "links": [],
    "prs": [],
    "fix_thread": {
-    "id": "thread:delegated-task:command%3Amcp%3A86da00f2-62ec-45ff-a4e4-1c11ac08c4f0%3Adelegate-task%3A82b9ac2a-f8de-4503-8289-e0c3a74bc0e6",
-    "title": "Repro: Squeezelite Next bounces to previous track",
-    "kind": "repro",
-    "at": "2026-11-30 07:55",
-    "done": true,
-    "task": "node:delegated-task:command%3Amcp%3A86da00f2-62ec-45ff-a4e4-1c11ac08c4f0%3Adelegate-task%3A82b9ac2a-f8de-4503-8289-e0c3a74bc0e6"
+    "id": "mcp:b4e801e9-8865-40b1-86e3-047bd295bb69",
+    "title": "Fix: Squeezelite Next briefly shows the previous track",
+    "kind": "fix",
+    "at": "2026-11-30 15:10",
+    "done": false
    },
    "diff": "Sketch only, not applied or tested. Against origin/dev music_assistant/providers/squeezelite/player.py.\naioslimproto keeps client.current_media on the flushed stream until STMs, so report the media\njust sent to play_media until the client's current stream is that URL.\n\n--- a/music_assistant/providers/squeezelite/player.py\n+++ b/music_assistant/providers/squeezelite/player.py\n@@ play_media\n         stream_url = await self.provider.mass.streams.resolve_stream_url(self.protocol_id, media)\n+        # the client keeps reporting the flushed stream until the new one starts (STMs)\n+        self._loading = (stream_url, media)\n         await self._handle_play_url_for_slimplayer(\n@@ update_attributes\n-        if self.client.current_media and (metadata := self.client.current_media.metadata):\n+        client_media = self.client.current_media\n+        if self._loading and client_media and client_media.url == self._loading[0]:\n+            self._loading = None\n+        if self._loading and self.client.state != PlayerState.STOPPED:\n+            self._attr_current_media = self._loading[1]\n+        elif client_media and (metadata := client_media.metadata):\n             self._attr_current_media = PlayerMedia(\n(+ `self._loading: tuple[str, PlayerMedia] | None = None` in __init__, cleared on stop)\n\nAlternative (generic, larger): carry the stream session in PlayerMedia/slim metadata and skip a\nreported queue_item_id of a superseded session in PlaybackTrackerMixin._parse_player_current_item_id\n(controllers/player_queues/playback_tracker.py:509-519 on dev), like the stream-URL branch at :541-543.\n",
-   "ask": "fix",
-   "effort": 2,
-   "action": "Reproduced on the lab (stable and dev, local files, 3 of 3 each): after Next the queue shows new, old, new for ~2 s. S fix in the squeezelite provider, ours, no PR yet. fix 7284 opens it. Reply drafted.",
    "milestone": null,
    "sync": {
     "at": "2026-11-30T13:30:08Z",
