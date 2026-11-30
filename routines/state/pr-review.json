@@ -13,9 +13,9 @@
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1600",
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1700"
  ],
- "last_run": "2026-11-30T10:00:00+01:00",
- "dev": "8557395de",
- "run_note": "Bot-MArley has been silent since 07:37Z, so #8335, #8334, #8332, #8318 and #8142's new head wait on it. You approved #7271 and #8311; both still need the merge queued. New: community-catalog#93 (admit song_recognition) and your aioslimproto#636 draft for support#6800.",
+ "last_run": "2026-11-30T11:00:00+01:00",
+ "dev": "31f919348",
+ "run_note": "#8311 and #8312 merged. #7271 got kicked out of the merge queue by a flaky Sonos test, which your draft #8341 fixes. Bot-MArley still posts no reviews (last 07:11Z), so #8335, #8334, #8332, #8318, #8142, #8342 and #8339 wait on it.",
  "skip": {
   "server#6184": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
   "server#5161": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
@@ -638,7 +638,7 @@
     "fully_kiosk",
     "airplay"
    ],
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "head_sha": "1d231abbf",
    "tldr": "Lets the MilkDrop visualizer run on cast dashboards, following the casting user's visualizer_* preferences behind a per-show secret viewer_key. Both last-round Copilot CRITICALs are fixed properly: the key rotates on every show and AirPlay now gets one too. Copilot's new CRITICAL on a mid-launch race does not hold, because viewers re-fetch on the sessions-updated event fired right after commit, so it needs a decline reply. One previously-missed item is real: a repeated self preference change on the same websocket emits no event, so cast viewers get stuck. That is a three-line fix.",
    "summary": "The rotation fix is correct. The key is popped before on_show so the consumer's own resolve mints a new one, and on failure the failed key is dropped and the previous one put back, which matches the display still showing the old cast. The API path (no on_show) also gets a fresh key via get_url. The AirPlay change is safe: the tvOS app's LaunchIntent keeps route only to derive player, so extra dashboard_id and viewer_key params are ignored, and the server log still prints only the target origin. Copilot r4234225739 says the new key is valid while _sessions and _session_owners still describe the previous cast. True in the code, but only the display being launched holds the new url, it was already showing that caster, and _signal_sessions_updated right after commit makes the frontend re-fetch viewer_preferences (frontend#2617 subscribes to DASHBOARD_SESSIONS_UPDATED). So the worst case is a sub-second flash of the old caster's preset on the same screen. Decline. Previously missed, auth.py:1608: verified. For a self-update target_user is the websocket's _authenticated_user, cached at connect and never refreshed, so preset A to B then back to A on one connection diffs A against A and skips the event. Viewers stay on B until something else fires. Fix: diff against the stored row. Validated with a regression test that fails before and passes after. Previously missed, migration capped at 1000 users by list_users: not realistic for a home server, skip. Previously missed, log sanitizing only CR and LF: NEL and U+2028 are a cosmetic log-viewer nit, optional. The previous card's previously-missed items (migration location, _resolve_display sanitize, description trim) no longer appear in Copilot's list. The older SUGGESTION on backgrounded receiver relaunch still stands as optional.",
@@ -931,7 +931,7 @@
    "providers_touched": [
     "webradio"
    ],
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "head_sha": "25e7464b0",
    "tldr": "Satisfies https://github.com/orgs/music-assistant/discussions/2410 and maybe https://github.com/orgs/music-assistant/discussions/2972 Meets the OHF objective of sustainability in that older devices can now receive a stream from MA. Removes the current advertised workaround in the docs of using the HA MPD integration to act as a middleman to create the radio stream. Each configured station appears in Music Assistant a",
    "summary": "The architecture discussion is waiting on us. Marcel proposed permanent players plus dynamic API-created temporary players, a better name, and folding in (or replacing) MultiClientStream. OzGav answered on 06-27 with a concrete plan (merge permanent stations now, dynamic mode as a follow-up, 'Web Broadcast' name, multi-value stations entry) and pinged on 07-15. No maintainer reply. The code has one blocker that CI cannot catch. The stations entry lives in a module-level get_config_entries(mass, instance_id, action, values) in __init__.py. Since #5017 the loader only calls the instance method and rehydrates config against it, so the entry never shows and config.get_value('stations') is None. _raw_station_names() then returns [] and no players register. The patch below moves it to WebRadioProvider.get_config_entries(). The producer/subscriber design is sound: lock-guarded subscriber set, slow-listener drop, a producer that stops with the last listener, play_media-driven media resolution, and MP3/AAC only so mid-stream joins work. The ICY helper extraction produces the same bytes and has tests. Everything else in the 880-line provider is untested: only the slug helper and ICY frame have tests. The domain and URL path are still 'webradio' while the display name is 'Web Broadcast'. Renaming after release needs a config migration, so settle the name before merge. WebRadioPlayer.get_config_entries keeps the old (action, values) parameters, which dev's base no longer passes.",
@@ -9015,25 +9015,32 @@
    "draft": false,
    "verdict": "ready",
    "assessment": "approve",
-   "status": "attention",
-   "waiting_on": "you: you approved at 08:52Z; queue the merge (auto-merge not on)",
+   "status": "waiting",
+   "waiting_on": "your #8341: the flaky Sonos hand-over test kicked it out of the merge queue; requeue once #8341 lands or the test passes",
    "gpt_sol": "0 critical, 1 problems",
    "size": "S",
    "code": 26,
    "ci": "green",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "head_sha": "12a4e08cc",
    "tldr": "Fixes a WiiM seek showing the previous stream's position (750 s shown as 774 s) by ignoring positions further than the time since MA handed the device the stream, plus 2 s. The SDK confirms the race, and the guard cannot reject a real reading of an MA stream. 243 WiiM tests pass, and 4 new ones fail on dev.",
-   "blockers": [],
-   "reviewed_now": true,
+   "blockers": [
+    "Kicked out of the merge queue by the flaky test_a_speaker_that_was_asked_too_early_is_asked_again (fix in #8341)"
+   ],
+   "reviewed_now": false,
    "reviewed_at": "2026-11-30 10:00 CET",
-   "changed_now": "reviewed",
-   "action": "merge",
+   "changed_now": "CI failing",
+   "action": null,
    "effort": 2,
    "links": [
     {
      "id": "music-assistant/support#6867",
      "rel": "fixes",
+     "src": "model"
+    },
+    {
+     "id": "music-assistant/server#8341",
+     "rel": "blocked_by",
      "src": "model"
     }
    ],
@@ -21149,7 +21156,7 @@
    "add": 2291,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "head_sha": "9fc852e48",
    "core_touched": false,
    "providers_touched": [],
@@ -32569,7 +32576,7 @@
    "add": 17,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "head_sha": "bd171564e",
    "core_touched": false,
    "providers_touched": [
@@ -38195,7 +38202,7 @@
    "attention_since": "2026-11-24T17:02:56Z",
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de"
+   "merge_state": "clean on origin/dev 31f919348"
   },
   {
    "repo": "server",
@@ -39168,7 +39175,7 @@
     "recheck_head": null
    },
    "waiting_on": "you: dmoo500 kept the track date (no album-year fallback) and added a warning in frontend#3333; Bot-MArley left it to a maintainer",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "attention_since": "2026-11-25T07:05:10Z",
    "preread": {
     "question": "Can the track release year rule ship when it only matches tracks from tagged local files, so every Spotify, Tidal, Apple Music, Qobuz, Deezer, YTMusic or Plex track is dropped, with the frontend#3333 hint as the only mitigation?",
@@ -39246,7 +39253,7 @@
    "code": 99,
    "add": 266,
    "del": 5,
-   "head_sha": "cf9231bbb",
+   "head_sha": "41e527653",
    "tldr": "Smart displays and TVs show no usable progress while Music Assistant plays to a Google Cast device. The time on screen is that of the stream instead of the track, and there is no end time or progress bar. - Music Assistant now tells the Cast device where each track starts and how long it is, so the device shows the time, the length and a progress bar for the track that plays - Works in flow mode and with flow mode of",
    "verdict": "not_ready",
    "status": "waiting",
@@ -39582,7 +39589,7 @@
      "src": "model"
     }
    ],
-   "changed_now": "pushed",
+   "changed_now": "",
    "reviewed_now": false,
    "reviewed_at": "2026-11-27 12:00 CET",
    "marley": {
@@ -39607,7 +39614,7 @@
    },
    "assessment": "comment",
    "attention_since": null,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "whats_new": "fb4dfb5 fixes the CRITICAL (release also runs when no queue was held); Bot-MArley resolved the thread. Out of draft 09:50Z. pytest (3/3) failed on a timing test that passes locally.",
    "needs_reply": null,
    "preread": {
@@ -39686,7 +39693,7 @@
     "run_id": "20261130-061636-103f",
     "note": "AirPlay 1/1 with the known AirPlay red skipped."
    },
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "whats_new": "LewisSmallwood pushed 6 commits on 11-29 (settle a resync owed from before a start, keep now-playing info, refresh position on pause/play). Recheck requested."
   },
   {
@@ -40428,7 +40435,7 @@
    "assessment": "approve",
    "attention_since": "2026-11-27T03:47:30Z",
    "fix_thread": "t3-thread://v2/0dfe1496-6a88-4597-a07d-74c57503db3a/mcp:ec1d502d-4a39-4adf-a75b-f3f940fcbf4d",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "needs_reply": {
     "at": "2026-11-27T03:47:30Z",
     "who": "OzGav",
@@ -41941,7 +41948,7 @@
    "action": "review",
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "waiting_on": "you: Bot-MArley clean on d168aaf (cached-status PROBLEM fixed with tests); L, needs a maintainer",
    "tldr": "n-gras: the WiiM player reports its physical inputs (optical, HDMI) and external streaming sessions as sources. Bot-MArley: one PROBLEM, the 15 s cached device mode wins over MA's own play/select/stop.",
    "findings": [],
@@ -42664,7 +42671,7 @@
    "reviewed_at": "2026-11-27 17:00 CET",
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "core_touched": false,
    "marley": {
     "verdict": "clean",
@@ -42729,7 +42736,7 @@
    "reviewed_at": "2026-11-30 07:00 CET",
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "core_touched": false,
    "marley": {
     "verdict": "changes",
@@ -42866,7 +42873,7 @@
    "waiting_on": "Bot-MArley: review of 752c605 (OzGav pushed more reordering at 07:49Z); Bot-MArley has been silent since 07:37Z",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 09:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": null,
    "backport": {
@@ -42919,7 +42926,7 @@
    "waiting_on": "you: Bot-MArley clean; method order only in music providers (backlog#313)",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 15,
    "attention_since": "2026-11-30T05:57:55Z",
    "backport": {
@@ -42978,7 +42985,7 @@
    "waiting_on": "you: Bot-MArley clean; method order only in player providers (backlog#313)",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": "2026-11-30T05:57:53Z",
    "backport": {
@@ -43031,7 +43038,7 @@
    "waiting_on": "you: tests only, Bot-MArley clean",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-30T05:57:49Z",
    "backport": {
@@ -43076,7 +43083,7 @@
    "waiting_on": "you: tests only, Bot-MArley clean",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-30T05:57:47Z",
    "backport": {
@@ -43121,7 +43128,7 @@
    "waiting_on": "you: tests only, Bot-MArley clean",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-30T05:57:47Z",
    "backport": {
@@ -43166,7 +43173,7 @@
    "waiting_on": "you: tests only, Bot-MArley clean",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-30T04:50:32Z",
    "backport": {
@@ -43211,7 +43218,7 @@
    "waiting_on": "you: tests only, Bot-MArley clean",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-30T04:50:28Z",
    "backport": {
@@ -43225,8 +43232,8 @@
   {
    "repo": "server",
    "number": 8312,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-11-30T09:02:17Z",
    "title": "Bump tomli from 2.4.1 to 2.5.0",
    "author": "dependabot",
    "url": "https://github.com/music-assistant/server/pull/8312",
@@ -43240,7 +43247,7 @@
     "recheck_head": null
    },
    "created_at": "2026-11-29T17:52:57Z",
-   "changed_now": "",
+   "changed_now": "merged",
    "draft": false,
    "head_sha": "9ed157513",
    "code": 2,
@@ -43248,8 +43255,8 @@
    "add": 1,
    "verdict": "ready",
    "assessment": "approve",
-   "status": "attention",
-   "action": "merge",
+   "status": "waiting",
+   "action": null,
    "ci": "green",
    "ci_fail": false,
    "blockers": [
@@ -43272,8 +43279,8 @@
   {
    "repo": "server",
    "number": 8311,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-11-30T09:15:08Z",
    "title": "Bump wiim from 0.3.1 to 0.4.1",
    "author": "dependabot",
    "url": "https://github.com/music-assistant/server/pull/8311",
@@ -43287,7 +43294,7 @@
     "recheck_head": null
    },
    "created_at": "2026-11-29T17:52:52Z",
-   "changed_now": "reviewed",
+   "changed_now": "merged",
    "draft": false,
    "head_sha": "d0cc23702",
    "code": 4,
@@ -43295,13 +43302,13 @@
    "add": 2,
    "verdict": "ready",
    "assessment": "approve",
-   "status": "attention",
-   "action": "merge",
+   "status": "waiting",
+   "action": null,
    "ci": "green",
    "ci_fail": false,
    "blockers": [],
    "waiting_on": "you: you approved at 08:53Z; queue the merge (auto-merge not on)",
-   "reviewed_now": true,
+   "reviewed_now": false,
    "reviewed_at": "2026-11-30 10:00 CET",
    "merge_state": "clean on origin/dev 8557395de",
    "effort": 2,
@@ -43350,7 +43357,7 @@
    "waiting_on": "you: Bot-MArley clean; first-time contributor (Spotify recently played row)",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": "2026-11-29T16:51:25Z",
    "backport": {
@@ -43406,7 +43413,7 @@
    "waiting_on": "you: Bot-MArley approved; merge or `@Bot-MArley merge`",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 2,
    "attention_since": "2026-11-29T16:51:26Z",
    "backport": {
@@ -43518,7 +43525,7 @@
    "waiting_on": "you: Bot-MArley clean; core podcasts/enrichment, needs a maintainer",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": "2026-11-29T14:49:30Z",
    "backport": {
@@ -43572,7 +43579,7 @@
    "waiting_on": "you: Bot-MArley clean; first-time contributor, squeezelite + player_protocol",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-29T12:47:36Z",
    "backport": {
@@ -43628,7 +43635,7 @@
    "waiting_on": "you: Bot-MArley clean; helpers/util.py is shared code",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-29T01:02:24Z",
    "backport": {
@@ -43698,7 +43705,7 @@
    "waiting_on": "axsuul: Bot-MArley PROBLEM in _missing_members (passive source entries)",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "attention_since": null,
    "tldr": "axsuul: keeps a sync group from pulling speakers back after its leader switched source. Bot-MArley: one PROBLEM.",
    "core_touched": true,
@@ -43749,7 +43756,7 @@
    "waiting_on": "you: Bot-MArley clean; hue, lifx and sendspin_lights analyzer",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": "2026-11-28T20:50:53Z",
    "backport": {
@@ -43810,7 +43817,7 @@
    "waiting_on": "Kyzcreig: title and description still describe the old approach (Bot-MArley PROBLEM)",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "attention_since": null,
    "tldr": "Kyzcreig: reloads an AirPlay speaker's config when its AirPlay 2 record arrives. Bot-MArley: description mismatch only.",
    "core_touched": false,
@@ -43861,7 +43868,7 @@
    "waiting_on": "you: Bot-MArley clean; core queue and stream code, needs a maintainer",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 20,
    "attention_since": "2026-11-28T16:52:54Z",
    "backport": {
@@ -43964,7 +43971,7 @@
    "waiting_on": "you: Bot-MArley clean; shared podcast_parsers.py",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 5,
    "attention_since": "2026-11-28T12:53:11Z",
    "backport": {
@@ -44020,7 +44027,7 @@
    "waiting_on": "you: Bot-MArley clean; core music controller and queue code",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 20,
    "attention_since": "2026-11-28T15:52:03Z",
    "backport": {
@@ -44077,7 +44084,7 @@
    "waiting_on": "you: Bot-MArley clean (dev merges since); first-time contributor",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": "2026-11-28T03:46:17Z",
    "backport": {
@@ -44124,7 +44131,7 @@
    "waiting_on": "you: Bot-MArley clean; core music controller",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 07:00 CET",
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "effort": 10,
    "attention_since": "2026-11-28T05:52:42Z",
    "backport": {
@@ -44459,13 +44466,13 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "ready for review",
-   "reviewed_now": true,
+   "changed_now": "",
+   "reviewed_now": false,
    "assessment": "comment",
    "action": null,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "providers_touched": [
     "qq_music"
    ],
@@ -44641,7 +44648,7 @@
    "action": null,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "providers_touched": [
     "ard_audiothek"
    ],
@@ -44698,7 +44705,7 @@
    "action": null,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 8557395de",
+   "merge_state": "clean on origin/dev 31f919348",
    "reviewed_at": "2026-11-30 09:00 CET"
   },
   {
@@ -44733,8 +44740,8 @@
     "note": "Bot-MArley does not review admissions.",
     "recheck_head": null
    },
-   "changed_now": "new",
-   "reviewed_now": true,
+   "changed_now": "",
+   "reviewed_now": false,
    "reviewed_at": "2026-11-30 10:00 CET"
   },
   {
@@ -44778,7 +44785,7 @@
      "src": "model"
     }
    ],
-   "changed_now": "new",
+   "changed_now": "",
    "reviewed_now": false
   },
   {
@@ -44793,7 +44800,7 @@
    "created_at": "2026-11-30T08:25:36Z",
    "size": "S",
    "code": 0,
-   "head_sha": "70cb2d731",
+   "head_sha": "c28bfc4f5",
    "verdict": "not_ready",
    "status": "waiting",
    "waiting_on": "marcelveldt: draft",
@@ -44808,7 +44815,7 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "new",
+   "changed_now": "",
    "reviewed_now": false
   },
   {
@@ -44838,7 +44845,7 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "new",
+   "changed_now": "",
    "reviewed_now": false
   },
   {
@@ -44854,6 +44861,139 @@
    "size": "S",
    "code": 0,
    "head_sha": "f305c516f",
+   "verdict": "not_ready",
+   "status": "waiting",
+   "waiting_on": "marcelveldt: draft",
+   "tldr": "Draft, not reviewed.",
+   "findings": [],
+   "blockers": [],
+   "marley": {
+    "verdict": "none",
+    "reviewed_head": false,
+    "open_threads": 0,
+    "review_url": "",
+    "note": "",
+    "recheck_head": null
+   },
+   "changed_now": "",
+   "reviewed_now": false
+  },
+  {
+   "repo": "server",
+   "number": 8342,
+   "state": "open",
+   "closed_at": null,
+   "title": "ARD Sounds: browse the shows by category",
+   "author": "jordiboehme",
+   "url": "https://github.com/music-assistant/server/pull/8342",
+   "draft": false,
+   "created_at": "2026-11-30T09:43:02Z",
+   "size": "M",
+   "code": 162,
+   "head_sha": "1530890b6",
+   "verdict": "not_ready",
+   "status": "waiting",
+   "findings": [],
+   "blockers": [
+    "No Bot-MArley review yet"
+   ],
+   "changed_now": "new",
+   "reviewed_now": false,
+   "marley": {
+    "verdict": "none",
+    "reviewed_head": false,
+    "open_threads": 0,
+    "review_url": "",
+    "note": "",
+    "recheck_head": null
+   },
+   "ci": "green",
+   "ci_fail": false,
+   "merge_state": "clean on origin/dev 31f919348",
+   "providers_touched": [
+    "ard_audiothek"
+   ],
+   "waiting_on": "Bot-MArley: first review (Bot-MArley has posted no review since 07:11Z)",
+   "tldr": "jordiboehme: browse ARD Sounds shows by category. Not reviewed yet."
+  },
+  {
+   "repo": "server",
+   "number": 8339,
+   "state": "open",
+   "closed_at": null,
+   "title": "Stop the Home Assistant provider tests from timing out in CI",
+   "author": "marcelveldt",
+   "url": "https://github.com/music-assistant/server/pull/8339",
+   "draft": false,
+   "created_at": "2026-11-30T09:06:21Z",
+   "size": "S",
+   "code": 0,
+   "head_sha": "8f426eb22",
+   "verdict": "not_ready",
+   "status": "waiting",
+   "findings": [],
+   "blockers": [
+    "No Bot-MArley review yet"
+   ],
+   "changed_now": "new",
+   "reviewed_now": false,
+   "marley": {
+    "verdict": "none",
+    "reviewed_head": false,
+    "open_threads": 0,
+    "review_url": "",
+    "note": "",
+    "recheck_head": null
+   },
+   "ci": "green",
+   "ci_fail": false,
+   "merge_state": "clean on origin/dev 31f919348",
+   "waiting_on": "Bot-MArley: first review (Bot-MArley has posted no review since 07:11Z)",
+   "tldr": "Marcel: tests only, stops the Home Assistant provider tests from timing out in CI."
+  },
+  {
+   "repo": "server",
+   "number": 8341,
+   "state": "open",
+   "closed_at": null,
+   "title": "Fix flaky Sonos hand-over test that depended on wall-clock timing",
+   "author": "MarvinSchenkel",
+   "url": "https://github.com/music-assistant/server/pull/8341",
+   "draft": true,
+   "created_at": "2026-11-30T09:22:39Z",
+   "size": "S",
+   "code": 0,
+   "head_sha": "b92ed6a01",
+   "verdict": "not_ready",
+   "status": "waiting",
+   "findings": [],
+   "blockers": [],
+   "changed_now": "new",
+   "reviewed_now": false,
+   "marley": {
+    "verdict": "none",
+    "reviewed_head": false,
+    "open_threads": 0,
+    "review_url": "",
+    "note": "",
+    "recheck_head": null
+   },
+   "waiting_on": "your draft; fixes the flake that kicked #7271 out of the merge queue",
+   "tldr": "Your draft: makes test_a_speaker_that_was_asked_too_early_is_asked_again independent of wall-clock timing (CI log 46385443552)."
+  },
+  {
+   "repo": "server",
+   "number": 8340,
+   "state": "open",
+   "closed_at": null,
+   "title": "Playback quality: WiiM players default to lossless, uncompressed",
+   "author": "marcelveldt",
+   "url": "https://github.com/music-assistant/server/pull/8340",
+   "draft": true,
+   "created_at": "2026-11-30T09:14:31Z",
+   "size": "S",
+   "code": 0,
+   "head_sha": "52aa3d0ec",
    "verdict": "not_ready",
    "status": "waiting",
    "waiting_on": "marcelveldt: draft",
