@@ -6479,7 +6479,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Party and Music Quiz dashboards on the same Cast TV: casting the second keeps the first on screen",
-   "col": "info",
+   "col": "norepro",
    "area": "server providers/dashboard/controller.py:158-197; chromecast/helpers.py:40-86; cast-receiver js/receiver.js; frontend ShowDashboardButton.vue, Login.vue",
    "since": "2026-11-30 07:30",
    "last": "currywurst84 2026-11-28 15:11",
@@ -6491,11 +6491,12 @@
     "pr_draft": false
    },
    "summary": "currywurst84, 2.10.13 Docker, Sony Android TV: after casting Party, casting the Music Quiz dashboard leaves Party on screen, and the other way round. Also asks that starting one plugin ends the other, and for a UI listing running sessions. No diagnostics; says the log has no errors.",
-   "checked": "Server keeps one session per TV and sends show_dashboard with a fresh one-time code to the running receiver app; the receiver sets the iframe src; ShowDashboardButton filters sessions by type so it lets you cast the quiz to a TV that holds Party; Login.vue completeDashboardAuth overwrites the pinned route in sessionStorage. On paper the switch works; where the old dashboard survives (pinned route in the iframe's sessionStorage or a stored-token path skipping the new code) isn't pinned. No dashboard change 2.10.13 to 2.10.14 apart from #7997; nothing on dev. #7238 (same reporter) differs.",
-   "plan": "Repro queued (lab Cast display: Party then quiz to the same device, 2.10.14 and nightly). The exclusivity and session-list ask is a design call for you (Party and Quiz). A lab check casting two dashboard types in a row would have caught it.",
+   "checked": "Server keeps one session per TV and sends show_dashboard with a fresh one-time code to the running receiver app; the receiver sets the iframe src; ShowDashboardButton filters sessions by type so it lets you cast the quiz to a TV that holds Party; Login.vue completeDashboardAuth overwrites the pinned route in sessionStorage. On paper the switch works; where the old dashboard survives (pinned route in the iframe's sessionStorage or a stored-token path skipping the new code) isn't pinned. No dashboard change 2.10.13 to 2.10.14 apart from #7997; nothing on dev. #7238 (same reporter) differs. 11-30 repro (norepro, throwaway servers on 2.10.14 and dev, headless Chromium iframe swapping src like the receiver, plus an API dashboard endpoint): every cast showed the new dashboard; the pinned route was overwritten and the stored guest token never skipped the new code; server sessions switched party -> music_quiz -> party. Not covered: the real CAF receiver on Android TV, pychromecast launch_app on a running app, and the remote-access URL path. The lab has no Cast device with a screen (nestmini-1 is audio only).",
+   "plan": "Need from the reporter: how they reach MA (local, https, or remote access) and a Chromecast debug log of the second cast (was show_dashboard sent at all: no means server-side launch/namespace timeout, yes means receiver). The plugin exclusivity and session list ask is a feature request. A frontend vitest (stored guest token plus a new ?dashboard= code) could cover the switch path; the lab needs a Cast device with a screen.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
-    "11-30 08:30 run: repro session started (lab Cast display, stable and dev)."
+    "11-30 08:30 run: repro session started (lab Cast display, stable and dev).",
+    "11-30 09:20: repro session done: norepro on 2.10.14 and dev (throwaway server, iframe stand-in for the receiver); real Android TV receiver, pychromecast relaunch and remote access untested. Reply redrafted as an info ask. Write-up: support-7265.md."
    ],
    "regression": false,
    "domains": [
@@ -6507,12 +6508,12 @@
    "badges": [
     [
      "warn",
-     "Auto-post held: bot wrote last, repro session running",
+     "Auto-post held: bot wrote last",
      "auto held"
     ]
    ],
-   "action": "Auto-post held: bot wrote last, repro session running. Casting a second dashboard type to the same Cast TV keeps the first on screen; the code says it should switch. Repro session running. Reply asks them to close the TV app between the two casts. The exclusivity and session-list request is a design point for you.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up. From the code, casting the quiz to a TV that shows the Party dashboard should replace it: the server sends the TV app the new dashboard address and the app loads it. So something on the TV side seems to hold on to the old one, and we'd like to narrow down where.\n\nCould you try this once: with the Party dashboard on the TV, close the Music Assistant app on the TV (back out of it or press Home), then cast the quiz dashboard. Does the TV show the quiz then?",
+   "action": "Auto-post held: bot wrote last. Not reproduced: on 2.10.14 and dev the second dashboard replaced the first every time (headless receiver stand-in; the lab has no Cast display). Reply asks for a Chromecast debug log of the second cast and how they reach MA.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed write-up. We tried this on 2.10.14 and on the current development version, and in our test the second dashboard replaced the first every time. So something in your setup differs from ours, and we'd like to find out what.\n\nCould you set the Chromecast provider's log level to Debug (Chromecast provider settings, \"Show advanced settings\", \"Log level\"), cast the Party dashboard and then the quiz dashboard to the TV, and attach the log here? Please also tell us how you open Music Assistant: through its local address, an https address, or remote access.",
    "links": [],
    "prs": [],
    "milestone": null,
@@ -6546,7 +6547,7 @@
     "title": "Repro: Party and Quiz dashboards on one Cast TV",
     "kind": "repro",
     "at": "2026-11-30 08:35",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Abbb87ab6-1197-4a06-9824-d411697140ae%3Adelegate-task%3A810ef6fe-c7d3-4629-aa40-e32b16ef5e4b"
    }
   }
@@ -6702,7 +6703,8 @@
   "DLNA: after #8211 removed 'Requires a fixed content length', live streams sent as WAV have no length; renderers like the NP5 refuse them (support#7273). #8299 covers lossy radio; lossless or unknown stations still go as WAV.",
   "HA client: async subscribers start a loop tick after the sync cache update, so they can see a newer cache than the event they handle (home-assistant/core#195377).",
   "AirPlay: a password_invalid marker stored from a misread backoff never clears; neither a factory reset nor removing the universal player clears it, only a successful connect or a new password (support#7270). One-time clear once airplay-cli maps backoff correctly.",
-  "Lab: add a queue check that presses Next on a squeezelite role and asserts current_item never goes back to the earlier item within 5 s (support#7284); reproduces every time with the tone library."
+  "Lab: add a queue check that presses Next on a squeezelite role and asserts current_item never goes back to the earlier item within 5 s (support#7284); reproduces every time with the tone library.",
+  "verify-music-assistant skill: the dev throwaway server's sendspin provider discovered two real LAN devices (HA Voice) and doctor called it ok; disabling sendspin via config/providers/save didn't stick (support#7265 repro). Isolation gap."
  ],
  "milestones": {
   "2.10.5": 34,
