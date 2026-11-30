@@ -5370,17 +5370,18 @@
     "pr_draft": false
    },
    "summary": "epcon9000, 2.10.14 HA add-on, Navidrome via OpenSubsonic: pressing Next on any Squeezelite player (Android app, Pi) shows the previous track for a moment before the new one, in web, Android and Windows apps. Not on natural track ends, not on web players. Diagnostics log has nothing relevant.",
-   "checked": "Code reading (not reproduced): aioslimproto (3.2.3 stable, 3.6.10 dev) keeps current_media until STMs (client.py:918/:1294), so update_attributes keeps reporting the old queue_item_id; _play_index skips the PLAYING wait when already playing, so transitioning clears right after play_media (stable player_queues/controller.py:2251-2264); the tracker's queue_item_id branch has no session check (playback_tracker.py:395-405), so the queue goes back to the old item until STMs. Same symptom class as #7060 (Cast, fixed by server#7955 in 2.10.13), which only guards the stream-URL branch. Not a duplicate; nothing on dev or in open PRs. Navidrome only widens the window.",
-   "plan": "S fix (~10 lines): carry queue_session_id in the slimproto metadata/PlayerMedia and ignore a reported queue_item_id from an older session in the tracker. Lab repro: play a local album on a lab squeezelite player, press Next, watch current_item go new, old, new. A unit test like #7955's or a lab check on queue_updated across Next would have caught it.",
+   "checked": "Code reading (not reproduced): aioslimproto (3.2.3 stable, 3.6.10 dev) keeps current_media until STMs (client.py:918/:1294), so update_attributes keeps reporting the old queue_item_id; _play_index skips the PLAYING wait when already playing, so transitioning clears right after play_media (stable player_queues/controller.py:2251-2264); the tracker's queue_item_id branch has no session check (playback_tracker.py:395-405), so the queue goes back to the old item until STMs. Same symptom class as #7060 (Cast, fixed by server#7955 in 2.10.13), which only guards the stream-URL branch. Not a duplicate; nothing on dev or in open PRs. Navidrome only widens the window. 11-30 repro (lab, lab-slim-1, local FLAC tone album): Next shows [new, old, new] in 3 of 3 rounds on stable 2.10.14 and 3 of 3 on dev; the old track returns at ~+1.0 s and stays until STMs at ~+2.8-3.0 s. Navidrome not needed.",
+   "plan": "S fix (~8 lines, squeezelite provider only): keep reporting the media sent to play_media until the client's current stream URL matches it (sketch in ~/.claude-teamB/routine-reports/repros/support-7284-fix-sketch.diff, not applied or A/B tested). Broader alternative: session id in PlayerMedia/slim metadata and a session check in the tracker's queue_item_id branch (models change). A lab check (Next on a squeezelite role, current_item never goes back within 5 s, fits scenarios/checks/queue.py) or a tracker unit test would have caught it.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
-    "11-30 07:30 run: repro session started (lab, stable and dev)."
+    "11-30 07:30 run: repro session started (lab, stable and dev).",
+    "11-30 08:50: repro session done: hw on stable and dev with local FLAC; fix sketch (not A/B tested, the lab can't run unpushed refs). Ask fix."
    ],
    "regression": false,
    "domains": [
     "squeezelite"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the clear report. This doesn't look specific to Navidrome. After Next, a Squeezelite player keeps reporting the previous track until the new stream has actually started, and the queue briefly follows that report. A source that takes a moment to start makes the window longer. We fixed the same effect for Chromecast in 2.10.13, but that fix doesn't cover Squeezelite.",
@@ -5392,9 +5393,13 @@
     "title": "Repro: Squeezelite Next bounces to previous track",
     "kind": "repro",
     "at": "2026-11-30 07:55",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A86da00f2-62ec-45ff-a4e4-1c11ac08c4f0%3Adelegate-task%3A82b9ac2a-f8de-4503-8289-e0c3a74bc0e6"
-   }
+   },
+   "diff": "Sketch only, not applied or tested. Against origin/dev music_assistant/providers/squeezelite/player.py.\naioslimproto keeps client.current_media on the flushed stream until STMs, so report the media\njust sent to play_media until the client's current stream is that URL.\n\n--- a/music_assistant/providers/squeezelite/player.py\n+++ b/music_assistant/providers/squeezelite/player.py\n@@ play_media\n         stream_url = await self.provider.mass.streams.resolve_stream_url(self.protocol_id, media)\n+        # the client keeps reporting the flushed stream until the new one starts (STMs)\n+        self._loading = (stream_url, media)\n         await self._handle_play_url_for_slimplayer(\n@@ update_attributes\n-        if self.client.current_media and (metadata := self.client.current_media.metadata):\n+        client_media = self.client.current_media\n+        if self._loading and client_media and client_media.url == self._loading[0]:\n+            self._loading = None\n+        if self._loading and self.client.state != PlayerState.STOPPED:\n+            self._attr_current_media = self._loading[1]\n+        elif client_media and (metadata := client_media.metadata):\n             self._attr_current_media = PlayerMedia(\n(+ `self._loading: tuple[str, PlayerMedia] | None = None` in __init__, cleared on stop)\n\nAlternative (generic, larger): carry the stream session in PlayerMedia/slim metadata and skip a\nreported queue_item_id of a superseded session in PlaybackTrackerMixin._parse_player_current_item_id\n(controllers/player_queues/playback_tracker.py:509-519 on dev), like the stream-URL branch at :541-543.\n",
+   "ask": "fix",
+   "effort": 2,
+   "action": "Reproduced on the lab (stable and dev, local files, 3 of 3 each): after Next the queue shows new, old, new for ~2 s. S fix in the squeezelite provider, ours, no PR yet. fix 7284 opens it. Reply drafted."
   },
   {
    "n": 7283,
@@ -6199,7 +6204,8 @@
   "Streams: a Range resume on a FLAC (non-file) single stream restarts the track from 0 instead of resuming or answering 416 (support#7273, NP5); M, core streams.",
   "DLNA: after #8211 removed 'Requires a fixed content length', live streams sent as WAV have no length; renderers like the NP5 refuse them (support#7273). #8299 covers lossy radio; lossless or unknown stations still go as WAV.",
   "HA client: async subscribers start a loop tick after the sync cache update, so they can see a newer cache than the event they handle (home-assistant/core#195377).",
-  "AirPlay: a password_invalid marker stored from a misread backoff never clears; neither a factory reset nor removing the universal player clears it, only a successful connect or a new password (support#7270). One-time clear once airplay-cli maps backoff correctly."
+  "AirPlay: a password_invalid marker stored from a misread backoff never clears; neither a factory reset nor removing the universal player clears it, only a successful connect or a new password (support#7270). One-time clear once airplay-cli maps backoff correctly.",
+  "Lab: add a queue check that presses Next on a squeezelite role and asserts current_item never goes back to the earlier item within 5 s (support#7284); reproduces every time with the tone library."
  ],
  "milestones": {
   "2.10.5": 34,
