@@ -6608,17 +6608,18 @@
     "pr_draft": false
    },
    "summary": "jeanpaulluijten, 2.10.13 Docker x86_64, DLNA, Radio Paradise without login: playback often fails because RP's icecast answers 403 'Too many clients connected'; MA shows nothing ('User requested playback', 10 s later 'Clearing active output protocol'). Two days earlier the same 403 showed as ProviderPermissionDenied 'Radio stream access denied'. Asks to surface the error, a configurable quality, and a retry or fallback. Ruled out IP, UA, DNS, ffmpeg, network with per-mount curl.",
-   "checked": "A 403 at the first URL check (cached 3 h) becomes InvalidDataError('Access denied to radio stream') and loses RP's reason; play_index only catches MediaNotFoundError, AudioError, ResourceTemporarilyUnavailable, RetriesExhausted (stable :2199), so the start isn't ended cleanly; 2.10.x REST /api answers InvalidDataError with HTTP 400 and logs nothing (webserver :858), the websocket path logs a warning. With the URL cached as ICY the 403 hits during streaming as ProviderPermissionDenied (the earlier log). The 10 s is _clear_active_output_protocol_when_idle. server#7724 (dev, b10+) logs REST errors. RP provider hardcodes /flacm mounts with ContentType FLAC, no config entries, no fallback; multi-mirror ICY failover exists (#2996). No regression, no duplicate (#5762, #7193 differ).",
-   "plan": "(a) S core fix: map the first-check 403 to an error play_index handles and keep the server's reason text. (b) Quality option or AAC fallback mount: OzGav's design call (M, config entry). Lab repro with a local 403 mock running (never RP itself). A unit test through play_index or a lab check with a 403 mock URL would have caught (a).",
+   "checked": "A 403 at the first URL check (cached 3 h) becomes InvalidDataError('Access denied to radio stream') and loses RP's reason; play_index only catches MediaNotFoundError, AudioError, ResourceTemporarilyUnavailable, RetriesExhausted (stable :2199), so the start isn't ended cleanly; 2.10.x REST /api answers InvalidDataError with HTTP 400 and logs nothing (webserver :858), the websocket path logs a warning. With the URL cached as ICY the 403 hits during streaming as ProviderPermissionDenied (the earlier log). The 10 s is _clear_active_output_protocol_when_idle. server#7724 (dev, b10+) logs REST errors. RP provider hardcodes /flacm mounts with ContentType FLAC, no config entries, no fallback; multi-mirror ICY failover exists (#2996). No regression, no duplicate (#5762, #7193 differ). 11-30 repro (lab stable and dev, DLNA, local mock mount answering 403 'Too many clients connected'): stable cold cache over REST gives 400 and logs only 'requested playback', the reporter's log line for line; warm ICY cache gives 'Radio stream access denied'; dev logs a webserver warning but still drops the reason and returns a generic error. A 403 while streaming on stable answers REST 500 and clients see 'media item could not be found'.",
+   "plan": "S core fix (~5 lines + test, streams/audio.py): in the resolve and ICY 403 branches raise an error play_index already handles and keep err.message in the text; then play_index logs an ERROR and ends the start cleanly. Your pick: ResourceTemporarilyUnavailable (fits 'too many clients') or AudioError (a 403 can also be a permanent geo-block). Quality option / fallback mount stays OzGav's provider feature. A unit test for resolve_radio_stream with a 403, or a lab radio mount answering 403, would have caught it.",
    "notes": [
-    "11-30 11:30 run: new issue (Opus subagent triage)."
+    "11-30 11:30 run: new issue (Opus subagent triage).",
+    "11-30 12:40: repro session done: hw on stable and dev with a local 403 mock; ask fix. Reply redrafted (question dropped, the REST case reproduced). Write-up: support-7288.md."
    ],
    "regression": false,
    "domains": [
     "radio_streams",
     "radioparadise"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "fix_thread": {
@@ -6626,13 +6627,16 @@
     "title": "Repro: radio 403 at first URL check fails silently",
     "kind": "repro",
     "at": "2026-11-30 11:45",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A17a8ccfa-4728-4569-8cfa-e144f6e7bd69%3Adelegate-task%3A05c55337-f317-4cf6-8518-a4747f01956a"
    },
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed measurements, this is very useful.\n\nFrom the code it looks like the 403 can surface in two ways. If it happens while Music Assistant first checks the stream URL, it ends up as an \"invalid data\" error, and on 2.10.x the HTTP API answers that with a 400 without logging it, which would explain the silent case. If the URL was already checked, the 403 happens while streaming and you get the \"Radio stream access denied\" error you saw before. The provider has no quality setting or fallback mount yet; that part is up to its maintainer.\n\nOne question: how is the preset started, through the HTTP API (`/api`), Home Assistant, or the Music Assistant app? If it's the HTTP API, did the call come back with a 400 \"Access denied to radio stream\"?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed measurements, this is very useful. We could reproduce the silent case with a test stream that answers exactly like Radio Paradise's server. When the 403 comes on Music Assistant's first check of the stream URL, it's reported as an \"invalid data\" error without the server's reason, and on 2.10.x the HTTP API returns a 400 without logging anything. When the URL was checked earlier, the 403 shows up while streaming as the \"Radio stream access denied\" error you saw before.\n\nA quality setting or a fallback mount for Radio Paradise is up to the provider's maintainer.",
    "badges": [],
    "links": [],
-   "prs": []
+   "prs": [],
+   "ask": "fix",
+   "effort": 2,
+   "action": "Reproduced on the lab (stable, line for line, and dev): a 403 on the first stream check is mapped to 'invalid data', unlogged over REST on 2.10.x, reason text dropped on both. S core fix, ours, no PR; pick the error class when you start it. fix 7288 opens it. Reply drafted."
   }
  ],
  "design": [
@@ -6788,7 +6792,9 @@
   "AirPlay: a password_invalid marker stored from a misread backoff never clears; neither a factory reset nor removing the universal player clears it, only a successful connect or a new password (support#7270). One-time clear once airplay-cli maps backoff correctly.",
   "Lab: add a queue check that presses Next on a squeezelite role and asserts current_item never goes back to the earlier item within 5 s (support#7284); reproduces every time with the tone library.",
   "verify-music-assistant skill: the dev throwaway server's sendspin provider discovered two real LAN devices (HA Voice) and doctor called it ok; disabling sendspin via config/providers/save didn't stick (support#7265 repro). Isolation gap.",
-  "Lab: add a check that opens a second short GET on a queue's flow URL mid-album and asserts current_index follows index_in_buffer (support#7208); no current check opens a second connection."
+  "Lab: add a check that opens a second short GET on a queue's flow URL mid-album and asserts current_index follows index_in_buffer (support#7208); no current check opens a second connection.",
+  "Streams: a 403 while streaming a radio URL on stable returns REST 500 and clients see 'media item could not be found' (MediaNotFoundError unmapped), misleading for a capacity limit (support#7288 repro).",
+  "Lab: add a radio mount that answers 403 with a reason text and start it with a cold and a warm resolve cache (support#7288)."
  ],
  "milestones": {
   "2.10.5": 34,
