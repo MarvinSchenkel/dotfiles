@@ -5550,13 +5550,14 @@
     "pr_draft": false
    },
    "summary": "cpaulik, 2.10.14 HA add-on, Audio Pro A10 MkII 'Kitchen' and a Burchardt A500 via a Platin hub 'Wohnzimmer': Reconfigure asks for a password, AirPlay shows disabled. Removed and re-added the players, factory reset both, sent VERBOSE logs and diagnostics (11-29).",
-   "checked": "Log: the AirPlay entry of Wohnzimmer (apcc90931f25f8) connects to 192.168.2.11, which is Kitchen's address (Cast shows Kitchen .11, Wohnzimmer .3; /tmp/it-run/7270/second.log 838-839, 1250-1284). Both players pair to the same receiver at once and the second HAP transient pair-setup gets M2 error tag 3 (backoff) (:111, :143, :1281). airplay-cli v0.5.19 maps any M2/M4 TLV error to AP2_HAP_ERR_AUTH (ap2_hap.c:1098,1161), with no secret that becomes auth_required (ap2_client.c:2023-2029), MA stores password_invalid (stream.py) and needs_password_setup prompts. TXT flags 0x404, no password bit. Afterwards the user stored a password (23:24 auth_failed) and Kitchen's RAOP fails with 455 while a password-less ANNOUNCE to .11 got 200, fitting the #7241 libraop double ANNOUNCE (likely, not proven). #5720 fixed the 403 variant only. #7096 differs. Why Wohnzimmer's mDNS resolves to .11 is unexplained (IP conflict or shared hostname, cf. #7249). 11-30 repro session (blocked, code-confirmed): airplay-cli v0.5.19 ap2_hap.c:1098/:1161 map every TLV error to AUTH; stable stream.py:2089-2103 only spares http 403, so backoff sets password_invalid. Reporter log 11-28 08:20:31/58: 'M2 error tag: 3 (backoff)' -> auth_required -> 'Kitchen requires a password', both players starting in the same 10 ms. The marker persists on the AirPlay protocol player config (player.py:302-315) until a successful connect or a new password, so the factory reset couldn't clear it (no AirPlay connect at all in the 11-29 reset window).",
+   "checked": "Log: the AirPlay entry of Wohnzimmer (apcc90931f25f8) connects to 192.168.2.11, which is Kitchen's address (Cast shows Kitchen .11, Wohnzimmer .3; /tmp/it-run/7270/second.log 838-839, 1250-1284). Both players pair to the same receiver at once and the second HAP transient pair-setup gets M2 error tag 3 (backoff) (:111, :143, :1281). airplay-cli v0.5.19 maps any M2/M4 TLV error to AP2_HAP_ERR_AUTH (ap2_hap.c:1098,1161), with no secret that becomes auth_required (ap2_client.c:2023-2029), MA stores password_invalid (stream.py) and needs_password_setup prompts. TXT flags 0x404, no password bit. Afterwards the user stored a password (23:24 auth_failed) and Kitchen's RAOP fails with 455 while a password-less ANNOUNCE to .11 got 200, fitting the #7241 libraop double ANNOUNCE (likely, not proven). #5720 fixed the 403 variant only. #7096 differs. Why Wohnzimmer's mDNS resolves to .11 is unexplained (IP conflict or shared hostname, cf. #7249). 11-30 repro session (blocked, code-confirmed): airplay-cli v0.5.19 ap2_hap.c:1098/:1161 map every TLV error to AUTH; stable stream.py:2089-2103 only spares http 403, so backoff sets password_invalid. Reporter log 11-28 08:20:31/58: 'M2 error tag: 3 (backoff)' -> auth_required -> 'Kitchen requires a password', both players starting in the same 10 ms. The marker persists on the AirPlay protocol player config (player.py:302-315) until a successful connect or a new password, so the factory reset couldn't clear it (no AirPlay connect at all in the 11-29 reset window). 11-30 discussion (second.log 11-28 07:20 to 11-29 17:28, includes first.log): the Audio Pro (Kitchen, apb813325979c6) needs no password, it connected via transient pair-setup at 23:34:31 and 23:34:54, clearing the marker. The .11 overlap is real: Wohnzimmer's AirPlay entry (apcc90931f25f8) connects to .11 (RAOP 23:34:30, AP2 23:36:02), same features and flags as Kitchen; .11 is the Audio Pro (its Cast and DLNA entries), the hub's Cast is .3; 'Wohnzimmer ended the AirPlay session (another sender took over)' each time Kitchen connects. 23:36:02.704/.708 two pair-setups to .11, Kitchen gets M2 tag 3 backoff -> password_invalid (last marker write); same at 08:20:31/58. 23:24:04 a saved password failed (M4 tag 2) then backoff, so a password doesn't help. In the 11-29 factory-reset window no AirPlay registration or connect at all: needs_setup makes the protocol unavailable, so nothing can clear the marker; removing Kitchen kept apb813325979c6 attached. airplay-cli main still maps all TLV errors to AUTH; dev pins v0.5.19. No UI-only workaround verified on 2.10.14. Labels 'Preferred Output Protocol' / 'Auto-select' checked in 2.10.14 server en.json.",
    "plan": "airplay-cli (S, ~10 lines + a canned-reply unit test in tests/test_ap2_client.c): only TLV error 2 means AUTH, 3/5/6/7 report a generic connect failure with the tag text kept; then bump the pin. Server follow-up: a stored password_invalid from a backoff never clears; one-time clear or tell the user to remove the AirPlay protocol player itself. Upstream cause still open: why Wohnzimmer's AirPlay mDNS resolves to Kitchen's .11 (cf. #7249). Unit test would have caught it; the lab's shairport never sends backoff.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
     "11-30 07:30 run: repro session started (lab, stable and dev).",
     "11-30 08:40: repro session done: blocked (no receiver in the lab sends HAP backoff); airplay-cli mis-mapping and the sticky password_invalid marker confirmed in code. Write-up: support-7270.md. Reply redrafted (the factory reset can't clear the stored marker), ask moved to input.",
-    "11-30 15:20: discuss 7270 from you (via Attention): you find the draft weird; discussion session started to re-triage from both logs and write a new draft. Old draft kept until it reports back."
+    "11-30 15:20: discuss 7270 from you (via Attention): you find the draft weird; discussion session started to re-triage from both logs and write a new draft. Old draft kept until it reports back.",
+    "11-30 15:45: discussion session done: old draft dropped (it asked for IPs the log already shows and gave no next step); new draft asks which speaker plays when Wohnzimmer is forced to AirPlay. A saved password doesn't help (rejected at 23:24); no verified UI-only way to clear the stored flag on 2.10.14."
    ],
    "regression": false,
    "domains": [
@@ -5577,7 +5578,7 @@
      "src": "model"
     }
    ],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the verbose logs, they help a lot. In them, the AirPlay entry of \"Wohnzimmer\" connects to 192.168.2.11, which is the address of the Audio Pro in the kitchen (the Wohnzimmer Chromecast entry uses 192.168.2.3). So when both start, Music Assistant opens two AirPlay connections to the same speaker within a few milliseconds. The speaker then asks the second one to retry later, and Music Assistant wrongly reads that as \"password required\". That is a bug on our side, and the \"needs a password\" state it stored stays on the speaker's AirPlay entry, which is why the factory reset didn't help.\n\nPlease don't enter a password in the setup. Could you check in your router which device has 192.168.2.11, and which IP address the Platin hub has?",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the verbose logs and the diagnostics.\n\nYour Audio Pro doesn't need a password. On 11-28 at 23:34 Music Assistant connected to it over AirPlay twice without one. Two minutes later Music Assistant started Kitchen and Wohnzimmer together, and both AirPlay connections went to 192.168.2.11, which is the Audio Pro. The speaker turned the second one away with \"try again later\", and Music Assistant saved that as \"password required\". That note is stored in Music Assistant, not on the speaker, so the factory reset couldn't clear it. Entering a password won't fix it either, because the speaker rejected the one saved earlier at 23:24.\n\nWhat we can't tell from the log is why the Wohnzimmer AirPlay entry points at the Audio Pro. Could you open the settings of Wohnzimmer, set Preferred Output Protocol to AirPlay, play something on Wohnzimmer only, and tell us which speaker plays, the Burchardt or the Audio Pro? You can set it back to Auto-select afterwards.",
    "badges": [],
    "prs": [],
    "fix_thread": {
@@ -5585,7 +5586,7 @@
     "title": "Discuss: AirPlay asks for a password (support#7270)",
     "kind": "discuss",
     "at": "2026-11-30 15:20",
-    "done": false
+    "done": true
    },
    "repro_try": "blocked: needs an AP2 receiver that answers pair-setup with HAP backoff (tag 3); shairport-sync never does, bench devices unverified",
    "milestone": null,
@@ -5615,7 +5616,10 @@
      "version": "2.10.14"
     },
     "checklist": null
-   }
+   },
+   "ask": "reply-answer",
+   "effort": 5,
+   "action": "Re-triaged from both logs: the Audio Pro needs no password; Wohnzimmer's AirPlay entry really points at the Audio Pro (.11), and a simultaneous start got a 'try again later' that MA stored as 'password required'; the stored flag can't clear itself on 2.10.14. New reply drafted: explains it and asks which speaker plays when Wohnzimmer is forced to AirPlay. The airplay-cli fix (backoff isn't auth) is still open."
   },
   {
    "n": 7271,
