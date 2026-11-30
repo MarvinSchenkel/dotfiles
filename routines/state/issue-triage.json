@@ -6308,8 +6308,8 @@
    "n": 7293,
    "repo": "music-assistant/support",
    "discussion": false,
-   "title": "Sonos (flow off): some finished tracks never scrobble to Navidrome (no fully_played at the track change)",
-   "col": "info",
+   "title": "Sonos (flow off) on b10/b11: no final 'played' report at a track change, so tracks only scrobble by luck of the 30 s report (fixed in b12)",
+   "col": "dev",
    "area": "server controllers/player_queues/playback_tracker.py:1025,1066-1108,218-237; helpers/scrobbler.py:62-73; providers/sonos/cloud_queue.py:239",
    "since": "2026-11-30 17:30",
    "last": "ziemlak 2026-11-30 15:31",
@@ -6321,18 +6321,19 @@
     "pr_draft": false
    },
    "summary": "ziemlak, 2.11.0b10 HA add-on, native Sonos with flow mode off, Navidrome via OpenSubsonic + Subsonic Scrobbler; playback from a scheduled HA action: some tracks finish and the queue moves on, but no scrobble. One case: a 237 s track's last 30 s Sonos report at 210 s (88.6%). Their local patch uses Sonos's CloudQueue 'final' timePlayed; 16/16 scrobbles afterwards (not shown causal). Diagnostics are from the patched build, nothing useful.",
-   "checked": "Scrobble needs fully_played (scrobbler.py:62-73; >= 90% or within 2 s of the end, same session, playback_tracker.py:1066-1108); the tracker reports last_playing_elapsed_time, updated every second from corrected_elapsed_time with max(current, prev) (:218-237, state_updates.py:517-531), so the 210 s report alone shouldn't cause a miss; a miss needs an early item switch, a frozen position or a non-PLAYING state just before the change. Sonos skips the 'final' timePlayed items (cloud_queue.py:239 dev, provider.py:417 on 2.10.14), not new. Since b10: #8250, #8263, #8271 touched Sonos track/position. Same symptom as #4125 (fixed by server#3489) and #5096 (never root-caused). Not a regression.",
-   "plan": "Info: a Verbose Player Queues + Subsonic Scrobbler log on the stock build covering a missed track. Lab repro session running (Sonos, flow off, ~10 tracks, count fully_played per track change on b10 and dev). Using the 'final' report would be a design call (M). A lab end-to-end check would catch it; a unit test wouldn't.",
+   "checked": "Scrobble needs fully_played (scrobbler.py:62-73; >= 90% or within 2 s of the end, same session, playback_tracker.py:1066-1108); the tracker reports last_playing_elapsed_time, updated every second from corrected_elapsed_time with max(current, prev) (:218-237, state_updates.py:517-531), so the 210 s report alone shouldn't cause a miss; a miss needs an early item switch, a frozen position or a non-PLAYING state just before the change. Sonos skips the 'final' timePlayed items (cloud_queue.py:239 dev, provider.py:417 on 2.10.14), not new. Since b10: #8250, #8263, #8271 touched Sonos track/position. Same symptom as #4125 (fixed by server#3489) and #5096 (never root-caused). Not a regression. 11-30 lab repro (sonos-1 bench, flow off, 48-120 s tracks): on 2.11.0b10 (6 of 6) and b11 (2 of 2) no final 'played' report at any track change, only the 30 s periodic ones; the scrobbler then only fires when a 30 s report lands in a track's last 10 s (a 237 s track's last report is at 210 s, matching the reporter). b12 (2 of 2) and dev (3 of 3) send the final report; squeezelite on b10 does too. Fixed somewhere in the b11..b12 Sonos changes (#8231, #8237, #8250, #8263, #8271, #8174, #8167, #8227 candidates; not bisected). Stable 2.10.x not tested.",
+   "plan": "No new fix: ask the reporter to update to 2.11.0b12+ and drop their local CloudQueue 'final' patch. Follow-ups: scrobbling depends entirely on the final track-change report; a lab bench check (two >30 s tracks to the end on a Sonos, assert a fully_played report with is_playing false) would have caught it.",
    "notes": [
-    "11-30 17:30 run: new issue (Opus subagent triage)."
+    "11-30 17:30 run: new issue (Opus subagent triage).",
+    "11-30 18:20: repro session done: hw on b10/b11 (no final played report at Sonos track changes), not on b12/dev; card to dev, test ask drafted. Write-up: support-7293.md."
    ],
-   "ask": "reply-info",
+   "ask": "reply-test",
    "effort": 5,
    "regression": false,
    "domains": [
     "sonos"
    ],
-   "repro": "code",
+   "repro": "hw",
    "links": [
     {
      "id": "music-assistant/support#4125",
@@ -6350,18 +6351,12 @@
     "title": "Repro: Sonos tracks finish without a scrobble",
     "kind": "repro",
     "at": "2026-11-30 17:45",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A7f4a03cd-e631-47ff-aac4-65157f0e9841%3Adelegate-task%3A4b50c61f-8f6c-4d9b-9ec1-8a4ea2b91d6f"
    },
-   "badges": [
-    [
-     "warn",
-     "Auto-post held: bot wrote last, repro session running",
-     "auto held"
-    ]
-   ],
-   "action": "Auto-post held: bot wrote last, repro session running. Sonos scrobbles missing on some finished tracks; the 30 s position report alone shouldn't cause it. Reply asks for a Verbose log on the stock build; the log-level module names in it aren't verified yet.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report and for digging into the code.\n\nOne note on the 210 s figure: between those 30 s reports, Music Assistant keeps counting the position itself every second, so the value it uses at the track change should be close to the end of the track, not 210 s. Something else is probably going on, and we'd like to see it before deciding on using the \"final\" report.\n\nCould you go back to the stock build (2.11.0b12 is fine), set \"Player Queues\" and \"Subsonic Scrobbler\" to Verbose under Settings > System > Diagnostics, \"Log levels\", play until a track is missed again, and attach the log, with the title of the missed track? Each track change should log a \"Fully played: ... Progress: ...\" line, and that line shows what was reported for it.",
+   "badges": [],
+   "action": "Reproduced on a lab Sonos: b10 and b11 never send the final 'played' report at a track change, so most tracks miss the scrobble; b12 and dev send it. Reply asks them to update to b12 and drop their local patch.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. We could reproduce it on a Sonos in our test lab, and you were right that the end-of-track report was missing. On 2.11.0b10 and b11, Music Assistant didn't send its \"played\" report for the previous track at a Sonos track change, so a track only scrobbled if one of the 30-second progress reports happened to land in its last 10 seconds. That's why your 237 s track, last reported at 210 s, was missed.\n\nOn 2.11.0b12 the report is sent at every track change again. Could you update to 2.11.0b12, go back to the stock build without your CloudQueue patch, and let us know whether every track scrobbles?",
    "prs": []
   }
  ],
@@ -6522,7 +6517,9 @@
   "Streams: a 403 while streaming a radio URL on stable returns REST 500 and clients see 'media item could not be found' (MediaNotFoundError unmapped), misleading for a capacity limit (support#7288 repro).",
   "Lab: add a radio mount that answers 403 with a reason text and start it with a cold and a warm resolve cache (support#7288).",
   "Backport scope: the #8200 airplay-cli cherry-pick into 2.10.14 also brought dev's Dockerfile (tini entrypoint, build_info.json) into stable; unintended widening, harmless so far (support#7289 triage).",
-  "Chromecast: shutdown logs 'Error unloading player' TimeoutError from cc.disconnect(0) on 2.10.x; #6113 silences it on dev, not backported (S, label call)."
+  "Chromecast: shutdown logs 'Error unloading player' TimeoutError from cc.disconnect(0) on 2.10.x; #6113 silences it on dev, not backported (S, label call).",
+  "Scrobbling depends on the final track-change 'played' report; a player path that drops it falls back to the 30 s periodic report, which only catches tracks whose duration mod 30 is 0-10 s (support#7293).",
+  "Lab: bench check that plays two >30 s tracks to the end on a Sonos and asserts MEDIA_ITEM_PLAYED with is_playing false and fully_played true for track 1 (support#7293); current bench checks use the 10 s album."
  ],
  "milestones": {
   "2.10.5": 34,
