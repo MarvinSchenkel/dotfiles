@@ -3487,7 +3487,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "HEOS: player stays unavailable after a controller disconnect (pyheos reconnect bug); discovery doesn't find the receiver until ip_address is set",
-   "col": "info",
+   "col": "norepro",
    "area": "server / providers/heos (pyheos)",
    "since": "2026-11-23 07:30",
    "last": "the-cyberspace 2026-12-01 13:13",
@@ -3499,12 +3499,13 @@
     "pr_draft": false
    },
    "summary": "the-cyberspace, 2.10.12 Docker (Proxmox LXC, host network), Denon AVR-X2800H wired, HEOS fw 3.139.173: after a short power cut 'HEOS controller disconnected' x6, then nothing; unavailable for 5 h while HA's HEOS integration recovered. Restart/reload with empty ip_address doesn't find it (nothing logged); setting ip_address fixes it at once.",
-   "checked": "provider.py:193-200 relies on pyheos auto_reconnect/auto_failover; _on_heos_disconnected (:354) only marks players unavailable. pyheos 1.0.6 marks connected before running setup commands, so a failing command during reconnect stops the retry loop: upstream andrewsayre/pyheos#169 (same fw, names MA 2.10.4), fix PRs pyheos#173/#174 open, 1.0.6 still latest (pinned on stable and dev). Your draft server#7994 (support#7046) is a different bug. Discovery is mDNS _heos-audio._tcp only (provider.py:154), the found line is debug, so a silent miss fits; cause unknown without a log. 12-01 the-cyberspace verbose capture on 2.10.14: IP cleared and saved -> provider reloads, then nothing logged for 90 s (no mDNS callback at all) and no player; IP set -> connects in 0.1 s. In the same container a zeroconf browser for _heos-audio._tcp sees the receiver within 6 s and resolves it, so the announce is fine; the gap is between MA's discovery and the reloaded HEOS provider. Side: 'Configured IP home-theater is not a preferred HEOS host' compares a hostname against preferred_hosts IPs.",
-   "plan": "Part 1: wait for a pyheos release and bump the pin, or an MA-side watchdog (connected but players unavailable after a disconnect: load_players() + register_for_change_events()); design row. Part 2: Verbose log with the IP cleared.",
+   "checked": "provider.py:193-200 relies on pyheos auto_reconnect/auto_failover; _on_heos_disconnected (:354) only marks players unavailable. pyheos 1.0.6 marks connected before running setup commands, so a failing command during reconnect stops the retry loop: upstream andrewsayre/pyheos#169 (same fw, names MA 2.10.4), fix PRs pyheos#173/#174 open, 1.0.6 still latest (pinned on stable and dev). Your draft server#7994 (support#7046) is a different bug. Discovery is mDNS _heos-audio._tcp only (provider.py:154), the found line is debug, so a silent miss fits; cause unknown without a log. 12-01 the-cyberspace verbose capture on 2.10.14: IP cleared and saved -> provider reloads, then nothing logged for 90 s (no mDNS callback at all) and no player; IP set -> connects in 0.1 s. In the same container a zeroconf browser for _heos-audio._tcp sees the receiver within 6 s and resolves it, so the announce is fine; the gap is between MA's discovery and the reloaded HEOS provider. Side: 'Configured IP home-theater is not a preferred HEOS host' compares a hostname against preferred_hosts IPs. 12-01 repro (lab stable 2.10.14 and dev, fake HEOS advertiser + CLI on the run network, IPv4 only): a reload with an empty IP, and setting then clearing the IP, all rediscover the player within ms via the cache replay (_on_provider_loaded -> run_provider_discovery -> on_mdns_service_state_change). The reporter's silent log means the replay found no _heos-audio entry in MA's own zeroconf cache or async_request failed (both silent). Their working test used a fresh V4-only Zeroconf; MA with their fd00:: ULA uses IPVersion.All plus an explicit interface list (helpers/util.py:1609-1633), which the lab can't cover. Preferred-host warning reproduced (hostname vs IP compare, provider.py:120-134).",
+   "plan": "Info: global log level Verbose and the unfiltered log around a reload with the IP empty (look for the discovery controller's 'Service Home Theater._heos-audio._tcp.local. ... state changed' and any 'Exception in task ... _on_provider_loaded'). XS fixes ready regardless: except Exception cleanup in on_mdns_service_state_change (provider.py:350-358), resolve the hostname in the preferred-host check, a debug line when the replay has no cache entries for a provider's types. Part 1 stays pyheos#169.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
     "11-23 07:30 run: posted on your behalf (https://github.com/music-assistant/support/issues/7191#issuecomment-7093607258), GPT: revise, my draft added the pyheos diagnosis and an unverified recovery claim; posted GPT's narrower log ask as is. The pyheos#169 explanation was not posted: Thanks for the clear write-up. The first part looks like the same problem as andrewsayre/pyheos#169 (same firmware, 3.13...",
-    "12-01 14:30 run: the-cyberspace sent the verbose capture (no mDNS callback to the HEOS provider after a reload with an empty IP; zeroconf itself sees the receiver). Part 1 hasn't recurred. Repro/analysis session started."
+    "12-01 14:30 run: the-cyberspace sent the verbose capture (no mDNS callback to the HEOS provider after a reload with an empty IP; zeroconf itself sees the receiver). Part 1 hasn't recurred. Repro/analysis session started.",
+    "12-01 15:20: repro session done: norepro (lab, fake HEOS, IPv4); reply takes up the global Verbose offer. Write-up: support-7191.md."
    ],
    "regression": false,
    "domains": [
@@ -3560,9 +3561,13 @@
     "title": "Repro: HEOS not discovered after reload with empty IP",
     "kind": "repro",
     "at": "2026-12-01 14:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ab681be43-8c72-48e0-bea5-f40abce030a5%3Adelegate-task%3A3fb22640-e9bb-4183-83ad-ff1a45606e97"
-   }
+   },
+   "ask": "reply-info",
+   "effort": 5,
+   "action": "Not reproduced on the lab (stable and dev, fake HEOS advertiser): a reload with an empty IP rediscovers the player at once. Their silent log means MA's own zeroconf cache had no HEOS entry, possibly the dual-stack interface setup the lab can't copy. Reply takes up their offer of a global Verbose log. Three XS side fixes noted.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the thorough capture, that rules out a lot. We rebuilt your sequence in our test lab with a stand-in HEOS device (reload with the IP empty, and setting then clearing the IP), and on both 2.10.14 and the current development version the receiver was found again right away. Since your log shows nothing at all from the HEOS provider after the reload, it looks like Music Assistant's own mDNS listener never had the HEOS announcement, even though a separate browser in the same container sees it.\n\nYour offer to repeat it with the global log level on Verbose would help a lot: clear the IP, save, wait a minute, and attach the full log, not only the HEOS lines. We're looking for lines about \"Home Theater._heos-audio._tcp.local.\" from the discovery part, and for any error during the provider load.\n\nThanks also for spotting the \"not a preferred HEOS host\" warning, that's a cosmetic bug when the IP field holds a host name."
   },
   {
    "n": 7196,
@@ -6032,7 +6037,10 @@
   "Streams (b13): _send_file_part breaks silently on a ConnectionError, so a dropped player connection leaves nothing in the log (support#7287).",
   "AirPlay: clearing the device password field in the player settings doesn't remove the stored password; only Reset to defaults does (support#7241). Either clear it on an empty save or show that a password is stored.",
   "Audiobooks (b14, Sendspin/Voice PE): the progress bar shows the whole book as elapsed on first play of a previously listened book, and briefly the whole-book duration at chapter transitions (support#7194, Daverover66).",
-  "Streams: the crossfade short-tail branch (held tail < MIN_CROSSFADE_DURATION) plays out with no log line, so a skipped fade is invisible in debug logs (support#7299)."
+  "Streams: the crossfade short-tail branch (held tail < MIN_CROSSFADE_DURATION) plays out with no log line, so a skipped fade is invisible in debug logs (support#7299).",
+  "HEOS: an exception other than SetupFailedError in _setup_controllers skips _disconnect_controllers (provider.py:350-358), so self._heos stays set and every later discovery says 'already set up'; it also kills _on_provider_loaded. XS: except Exception there (support#7191 repro).",
+  "HEOS: 'Configured IP <host> is not a preferred HEOS host' compares a host name against preferred_hosts IPs (provider.py:120-134); resolve the name first. XS, cosmetic (support#7191).",
+  "Discovery: _replay_mdns_discovery is silent when the zeroconf cache has no entries for a provider's types; a debug line would make 'never discovered' cases self-explaining (support#7191)."
  ],
  "milestones": {
   "2.10.5": 34,
