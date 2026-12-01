@@ -5823,7 +5823,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Spotify Soloist in flow mode: transitions cut instead of crossfading (one-slot realtime source leaves no tail; only logged case was after a late seek)",
-   "col": "info",
+   "col": "cantfix",
    "area": "server controllers/streams/audio.py (tail_hold_target 2.10.14 :297, MIN_CROSSFADE_DURATION :2889, crossfade_mode :2575); streams/constants.py:99-105; providers/spotify (Soloist is_realtime, max_concurrent_streams=1); stream_feeder.py:93",
    "since": "2026-12-01 14:30",
    "last": "jkerekes99 2026-12-01 13:22",
@@ -5835,18 +5835,19 @@
     "pr_draft": false
    },
    "summary": "jkerekes99, 2.10.14 HA add-on, Sendspin web player in flow mode, no personal Client ID, Smart Crossfade on: every Spotify (Soloist) transition is a hard cut; queue crossfade_enabled true, items crossfade_mode disabled. Says it's not #6440/#7236, asks if server#7384 fixes it. Debug log covers one transition, right after a seek to 2:21 of 2:53.",
-   "checked": "The fade needs >= 3 s of held outgoing tail (MIN_CROSSFADE_DURATION) and the tail is only held once the source hits EOF; Soloist is realtime (~1.1x) with one slot, so the next track starts after EOF, and on stable the flow runs at 1.0x after a 10 s burst, so the fade room is only the source's lead, near zero after a late seek. The logged boundary has neither 'Using a X second' nor 'Not fading into', so the silent short-tail branch (no debug log there). crossfade_mode 'disabled' is how flow mode reports until a fade renders. 2.11: #6584 (1.01x pace for realtime sources, not measured on real Soloist), #6783, #7384 (yes in 2.11, doesn't remove the single slot), #7867, #8082, #7442. No duplicate. Not a regression.",
-   "plan": "Info: a debug log of 3 full-length transitions without seeking. Lab repro running (spotify-a Soloist, Smart Crossfade 8 s, 3 full tracks, 2.10.14 Sendspin + HTTP flow vs b14/dev). If full transitions cut on stable it's a design limit fixed on 2.11 (M-L to change on 2.10). A lab check (realtime one-slot source, 3 tracks, assert a fade per boundary) would catch it; a unit test wouldn't. Small gap: the short-tail branch logs nothing.",
+   "checked": "The fade needs >= 3 s of held outgoing tail (MIN_CROSSFADE_DURATION) and the tail is only held once the source hits EOF; Soloist is realtime (~1.1x) with one slot, so the next track starts after EOF, and on stable the flow runs at 1.0x after a 10 s burst, so the fade room is only the source's lead, near zero after a late seek. The logged boundary has neither 'Using a X second' nor 'Not fading into', so the silent short-tail branch (no debug log there). crossfade_mode 'disabled' is how flow mode reports until a fade renders. 2.11: #6584 (1.01x pace for realtime sources, not measured on real Soloist), #6783, #7384 (yes in 2.11, doesn't remove the single slot), #7867, #8082, #7442. No duplicate. Not a regression. 12-01 lab repro on dev (spotify-a Soloist, smart crossfade 8 s, playlist from track 1, no seek): Sendspin boundaries 1 and 2 hard cuts, 3 fades; squeezelite flow boundary 1 cut, 2 fades. Soloist delivers ~1.08x, so the tail left in MA at EOF is the cumulative lead minus what the player already took (Sendspin ~35 s buffer, squeezelite 10 s head start); under 3 s it cuts silently. Their logged cut matches (EOF to 'Finished' in 9 ms, right after a late seek). Smart fell back to standard (no analysis on Soloist tracks). Stable not tested (lab account rule).",
+   "plan": "Design call: give realtime one-slot sources fade room from the start (hold back a tail before EOF, or open the next track before EOF via a reused session, cf. #7384), M-L, core streams + Spotify. Lab check: crossfade on, 2 tracks from a stopped queue or a seek near the end, assert a fade (continuity runs with crossfade off today). Unit test with a fake 1.0-1.1x realtime source would catch it too.",
    "notes": [
-    "12-01 14:30 run: new issue (Opus subagent triage)."
+    "12-01 14:30 run: new issue (Opus subagent triage).",
+    "12-01 15:45: repro session done: hw on dev (first 1-2 Soloist transitions after a start or seek cut, later ones fade). Design ask; reply redrafted. Write-up: support-7299.md."
    ],
-   "ask": "reply-info",
-   "effort": 5,
+   "ask": "design",
+   "effort": 30,
    "regression": false,
    "domains": [
     "spotify_soloist"
    ],
-   "repro": "code",
+   "repro": "hw",
    "links": [
     {
      "id": "music-assistant/support#6440",
@@ -5864,19 +5865,15 @@
     "title": "Repro: Spotify Soloist crossfade never applied",
     "kind": "repro",
     "at": "2026-12-01 14:50",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3Ab681be43-8c72-48e0-bea5-f40abce030a5%3Adelegate-task%3Aaa6cdbad-c6f9-44d8-a539-1c4e38f7e7d6"
    },
-   "badges": [
-    [
-     "warn",
-     "Auto-post held: bot wrote last, repro session running",
-     "auto held"
-    ]
-   ],
-   "action": "Auto-post held: bot wrote last, repro session running. Soloist crossfades cut because a one-slot realtime source leaves little buffered tail; the one logged transition came right after a late seek. Reply asks for a log of three full-length transitions.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. The one transition in your log comes right after the seek to 2:21 of a 2:53 track. With Soloist, Music Assistant can only start the next track once the current one has fully ended, so the fade has to come out of whatever of the current track is still buffered at that moment. After a seek that close to the end there is almost nothing buffered, so that cut is expected.\n\nTo see whether normal transitions are affected too, could you keep the same debug logging, start a Spotify playlist from its first track, let at least three tracks play to the end without seeking or skipping, and attach that log?",
-   "prs": []
+   "badges": [],
+   "action": "Reproduced on dev: with Soloist the first one or two transitions after a start or seek are hard cuts, later ones fade, because a realtime one-slot source has almost no buffered tail until its lead builds up. Design call on giving it fade room earlier (M-L). Reply drafted explaining it.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. We could reproduce this in our test lab with Soloist. Music Assistant can only start the next Spotify track once the current one has fully ended, and Soloist delivers audio only slightly faster than it plays, so the fade has to come from the little audio that's buffered ahead at that moment. Right after playback starts, or after a seek like your jump to 2:21, there's too little of it, and the first one or two transitions are hard cuts. In our tests the later transitions in the same session did fade.\n\nCould you check whether that matches what you hear: do transitions later in a longer session fade, or does every one cut?",
+   "prs": [],
+   "fix_size": "M",
+   "fix_owner": "ours"
   }
  ],
  "design": [
@@ -6041,7 +6038,9 @@
   "Streams: the crossfade short-tail branch (held tail < MIN_CROSSFADE_DURATION) plays out with no log line, so a skipped fade is invisible in debug logs (support#7299).",
   "HEOS: an exception other than SetupFailedError in _setup_controllers skips _disconnect_controllers (provider.py:350-358), so self._heos stays set and every later discovery says 'already set up'; it also kills _on_provider_loaded. XS: except Exception there (support#7191 repro).",
   "HEOS: 'Configured IP <host> is not a preferred HEOS host' compares a host name against preferred_hosts IPs (provider.py:120-134); resolve the name first. XS, cosmetic (support#7191).",
-  "Discovery: _replay_mdns_discovery is silent when the zeroconf cache has no entries for a provider's types; a debug line would make 'never discovered' cases self-explaining (support#7191)."
+  "Discovery: _replay_mdns_discovery is silent when the zeroconf cache has no entries for a provider's types; a debug line would make 'never discovered' cases self-explaining (support#7191).",
+  "Smart fades fall back to standard fades for Spotify Soloist tracks because they have no analysis (support#7299 repro).",
+  "Lab: a crossfade check (crossfade on, 2 tracks from a stopped queue or a seek near the end, assert a fade at the boundary); continuity runs with crossfade off today (support#7299)."
  ],
  "milestones": {
   "2.10.5": 34,
