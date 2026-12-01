@@ -4889,7 +4889,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Sonos (routed subnet): every track stops ~40-50 s in on 2.10.14; 10 s pacing head start, b12 sends files with 60 s",
-   "col": "cantfix",
+   "col": "norepro",
    "area": "server controllers/streams/controller.py:1016-1020 (2.10.14); controllers/streams/audio_buffer.py; providers/sonos",
    "since": "2026-11-30 07:30",
    "last": "2shepard2 2026-12-01 01:41",
@@ -4901,12 +4901,13 @@
     "pr_draft": false
    },
    "summary": "2shepard2, 2.10.14 HA add-on, native Sonos on a routed subnet, default FLAC: every track stops or skips ~42-44 s in, any source; the same MP3 straight to the Sonos plays fine. Only a Sonos HEAD request at the stop, an earlier ERROR_LSE. A second curl reader showed 'Chunk 42 has been discarded'. AI-assisted write-up; diagnostics taken after the tests, no errors.",
-   "checked": "Likely the 2.10.11 pacing change (#7568, backport of #7559): single-track Sonos streams get a 10 s head start at 1.0x (streams/controller.py:1016-1020). A single reader never evicts (299 s track < 300 s buffer, audio_buffer.py:699-719); the eviction they saw needs two readers and >300 s (reworked on dev by #6682). b12 has #8237 (Sonos default lossless uncompressed, sent as a range-able file) and #8276 (60 s head start for files, constants.py:140-148 on dev); none in 2.10.14. Same symptom family as open support#7177 (Marcel asked people to try the beta there), not a confirmed duplicate (that one is a group). 12-01 2shepard2 on 2.11.0b13 (fresh, default quality): still stops twice; song 2 (Apple Music, 197.6 s) served as a file 'from byte 44 of 35026028', Sonos sends itemWindow queueCompleted ~85 s in; HA's Sonos shows media_position 198 s after ~80 s real time, so the speaker thinks it reached the end early. ffmpeg: 'Detected input duration: 9.98 s', 'decoded to its end: 197.625 s ... its source reports 9.98'. Same on 2.10.14 with a public MP3. Sonos only reconnected natively after a power cycle (also on stable).",
-   "plan": "No fix on stable (Marcel declined a pacing change in #7177). Ask them to try 2.11.0b12 with the default quality. Lab: Sonos native, 2.10.14 vs b12, play a >60 s track to the end. A lab Sonos run to track end would catch it.",
+   "checked": "Likely the 2.10.11 pacing change (#7568, backport of #7559): single-track Sonos streams get a 10 s head start at 1.0x (streams/controller.py:1016-1020). A single reader never evicts (299 s track < 300 s buffer, audio_buffer.py:699-719); the eviction they saw needs two readers and >300 s (reworked on dev by #6682). b12 has #8237 (Sonos default lossless uncompressed, sent as a range-able file) and #8276 (60 s head start for files, constants.py:140-148 on dev); none in 2.10.14. Same symptom family as open support#7177 (Marcel asked people to try the beta there), not a confirmed duplicate (that one is a group). 12-01 2shepard2 on 2.11.0b13 (fresh, default quality): still stops twice; song 2 (Apple Music, 197.6 s) served as a file 'from byte 44 of 35026028', Sonos sends itemWindow queueCompleted ~85 s in; HA's Sonos shows media_position 198 s after ~80 s real time, so the speaker thinks it reached the end early. ffmpeg: 'Detected input duration: 9.98 s', 'decoded to its end: 197.625 s ... its source reports 9.98'. Same on 2.10.14 with a public MP3. Sonos only reconnected natively after a power cycle (also on stable). 12-01 repro (lab b13, bench Sonos Play:1 on the server's own subnet, flow off, default quality): 200 s FLAC and a 200 s fragmented m4a from the library both served as files with the right length and played to the end. Their b13 log declared 35026028 bytes = 198.56 s (listed 197.56 + 1 s), so the advertised length was ~1 s longer, not shorter; the 9.98 s source duration is a red herring. Nothing logged by MA at their stop (a dropped connection breaks silently), so the Sonos or the routed path likely dropped the connection. The lab has no routed hop between server and speaker.",
+   "plan": "Ask what differs: the Sonos is on 192.168.3.x, MA on 192.168.2.x. A test with the Sonos on MA's subnet, or the router/firewall state timeout and MSS, would tell. Side finding on b13 (separate bug, followups): a URL track whose probe reports a short duration is declared as a short file and cut off.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
     "11-30 10:30 run: you asked them to try 2.11.0b12 with a fresh beta add-on and the default Sonos quality. Draft and ask cleared.",
-    "12-01 07:30 run: 2shepard2: still stops on b13; the Sonos reports reaching the end of the file after ~80 s (debug log + diagnostics attached). Repro session started (lab Sonos, ~200 s tracks, WAV header check)."
+    "12-01 07:30 run: 2shepard2: still stops on b13; the Sonos reports reaching the end of the file after ~80 s (debug log + diagnostics attached). Repro session started (lab Sonos, ~200 s tracks, WAV header check).",
+    "12-01 08:20: repro session done: norepro on b13 (same-subnet bench Sonos played to the end); the routed path is the one difference the lab can't copy. Reply asks for a same-subnet test. Side finding filed in followups. Write-up: support-7287.md."
    ],
    "regression": {
     "broke_in": "2.10.11",
@@ -4923,13 +4924,7 @@
      "src": "model"
     }
    ],
-   "badges": [
-    [
-     "bad",
-     "Still stops on b13 (Sonos reports the end after ~80 s)",
-     "still broken"
-    ]
-   ],
+   "badges": [],
    "prs": [],
    "milestone": null,
    "sync": {
@@ -4964,9 +4959,14 @@
     "title": "Repro: Sonos stops mid-track, believes it reached the end",
     "kind": "repro",
     "at": "2026-12-01 07:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A13f06e8f-9f7e-4439-8e3b-e6fd574c0874%3Adelegate-task%3A0dcc003a-1768-43f8-88b7-a6a8d4c8927a"
-   }
+   },
+   "repro": "code",
+   "ask": "reply-info",
+   "effort": 5,
+   "action": "Not reproduced on the lab (b13, Sonos on the server's subnet played 200 s files to the end). Their log shows MA advertised the full length and didn't end the stream, so the connection was likely dropped on the routed path between subnets. Reply asks for a test with the Sonos on MA's subnet.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed log, that helps. We played the same kind of 200-second track on a Sonos in our test lab with 2.11.0b13, and it played to the end. In your log, Music Assistant offered the full length of the track (198 seconds) and nothing on its side ended the stream at the stop, so it looks like the connection between the server and the Sonos was cut, and the Sonos then treated that as the end of the track.\n\nOne difference with our setup is that your Sonos is on another subnet (192.168.3.x) than Music Assistant (192.168.2.x), so there's a router or firewall in between. Could you try once with the Sonos on the same subnet as Music Assistant and let us know whether tracks still stop? If that's not possible, it would help to know which router or firewall connects the two subnets."
   },
   {
    "n": 7278,
@@ -5967,7 +5967,9 @@
   "Backport scope: the #8200 airplay-cli cherry-pick into 2.10.14 also brought dev's Dockerfile (tini entrypoint, build_info.json) into stable; unintended widening, harmless so far (support#7289 triage).",
   "Chromecast: shutdown logs 'Error unloading player' TimeoutError from cc.disconnect(0) on 2.10.x; #6113 silences it on dev, not backported (S, label call).",
   "Scrobbling depends on the final track-change 'played' report; a player path that drops it falls back to the 30 s periodic report, which only catches tracks whose duration mod 30 is 0-10 s (support#7293).",
-  "Lab: bench check that plays two >30 s tracks to the end on a Sonos and asserts MEDIA_ITEM_PLAYED with is_playing false and fully_played true for track 1 (support#7293); current bench checks use the 10 s album."
+  "Lab: bench check that plays two >30 s tracks to the end on a Sonos and asserts MEDIA_ITEM_PLAYED with is_playing false and fully_played true for track 1 (support#7293); current bench checks use the 10 s album.",
+  "2.11 beta (b13): a URL track whose ffmpeg probe reports a short duration (fragmented mp4 over HTTP) is listed with that duration and served to file-fetching players (Sonos) as a short file; the rest is cut off ('has 189.93 seconds more audio than its file declared'). Don't trust a short source duration for a non-seekable source in declared_frames, or serve such items as a stream; S-M, file_stream.py/controller.py (support#7287 repro). A unit test on declared_frames or a lab check with a fragmented-mp4 URL on a DLNA player would catch it.",
+  "Streams (b13): _send_file_part breaks silently on a ConnectionError, so a dropped player connection leaves nothing in the log (support#7287)."
  ],
  "milestones": {
   "2.10.5": 34,
