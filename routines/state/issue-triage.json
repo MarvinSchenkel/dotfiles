@@ -3039,7 +3039,7 @@
     "pr_draft": false
    },
    "summary": "maurobender, 2.10.12 Docker, Voice PE ESPHome 2026.6.0 (legacy unencrypted Sendspin): audio continues at the right spot after seek or pause/resume, but the queue's elapsed restarts from 0 and a pause shows idle; on both the Sendspin and the HA MediaPlayers output. Device log: each seek/pause ends the stream and starts a new one.",
-   "checked": "Sendspin players use flow mode; with legacy clients cancel() forces a full stream end instead of stream/clear (2.10.13 sendspin/playback.py:388), matching the device log. Flow elapsed = seek_position + stream position (playback_tracker.py:305-378). Possible cause, unverified: after flow_mode_stream_log = [] (controller.py:2105) a PLAYING update with an empty log and a set current_index returns 0.0 (:317; dev :381). Queue is media_player.* (HA player owns it, Sendspin is its output). Looks like #7135 (seek drops to ~0 s on 2.10.12 Sendspin flow mode), not proven. Lab (11-23, stable and dev, standalone lab-sendspin-1, legacy clients allowed): seek, pause and resume keep the queue's elapsed correct (no reset to 0); the empty-log hypothesis didn't show. Since the reporter sees it on both output protocols and the web player is fine, the HA player wrapper (hass_players, ESPHome entity reporting no position on IDLE->PLAYING) is the likelier suspect, unverified. 'Pause shows idle' reproduces for any Sendspin player while legacy clients are allowed. 11-26: Daverover66 (esphome/home-assistant-voice-pe#671, not the reporter) on 2.10.13: same reset with Native and Sendspin output, Spotify and Audible; stop at 20 s, wait 20 s, play: audio resumes at 20 s but elapsed shows 40 s; after ~2 min stopped both are right. Fits the HA wrapper suspicion (paused time counted into elapsed), unverified; no server log. 12-01 maurobender on 2.11.0b11: the original elapsed reset is fixed; after a pause the player shows idle, ~0.5 s later 'playing' at the last seek position (progress jumps back), and play resumes correctly. HA trace in the thread.",
+   "checked": "Sendspin players use flow mode; with legacy clients cancel() forces a full stream end instead of stream/clear (2.10.13 sendspin/playback.py:388), matching the device log. Flow elapsed = seek_position + stream position (playback_tracker.py:305-378). Possible cause, unverified: after flow_mode_stream_log = [] (controller.py:2105) a PLAYING update with an empty log and a set current_index returns 0.0 (:317; dev :381). Queue is media_player.* (HA player owns it, Sendspin is its output). Looks like #7135 (seek drops to ~0 s on 2.10.12 Sendspin flow mode), not proven. Lab (11-23, stable and dev, standalone lab-sendspin-1, legacy clients allowed): seek, pause and resume keep the queue's elapsed correct (no reset to 0); the empty-log hypothesis didn't show. Since the reporter sees it on both output protocols and the web player is fine, the HA player wrapper (hass_players, ESPHome entity reporting no position on IDLE->PLAYING) is the likelier suspect, unverified. 'Pause shows idle' reproduces for any Sendspin player while legacy clients are allowed. 11-26: Daverover66 (esphome/home-assistant-voice-pe#671, not the reporter) on 2.10.13: same reset with Native and Sendspin output, Spotify and Audible; stop at 20 s, wait 20 s, play: audio resumes at 20 s but elapsed shows 40 s; after ~2 min stopped both are right. Fits the HA wrapper suspicion (paused time counted into elapsed), unverified; no server log. 12-01 maurobender on 2.11.0b11: the original elapsed reset is fixed; after a pause the player shows idle, ~0.5 s later 'playing' at the last seek position (progress jumps back), and play resumes correctly. HA trace in the thread. 12-01 repro (lab dev eaf4a470, a legacy unencrypted Sendspin client shaped like the Voice PE): pause shows 'paused' with a stable elapsed, resume continues from the pause point; no idle and no jump back. So the native Sendspin path is fine; the reporter's HA entity likely follows the Voice PE's HA MediaPlayers (ESPHome) protocol, which goes idle when the stream ends. Candidate code point: providers/sendspin/player.py ~1724 (is_resume branch refreshes elapsed_time_last_updated on a stale elapsed_time). Unverified.",
    "plan": "Debug log of one seek; lab repro with a legacy Sendspin client (sendspin-cli 0.4.0): seek/pause/resume and watch queue_time_updated. Handle with #7135.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
@@ -3052,7 +3052,8 @@
     "11-30 11:30 run: Daverover66 hasn't tested the beta yet (production setup), wants a reliable rollback path first; will repeat the seek and pause tests on Native and Sendspin if they do.",
     "11-30 12:30 run: OzGav: no rollback needed, run the beta in a separate container (not at the same time on the same host).",
     "11-30 15:30 run: Daverover66 will try the beta in a separate container tomorrow.",
-    "12-01 11:30 run: maurobender: original bug fixed on b11; remaining pause glitch (idle, then 'playing' at the stale seek position). Repro session started on the lab."
+    "12-01 11:30 run: maurobender: original bug fixed on b11; remaining pause glitch (idle, then 'playing' at the stale seek position). Repro session started on the lab.",
+    "12-01 12:15: repro session done: blocked (native legacy Sendspin path correct on dev; HA + ESPHome path not in the lab). Info ask drafted; the protocol and log-level labels in it aren't verified. Write-up: support-7194.md."
    ],
    "regression": false,
    "domains": [
@@ -3108,13 +3109,14 @@
     "title": "Repro: legacy Sendspin pause shows idle, position jumps back",
     "kind": "repro",
     "at": "2026-12-01 11:35",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A730612e1-ec84-4190-ac7a-67b641ed8f54%3Adelegate-task%3A3da11cfb-a261-4a8a-ad04-a1c771a2f6fa"
    },
-   "repro_try": "blocked: needs Home Assistant with an ESPHome Voice PE (or equivalent) media player owning the queue, plus a legacy unencrypted Sendspin client",
-   "ask": null,
-   "action": null,
-   "reply": null
+   "repro_try": "blocked: needs a Voice PE (ESPHome Sendspin) in Home Assistant imported through HA MediaPlayers next to its native Sendspin player; the lab has no HA or ESPHome device",
+   "ask": "reply-info",
+   "action": "Original bug fixed on b11. The leftover pause glitch didn't show on the lab's native legacy Sendspin player; it likely comes from the Voice PE's HA MediaPlayers protocol. Reply asks whether HA MediaPlayers is linked on the Voice PE and for a debug log of one pause.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for testing, good to hear the main problem is gone on the beta.\n\nWe tried the pause on a test setup with the same kind of Sendspin client as the Voice PE, and there the player stayed on \"paused\" at the right position. One difference: in your first report the problem also showed on the Home Assistant media player output. Is the Voice PE's Home Assistant media player (the ESPHome one) still linked to it in Music Assistant? You can see that in the Voice PE's player settings in Music Assistant, under its output protocols. If it is, could you set the \"Sendspin\" and \"Home Assistant MediaPlayers\" log levels to Debug under Settings > System > Diagnostics, \"Log levels\", pause once, and attach the log?",
+   "effort": 5
   },
   {
    "n": 7183,
