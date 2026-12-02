@@ -6150,10 +6150,11 @@
     "pr_draft": false
    },
    "summary": "ncklukow, 2.10.12 Docker, Sonos cloud queue (not flow), repeat one, crossfade on: after a seek the audio is right but the seekbar restarts at ~0:01; repeated seeks shrink the item's duration (124, 10, 34, 86) and seeks past it fail 'Can not seek outside of duration range'. Read 2.10.13 and nightly code, runs a local patch, offers to test a branch. Same root cause as #6725 (flow, fixed by server#6810 in b10+).",
-   "checked": "Dev 1ebded5753: repeat one returns the current index (queue_loader.py:678-679), load_next_queue_item loads it with seek_position 0 (controller.py:1986-1990), and _get_stream_details sets seek_position on the playing item's shared StreamDetails (audio.py ~4440/4569); #8080 adds a second reset (stream_feeder.py:379-385). The non-flow tracker adds streamdetails.seek_position to the player position (playback_tracker.py:150-156), so the seekbar shows the position inside the seeked stream. Duration shrink fixed on dev by server#8080 (b11+, start_position at audio.py:2645/:3026); on 2.10.14 the writeback uses seek_position (audio.py:2252-2255) and seek refuses at controller.py:885. Sonos fetches the repeat ~10 s early, so a reset at load is too early. #7217 (closed as dup of #7135, flow only) is the same non-flow bug; this is now the open one. Side risk: Sendspin track-by-track mode ('Allow legacy clients' off, #8082) reads the same value (sendspin/player.py:3416-3420).",
-   "plan": "Design: track the offset per pass (own StreamDetails copy for the repeat, or switch offsets when the new pass starts), M, core player_queues. Lab repro running (non-flow player, repeat one, seek at 100 s, watch elapsed and duration on dev and 2.10.14). A unit test (repeat one load must not change the playing item's seek_position) or a lab check would have caught it.",
+   "checked": "Dev 1ebded5753: repeat one returns the current index (queue_loader.py:678-679), load_next_queue_item loads it with seek_position 0 (controller.py:1986-1990), and _get_stream_details sets seek_position on the playing item's shared StreamDetails (audio.py ~4440/4569); #8080 adds a second reset (stream_feeder.py:379-385). The non-flow tracker adds streamdetails.seek_position to the player position (playback_tracker.py:150-156), so the seekbar shows the position inside the seeked stream. Duration shrink fixed on dev by server#8080 (b11+, start_position at audio.py:2645/:3026); on 2.10.14 the writeback uses seek_position (audio.py:2252-2255) and seek refuses at controller.py:885. Sonos fetches the repeat ~10 s early, so a reset at load is too early. #7217 (closed as dup of #7135, flow only) is the same non-flow bug; this is now the open one. Side risk: Sendspin track-by-track mode ('Allow legacy clients' off, #8082) reads the same value (sendspin/player.py:3416-3420). 12-02 lab (bench sonos-1, cloud queue, flow off, 60 s local track, repeat one): dev: seek 30 -> elapsed 0.4 about 1 s later and counts up while the audio is right; same with crossfade off; repeat off is correct; duration holds. 2.10.14: elapsed resets, duration drops 60 -> 20, then seek 50 refused ('Can not seek outside of duration range'). With crossfade on the seeked remainder streams fast, so load_next_queue_item runs ~1 s after the seek (audio.py ~2708).",
+   "plan": "M (~30-50 lines + regression test, core player_queues): record the seek offset per pass outside streamdetails.seek_position, keep the old offset for the same item id until the player's position jumps backwards, then switch to 0 (a separate StreamDetails copy doesn't work: both passes share one queue_item_id). A 2.10.x backport would also need #8080. A unit test or a repeat-one variant of the lab's bench_seek check would have caught it.",
    "notes": [
-    "12-02 16:30 run: new issue (Opus subagent triage)."
+    "12-02 16:30 run: new issue (Opus subagent triage).",
+    "12-02 17:40: repro session done: hw on dev (elapsed reset) and 2.10.14 (reset + duration shrink + refused seek). Write-up: support-7313.md."
    ],
    "ask": "design",
    "effort": 30,
@@ -6161,7 +6162,7 @@
    "domains": [
     "player_queues"
    ],
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "M",
    "fix_owner": "ours",
    "fix_thread": {
@@ -6169,7 +6170,7 @@
     "title": "Repro: seek under repeat one resets progress on non-flow players",
     "kind": "repro",
     "at": "2026-12-02 16:50",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A51a517cf-25d3-4c99-a4fe-f7909063915e%3Adelegate-task%3A7c736c53-79c2-44eb-8f4b-5ae34263bb27"
    },
    "links": [
@@ -6189,7 +6190,7 @@
      "src": "model"
     }
    ],
-   "action": "Seek under repeat one on non-flow players: the repeat's load resets the shared seek offset, so the seekbar restarts at ~0:01 (still on dev); the duration shrink is fixed on dev by #8080. Design call on tracking the offset per pass (M, core). Lab repro running. Reply drafted.",
+   "action": "Reproduced on a lab Sonos (dev and 2.10.14): with repeat one, a seek's progress resets within ~1 s because the repeat reloads the same item and clears the shared seek offset; on 2.10.14 the duration also shrinks until seeks are refused. M core fix (per-pass offset in the tracker). Your call on the approach. Reply drafted.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed trace, it matches what I see in the code. There are two parts. The shrinking duration and the refused seek come from the duration being written back from the reset seek offset; on the 2.11 betas (2.11.0b11 and newer) that writeback uses the offset the stream started with (music-assistant/server#8080), so I expect that part to be gone there. The seekbar jumping back to about 0:01 on players without flow mode is still in the current development code: the playing item and its repeat share one seek offset, and loading the repeat resets it.\n\nCould you check on 2.11.0b14 whether seeks past the shrunk length are still refused on your Sonos?",
    "badges": [],
    "prs": []
@@ -6399,7 +6400,8 @@
   "Lab: overlapping sync groups check (three players of one make: play group A, then group B sharing its players; A goes idle within the grace window and stopping A leaves B playing) (support#7306).",
   "Volume: MA reads HA/DLNA float volumes with int(x * 100), so 0.29, 0.57, 0.58 show one percent low (providers/hass/__init__.py:990, :1089, hass_players/player.py:430, dlna/player.py:198); use round(). S (home-assistant/core#196043, the HA side is #196048).",
   "Sendspin track-by-track mode ('Allow legacy clients' off, #8082) reads the shared streamdetails seek_position too (sendspin/player.py:3416-3420), so the #6725/#7313 seekbar reset could come back there (support#7313 triage, not checked at runtime).",
-  "Lab: an AirPlay version of mixed_group_plays_in_sync (AirPlay bridge member vs native Sendspin, expected ~0 ms) covers the realtime route; buffered PTP needs a PTP-capable virtual receiver or an audio capture on a bench Sonos (support#7183)."
+  "Lab: an AirPlay version of mixed_group_plays_in_sync (AirPlay bridge member vs native Sendspin, expected ~0 ms) covers the realtime route; buffered PTP needs a PTP-capable virtual receiver or an audio capture on a bench Sonos (support#7183).",
+  "Lab: repeat-one variant of bench_seek (seek to 40 with repeat one reports 39-48 within 8 s) fails on sonos-1 today (support#7313)."
  ],
  "milestones": {
   "2.10.5": 34,
