@@ -2848,7 +2848,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Sendspin over Cast: Nest Audio plays a few hundred ms late against a Sonos (AirPlay bridge) in a sync group; ma-2.9 receiver omits timing fields",
-   "col": "info",
+   "col": "norepro",
    "area": "server / providers/chromecast, sendspin cast receiver",
    "since": "2026-11-23 07:30",
    "last": "bzelch 2026-12-02 14:31",
@@ -2860,14 +2860,15 @@
     "pr_draft": false
    },
    "summary": "bzelch, 2.10.13 add-on: constant offset, no drift, 'since around 2.10.12'; receiver DD107DDB (ma-2.9 channel, sendspin-js 3.0.3) omits timing fields; workaround Static playback delay 330 -> ~450 ms. Filed Sendspin/cast#93.",
-   "checked": "DD107DDB is the ma-2.9 branch in Sendspin/cast release-channels.json (sendspin-js 3.0.3; main pins 3.1.0). SENDSPIN_CAST_APP_ID unchanged 2.10.11..dev (chromecast/constants.py:17-18); Nest Audio not in CAST_MODEL_STATIC_DELAY, 330 ms fallback (:106). Nothing in chromecast/sendspin changed 2.10.11..2.10.12 and aiosendspin stayed 10.2.1; 2.10.12 did ship airplay-cli 0.5.10-0.5.12 and #7503, so the Sonos reference may have moved (unverified). Diagnostics: 'AirPlay start for Sonos speaker dropped ~750 ms' each start. Related: #7069. 12-02 bzelch: Nest Audio grouped with a native Sendspin player (phone browser) is slightly ahead at the default 330 ms, in sync at 280 ms; in the group with the two AirPlay-bridged speakers it needs 450 ms. So the AirPlay-bridged speakers play ~170 ms later than native Sendspin, pointing at the AirPlay side (around 2.10.12).",
-   "plan": "Ask whether the Nest is also late against a non-AirPlay Sendspin player. Receiver update is upstream (Sendspin/cast#93).",
+   "checked": "DD107DDB is the ma-2.9 branch in Sendspin/cast release-channels.json (sendspin-js 3.0.3; main pins 3.1.0). SENDSPIN_CAST_APP_ID unchanged 2.10.11..dev (chromecast/constants.py:17-18); Nest Audio not in CAST_MODEL_STATIC_DELAY, 330 ms fallback (:106). Nothing in chromecast/sendspin changed 2.10.11..2.10.12 and aiosendspin stayed 10.2.1; 2.10.12 did ship airplay-cli 0.5.10-0.5.12 and #7503, so the Sonos reference may have moved (unverified). Diagnostics: 'AirPlay start for Sonos speaker dropped ~750 ms' each start. Related: #7069. 12-02 bzelch: Nest Audio grouped with a native Sendspin player (phone browser) is slightly ahead at the default 330 ms, in sync at 280 ms; in the group with the two AirPlay-bridged speakers it needs 450 ms. So the AirPlay-bridged speakers play ~170 ms later than native Sendspin, pointing at the AirPlay side (around 2.10.12). 12-02 lab (2.10.11, 2.10.12, 2.10.14; native Sendspin leader + shairport AirPlay member on the bridge, realtime raop-compat NTP route): member lag 0.07-0.16 ms on every ref, no shift. The buffered PTP route (likely the Sonos's) can't run in the lab (shairport doesn't answer PTP, bench Sonos has no capture). Bridge and sendspin code unchanged 2.10.11..2.10.12; what changed is airplay-cli v0.5.8 -> v0.5.12, almost all on the buffered PTP path (#101 networkTimeFlags, #110, #95 PTP peers, #91 buffered anchors, #100).",
+   "plan": "Ask the reporter which route their log shows for the Sonos ('via AirPlay 2 (buffered, PTP)' or 'raop-compat') and whether 'AirPlay 2 - compatibility mode' on the Sonos removes the ~170 ms (Nest back at 330 ms). If it does, the offset is in airplay-cli's buffered route. Lab check idea: AirPlay version of mixed_group_plays_in_sync for the realtime route; buffered PTP needs a PTP-capable virtual receiver or a capture on a bench Sonos.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
     "11-23 07:30 run: GPT verdict marvin: 'The comparison is a test ask requiring Marvin, and missing timing fields do not establish that the receiver cannot report its output delay.' My draft is kept as the reply.",
     "11-24 15:23 sync: you posted from the board (https://github.com/music-assistant/support/issues/7183#issuecomment-7134294980)",
     "11-24 16:30 run: maximmaxim345 (Sendspin maintainer) replied 14:51 UTC: 2.10.12 changed nothing for Sendspin/Cast, asked to group the Nest Audio with a native Sendspin player (phone browser). Covers our held draft; dropped.",
-    "12-02 16:30 run: bzelch ran maximmaxim345's test: the Cast side is fine; the AirPlay-bridged speakers are ~170 ms late. Repro session started (lab, AirPlay bridge vs native Sendspin offset on 2.10.11/2.10.12/2.10.14)."
+    "12-02 16:30 run: bzelch ran maximmaxim345's test: the Cast side is fine; the AirPlay-bridged speakers are ~170 ms late. Repro session started (lab, AirPlay bridge vs native Sendspin offset on 2.10.11/2.10.12/2.10.14).",
+    "12-02 17:20: repro session done: norepro on the realtime route; buffered PTP not testable in the lab. Info ask drafted (route + compatibility mode test). Write-up: support-7183.md."
    ],
    "regression": false,
    "domains": [
@@ -2921,9 +2922,14 @@
     "title": "Repro: AirPlay bridge members ~170 ms late vs Sendspin",
     "kind": "repro",
     "at": "2026-12-02 16:40",
-    "done": false,
+    "done": true,
     "task": "node:delegated-task:command%3Amcp%3A51a517cf-25d3-4c99-a4fe-f7909063915e%3Adelegate-task%3Af8894aee-a5c3-4305-9f02-e1c40781f207"
-   }
+   },
+   "repro": "code",
+   "ask": "reply-info",
+   "effort": 5,
+   "action": "Lab: MA's AirPlay bridge is sample-aligned with native Sendspin on 2.10.11, 2.10.12 and 2.10.14 on the realtime route; the Sonos most likely uses the buffered PTP route, which changed in airplay-cli v0.5.12 and the lab can't run. Reply asks which route their Sonos uses and whether compatibility mode removes the offset.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for running that test, it narrows it down a lot. We measured the AirPlay bridge against a native Sendspin player in our test lab on 2.10.11, 2.10.12 and 2.10.14, and on the route our test receivers use they stay in sync on all three. Your Sonos most likely uses a different AirPlay route, one our lab can't run, and that route did change around 2.10.12.\n\nTwo things would tell us where the 170 ms comes from:\n- In your log, does the line for the Sonos say `Streaming to <name> via AirPlay 2 (buffered, PTP)` or `via AirPlay 2 (raop-compat, NTP)`?\n- In the Sonos's player settings, under its AirPlay settings, set \"Streaming mode\" to \"AirPlay 2 - compatibility mode\", put the Nest back at 330 ms, and check whether they're in sync. You can set it back to \"Automatic (recommended)\" afterwards."
   },
   {
    "n": 7192,
@@ -6392,7 +6398,8 @@
   "Lab: a crossfade check (crossfade on, 2 tracks from a stopped queue or a seek near the end, assert a fade at the boundary); continuity runs with crossfade off today (support#7299).",
   "Lab: overlapping sync groups check (three players of one make: play group A, then group B sharing its players; A goes idle within the grace window and stopping A leaves B playing) (support#7306).",
   "Volume: MA reads HA/DLNA float volumes with int(x * 100), so 0.29, 0.57, 0.58 show one percent low (providers/hass/__init__.py:990, :1089, hass_players/player.py:430, dlna/player.py:198); use round(). S (home-assistant/core#196043, the HA side is #196048).",
-  "Sendspin track-by-track mode ('Allow legacy clients' off, #8082) reads the shared streamdetails seek_position too (sendspin/player.py:3416-3420), so the #6725/#7313 seekbar reset could come back there (support#7313 triage, not checked at runtime)."
+  "Sendspin track-by-track mode ('Allow legacy clients' off, #8082) reads the shared streamdetails seek_position too (sendspin/player.py:3416-3420), so the #6725/#7313 seekbar reset could come back there (support#7313 triage, not checked at runtime).",
+  "Lab: an AirPlay version of mixed_group_plays_in_sync (AirPlay bridge member vs native Sendspin, expected ~0 ms) covers the realtime route; buffered PTP needs a PTP-capable virtual receiver or an audio capture on a bench Sonos (support#7183)."
  ],
  "milestones": {
   "2.10.5": 34,
