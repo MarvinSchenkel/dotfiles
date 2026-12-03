@@ -3032,7 +3032,7 @@
    "n": 7191,
    "repo": "music-assistant/support",
    "discussion": false,
-   "title": "HEOS: player stays unavailable after a controller disconnect (pyheos reconnect bug); discovery doesn't find the receiver until ip_address is set",
+   "title": "HEOS: after a reload with an empty IP the provider never gets the receiver's mDNS discovery (nothing logged); setting the IP works. Original no-reconnect hasn't recurred",
    "col": "norepro",
    "area": "server / providers/heos (pyheos)",
    "since": "2026-11-23 07:30",
@@ -3044,14 +3044,15 @@
     "pr_open": false,
     "pr_draft": false
    },
-   "summary": "the-cyberspace, 2.10.12 Docker (Proxmox LXC, host network), Denon AVR-X2800H wired, HEOS fw 3.139.173: after a short power cut 'HEOS controller disconnected' x6, then nothing; unavailable for 5 h while HA's HEOS integration recovered. Restart/reload with empty ip_address doesn't find it (nothing logged); setting ip_address fixes it at once.",
+   "summary": "the-cyberspace, now 2.10.14 Docker (host network), Denon AVR-X2800H wired, HEOS fw 3.139.175. Originally (2.10.12): after a short power cut 'HEOS controller disconnected' x6, then unavailable for 5 h (pyheos#169 family); that hasn't come back since they set the IP. Open part: with the IP field cleared, a provider reload finds nothing and the HEOS provider logs nothing at Verbose, while a zeroconf browser in the same container sees and resolves the receiver within 6 s; with the IP set it connects in 0.1 s. Offered to repeat with the global log level on Verbose.",
    "checked": "provider.py:193-200 relies on pyheos auto_reconnect/auto_failover; _on_heos_disconnected (:354) only marks players unavailable. pyheos 1.0.6 marks connected before running setup commands, so a failing command during reconnect stops the retry loop: upstream andrewsayre/pyheos#169 (same fw, names MA 2.10.4), fix PRs pyheos#173/#174 open, 1.0.6 still latest (pinned on stable and dev). Your draft server#7994 (support#7046) is a different bug. Discovery is mDNS _heos-audio._tcp only (provider.py:154), the found line is debug, so a silent miss fits; cause unknown without a log. 12-01 the-cyberspace verbose capture on 2.10.14: IP cleared and saved -> provider reloads, then nothing logged for 90 s (no mDNS callback at all) and no player; IP set -> connects in 0.1 s. In the same container a zeroconf browser for _heos-audio._tcp sees the receiver within 6 s and resolves it, so the announce is fine; the gap is between MA's discovery and the reloaded HEOS provider. Side: 'Configured IP home-theater is not a preferred HEOS host' compares a hostname against preferred_hosts IPs. 12-01 repro (lab stable 2.10.14 and dev, fake HEOS advertiser + CLI on the run network, IPv4 only): a reload with an empty IP, and setting then clearing the IP, all rediscover the player within ms via the cache replay (_on_provider_loaded -> run_provider_discovery -> on_mdns_service_state_change). The reporter's silent log means the replay found no _heos-audio entry in MA's own zeroconf cache or async_request failed (both silent). Their working test used a fresh V4-only Zeroconf; MA with their fd00:: ULA uses IPVersion.All plus an explicit interface list (helpers/util.py:1609-1633), which the lab can't cover. Preferred-host warning reproduced (hostname vs IP compare, provider.py:120-134).",
    "plan": "Info: global log level Verbose and the unfiltered log around a reload with the IP empty (look for the discovery controller's 'Service Home Theater._heos-audio._tcp.local. ... state changed' and any 'Exception in task ... _on_provider_loaded'). XS fixes ready regardless: except Exception cleanup in on_mdns_service_state_change (provider.py:350-358), resolve the hostname in the preferred-host check, a debug line when the replay has no cache entries for a provider's types. Part 1 stays pyheos#169.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
     "11-23 07:30 run: posted on your behalf (https://github.com/music-assistant/support/issues/7191#issuecomment-7093607258), GPT: revise, my draft added the pyheos diagnosis and an unverified recovery claim; posted GPT's narrower log ask as is. The pyheos#169 explanation was not posted: Thanks for the clear write-up. The first part looks like the same problem as andrewsayre/pyheos#169 (same firmware, 3.13...",
     "12-01 14:30 run: the-cyberspace sent the verbose capture (no mDNS callback to the HEOS provider after a reload with an empty IP; zeroconf itself sees the receiver). Part 1 hasn't recurred. Repro/analysis session started.",
-    "12-01 15:20: repro session done: norepro (lab, fake HEOS, IPv4); reply takes up the global Verbose offer. Write-up: support-7191.md."
+    "12-01 15:20: repro session done: norepro (lab, fake HEOS, IPv4); reply takes up the global Verbose offer. Write-up: support-7191.md.",
+    "12-03 10:15: discuss 7191 from you (status looked out of date): dropped the stale 'Waiting for user' badge (the reporter answered 12-01), retitled the card to the open discovery gap, refreshed the summary to 2.10.14 / part 1 not recurring, and added an acknowledgement of that to the draft."
    ],
    "regression": false,
    "domains": [
@@ -3067,13 +3068,7 @@
      "src": "model"
     }
    ],
-   "badges": [
-    [
-     "info",
-     "Waiting for user",
-     "waiting"
-    ]
-   ],
+   "badges": [],
    "prs": [],
    "milestone": null,
    "sync": {
@@ -3112,8 +3107,8 @@
    },
    "ask": "reply-info",
    "effort": 5,
-   "action": "Not reproduced on the lab (stable and dev, fake HEOS advertiser): a reload with an empty IP rediscovers the player at once. Their silent log means MA's own zeroconf cache had no HEOS entry, possibly the dual-stack interface setup the lab can't copy. Reply takes up their offer of a global Verbose log. Three XS side fixes noted.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the thorough capture, that rules out a lot. We rebuilt your sequence in our test lab with a stand-in HEOS device (reload with the IP empty, and setting then clearing the IP), and on both 2.10.14 and the current development version the receiver was found again right away. Since your log shows nothing at all from the HEOS provider after the reload, it looks like Music Assistant's own mDNS listener never had the HEOS announcement, even though a separate browser in the same container sees it.\n\nYour offer to repeat it with the global log level on Verbose would help a lot: clear the IP, save, wait a minute, and attach the full log, not only the HEOS lines. We're looking for lines about \"Home Theater._heos-audio._tcp.local.\" from the discovery part, and for any error during the provider load.\n\nThanks also for spotting the \"not a preferred HEOS host\" warning, that's a cosmetic bug when the IP field holds a host name."
+   "action": "The reporter answered on 12-01 with a Verbose capture (provider gets no mDNS callback after a reload with an empty IP); the original reconnect problem hasn't recurred. Our lab can't reproduce the discovery gap (IPv4 only). Reply drafted: takes up their offer of a global Verbose log, and notes the preferred-host warning is cosmetic.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the thorough capture, that rules out a lot, and good to hear the original reconnect problem hasn't come back since you set the IP. We rebuilt your sequence in our test lab with a stand-in HEOS device (reload with the IP empty, and setting then clearing the IP), and on both 2.10.14 and the current development version the receiver was found again right away. Since your log shows nothing at all from the HEOS provider after the reload, it looks like Music Assistant's own mDNS listener never had the HEOS announcement, even though a separate browser in the same container sees it.\n\nYour offer to repeat it with the global log level on Verbose would help a lot: clear the IP, save, wait a minute, and attach the full log, not only the HEOS lines. We're looking for lines about \"Home Theater._heos-audio._tcp.local.\" from the discovery part, and for any error during the provider load.\n\nThanks also for spotting the \"not a preferred HEOS host\" warning, that's a cosmetic bug when the IP field holds a host name."
   },
   {
    "n": 7196,
