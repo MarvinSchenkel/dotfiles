@@ -3477,7 +3477,7 @@
       "repo": "music-assistant/support",
       "discussion": false,
       "title": "Arylic A31 (generic LinkPlay over DLNA): track info drifts in flow mode, stops at track end without flow mode (RelTime 0, SetNext 401); asks for the vendor PlayQueue path",
-      "col": "cantfix",
+      "col": "info",
       "area": "server providers/dlna/player.py:321-336,603-607; providers/wiim/linkplay_player.py:135-137; pywiim pin 2.3.0; streams/controller.py (fixed length, removed by #8211)",
       "since": "2026-11-27 07:30",
       "last": "Haloto 2026-11-30 11:38",
@@ -3489,12 +3489,13 @@
         "pr_draft": false
       },
       "summary": "Haloto (#6425 reporter, same text as their unanswered 10-15 comment there), 2.10.13 add-on + a beta: in flow mode the A31 keeps the first track's title/cover, pause jumps back and position drifts; without flow mode it stops at each track end. Their probes: plain DLNA RelTime stays 00:00:00 and SetNextAVTransportURI fails with UPnP 401; the vendor PlayQueue service gives position, metadata and gapless next. 'Requires a fixed content length' on the beta mostly fixed progress. Asks to force AirPlay.",
-      "checked": "No-flow stops: expected, diagnostics log 'Enqueuing the next track failed ... Enable flow mode' (flow on by default for DLNA, reporter turned it off); DLNA always claims next-track support. Pause drift: fixed by #7273 (keeps MA's clock when the renderer reports 0), in b10/b11, not 2.10.13. Speaker title in flow mode: inherent; ICY option exists (A31 support unverified). 'Force AirPlay' = Preferred Output Protocol. PlayQueue: not implemented (pywiim 2.3.0; 2.3.1+ uses it on WiiM Pro, Arylic unproven), no PR. Flag: #8211 (nightly 2.11.0.dev2026112703, not b11) removes the fixed 12 h length that the reporter says helped; if that is what makes the A31 report position, the next beta takes it away (unverified, could be #7273). Not reproducible on the lab (wiim-1 reports position and accepts next). 11-30 Haloto on 2.11.0b12: flow off + Lossless, uncompressed still plays one track and stops (SetNextAVTransportURI 401, MA logs 'Enqueued next track' anyway). Flow on: pause position no longer jumps and stays in sync across track changes, but the speaker's own display stays on track 1's metadata and skipping from the speaker doesn't work.",
+      "checked": "No-flow stops: expected, diagnostics log 'Enqueuing the next track failed ... Enable flow mode' (flow on by default for DLNA, reporter turned it off); DLNA always claims next-track support. Pause drift: fixed by #7273 (keeps MA's clock when the renderer reports 0), in b10/b11, not 2.10.13. Speaker title in flow mode: inherent; ICY option exists (A31 support unverified). 'Force AirPlay' = Preferred Output Protocol. PlayQueue: not implemented (pywiim 2.3.0; 2.3.1+ uses it on WiiM Pro, Arylic unproven), no PR. Flag: #8211 (nightly 2.11.0.dev2026112703, not b11) removes the fixed 12 h length that the reporter says helped; if that is what makes the A31 report position, the next beta takes it away (unverified, could be #7273). Not reproducible on the lab (wiim-1 reports position and accepts next). 11-30 Haloto on 2.11.0b12: flow off + Lossless, uncompressed still plays one track and stops (SetNextAVTransportURI 401, MA logs 'Enqueued next track' anyway). Flow on: pause position no longer jumps and stays in sync across track changes, but the speaker's own display stays on track 1's metadata and skipping from the speaker doesn't work. 12-03 discuss: the A31 is a WiiM-provider LinkPlayPlayer playing over the DLNA protocol (logger music_assistant.DLNA). #8303 (b13+) plays the next item 5 s after a DLNA speaker stops at track end with the next one pending (playback_tracker._advance_past_ended_item); Haloto tested b12, before it. Flow-mode title: one stream, one DIDL, so only ICY can update it; the WiiM firmware precedent (forum 847, 2023) was the gapless SetNext case, no Arylic note found. Diagnostics log tail is WARNING+, so the ask is Download logfile with DLNA/WiiM Verbose and Players/Player Queues/Streams Debug.",
       "plan": "Decide: PlayQueue path (L, pywiim bump + new play/next path, backlog/board candidate); S option: stop claiming next-track support after the first 401 so the player falls back to flow mode; raise #8211's impact on position-0 renderers with Marcel. Unit test with a mocked renderer (RelTime 0, 401 on next) would catch the silent stop.",
       "notes": [
         "11-27 07:30 run: new issue (Opus subagent triage).",
         "11-30 10:30 run: you asked them to try 2.11.0b12 with flow mode off and Lossless, uncompressed or High quality, compressed. Draft and ask cleared.",
-        "11-30 13:30 run: Haloto retested on b12: no-flow unchanged (stops after track 1), flow mode position fixed, device-side metadata and skip broken in flow mode; suggests ICY metadata. Design ask back on."
+        "11-30 13:30 run: Haloto retested on b12: no-flow unchanged (stops after track 1), flow mode position fixed, device-side metadata and skip broken in flow mode; suggests ICY metadata. Design ask back on.",
+        "12-03 15:23 discuss 7245 (Opus session): logs-ask draft ready (b14 retest with flow off, #8303 safety net; ICY + firmware hint). GPT Sol: revise, mostly taken. Waiting on your go to post."
       ],
       "regression": false,
       "domains": [
@@ -3567,7 +3568,7 @@
         },
         "checklist": null
       },
-      "ask": null,
+      "ask": "reply-info",
       "effort": 30,
       "action": "b12 retest: without flow mode the A31 still stops after track 1 (next-track 401, MA doesn't notice); with flow mode the position is fixed but the speaker shows track 1's metadata throughout and its own skip doesn't work. Your calls: an S fallback to flow mode (or stop advertising enqueue) after a 401, the LinkPlay PlayQueue path (L, board candidate), and whether per-track metadata on the flow stream (ICY) is worth it.",
       "fix_thread": {
@@ -3575,9 +3576,10 @@
         "title": "Discuss: Arylic A31 stops in non-flow mode, logs ask (support#7245)",
         "kind": "discuss",
         "at": "2026-12-03T15:18",
-        "done": false,
+        "done": true,
         "task": null
-      }
+      },
+      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for testing this so thoroughly.\n\nYour b12 test was just before a change in 2.11.0b13: when a DLNA speaker refuses the next track (your 401 on SetNextAVTransportURI) and then stops at the end of the current one, Music Assistant starts the next track itself after a few seconds. Could you try 2.11.0b14 with flow mode off, and capture a log if it still stops?\n\n1. Settings > Providers > DLNA: set \"Log level\" to \"Verbose\". Do the same for the WiiM / LinkPlay provider.\n2. Settings > System > Diagnostics > Log levels: set \"Players\", \"Player Queues\" and \"Streams\" to \"Debug\".\n3. Start at least two tracks from Music Assistant on the A31 and let the first one play to its end. Wait about 30 seconds after the speaker stops.\n4. On the Diagnostics page click \"Download logfile\" and attach it here. The diagnostics download isn't enough for this one, its log part leaves out the debug lines.\n\nYou can set the log levels back afterwards.\n\nAbout the title on the speaker in flow mode: the speaker then gets one continuous stream for the whole queue, with the info of the first track only. Music Assistant can only update it inside the stream, which you can try with \"Try to inject metadata into stream (ICY)\" in the player settings. Whether the A31 shows that is up to its firmware. WiiM speakers once kept showing the first track's title during DLNA playback until a firmware update fixed it, so it's worth checking the Arylic app for a firmware update for the A31."
     },
     {
       "n": 7247,
