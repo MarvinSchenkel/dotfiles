@@ -5245,14 +5245,15 @@
     "pr_draft": false
    },
    "summary": "currywurst84, 2.10.13 Docker, Sony Android TV: after casting Party, casting the Music Quiz dashboard leaves Party on screen, and the other way round. Also asks that starting one plugin ends the other, and for a UI listing running sessions. No diagnostics; says the log has no errors.",
-   "checked": "Server keeps one session per TV and sends show_dashboard with a fresh one-time code to the running receiver app; the receiver sets the iframe src; ShowDashboardButton filters sessions by type so it lets you cast the quiz to a TV that holds Party; Login.vue completeDashboardAuth overwrites the pinned route in sessionStorage. On paper the switch works; where the old dashboard survives (pinned route in the iframe's sessionStorage or a stored-token path skipping the new code) isn't pinned. No dashboard change 2.10.13 to 2.10.14 apart from #7997; nothing on dev. #7238 (same reporter) differs. 11-30 repro (norepro, throwaway servers on 2.10.14 and dev, headless Chromium iframe swapping src like the receiver, plus an API dashboard endpoint): every cast showed the new dashboard; the pinned route was overwritten and the stored guest token never skipped the new code; server sessions switched party -> music_quiz -> party. Not covered: the real CAF receiver on Android TV, pychromecast launch_app on a running app, and the remote-access URL path. The lab has no Cast device with a screen (nestmini-1 is audio only). 12-03 currywurst84 diagnostics (2.10.15, taken with no session running): Party and Music Quiz enabled, Cast target a Sony BRAVIA 4K VH2, external_url set behind a reverse proxy (the https/external path the repro didn't cover).",
+   "checked": "Server keeps one session per TV and sends show_dashboard with a fresh one-time code to the running receiver app; the receiver sets the iframe src; ShowDashboardButton filters sessions by type so it lets you cast the quiz to a TV that holds Party; Login.vue completeDashboardAuth overwrites the pinned route in sessionStorage. On paper the switch works; where the old dashboard survives (pinned route in the iframe's sessionStorage or a stored-token path skipping the new code) isn't pinned. No dashboard change 2.10.13 to 2.10.14 apart from #7997; nothing on dev. #7238 (same reporter) differs. 11-30 repro (norepro, throwaway servers on 2.10.14 and dev, headless Chromium iframe swapping src like the receiver, plus an API dashboard endpoint): every cast showed the new dashboard; the pinned route was overwritten and the stored guest token never skipped the new code; server sessions switched party -> music_quiz -> party. Not covered: the real CAF receiver on Android TV, pychromecast launch_app on a running app, and the remote-access URL path. The lab has no Cast device with a screen (nestmini-1 is audio only). 12-03 currywurst84 diagnostics (2.10.15, taken with no session running): Party and Music Quiz enabled, Cast target a Sony BRAVIA 4K VH2, external_url set behind a reverse proxy (the https/external path the repro didn't cover). 12-03 repro v2 (official 2.10.15 image and dev, Caddy https proxy as external_url, the published receiver cast.music-assistant.io in headless Chromium driven through its own message listener): MA hands the receiver https://<proxy>?dashboard=<code>&path=...; Party -> Quiz -> Party -> Quiz switched every time on both refs, also at 8x CPU slowdown and 200 ms latency (old route visible <1 s). An invalid code shows 'Connection Failed', so no silent fallback to the stored guest token. Not mimicked: the real Android TV Cast runtime (incl. the keepalive video), pychromecast launch_app on an already-running app (the BRAVIA is also a Cast player, force_launch path), the reporter's own proxy, the real ShowDashboardButton flow.",
    "plan": "Need from the reporter: how they reach MA (local, https, or remote access) and a Chromecast debug log of the second cast (was show_dashboard sent at all: no means server-side launch/namespace timeout, yes means receiver). The plugin exclusivity and session list ask is a feature request. A frontend vitest (stored guest token plus a new ?dashboard= code) could cover the switch path; the lab needs a Cast device with a screen.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
     "11-30 08:30 run: repro session started (lab Cast display, stable and dev).",
     "11-30 09:20: repro session done: norepro on 2.10.14 and dev (throwaway server, iframe stand-in for the receiver); real Android TV receiver, pychromecast relaunch and remote access untested. Reply redrafted as an info ask. Write-up: support-7265.md.",
     "12-03 09:30 run: currywurst84 sent diagnostics (2.10.15, external URL via reverse proxy, BRAVIA). Our info ask wasn't posted yet; redrafted with that in mind.",
-    "12-03 09:50: repro 7265 from you: second repro session started, mimicking the reporter's setup (2.10.15 Docker, external URL behind an https reverse proxy, real cast-receiver page as the TV stand-in); cleans up afterwards."
+    "12-03 09:50: repro 7265 from you: second repro session started, mimicking the reporter's setup (2.10.15 Docker, external URL behind an https reverse proxy, real cast-receiver page as the TV stand-in); cleans up afterwards.",
+    "12-03 11:20: repro v2 done: norepro through the proxy on 2.10.15 and dev; blocked on a Cast device with a screen. Reply redrafted. Write-up: support-7265.md (full report and screenshots in support-7265/v2/)."
    ],
    "regression": false,
    "domains": [
@@ -5268,8 +5269,8 @@
      "auto held"
     ]
    ],
-   "action": "currywurst84's diagnostics show an external URL behind a reverse proxy, the path our repro didn't cover. Reply redrafted to ask only for the Chromecast debug log of the switch.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the diagnostics. One thing stands out: you open Music Assistant through an external URL behind a reverse proxy, and our test only covered the local address, where casting the second dashboard replaced the first every time. So the external path is the most likely difference.\n\nCould you set the Chromecast provider's log level to Debug (Chromecast provider settings, \"Show advanced settings\", \"Log level\"), cast the Party dashboard and then the quiz dashboard to the TV, and attach the log here?",
+   "action": "Second repro with your setup mimicked (2.10.15, https reverse proxy, real receiver page): every cast switched dashboards. Remaining gaps are the real Android TV Cast runtime and relaunching the app on a running TV, which need a Cast device with a screen. Reply asks for the Chromecast debug log and whether the old dashboard stays for good.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the diagnostics. We rebuilt your setup in our test lab as closely as we could: 2.10.15, an external URL behind an https reverse proxy, and the real Music Assistant TV app page. Casting Party, then the quiz, then Party again switched the dashboard every time. So the difference is probably on the TV itself or in how the cast reaches it, and a log would tell us which.\n\nCould you set the Chromecast provider's log level to Debug (Chromecast provider settings, \"Show advanced settings\", \"Log level\"), cast the Party dashboard and then the quiz dashboard to the TV, and attach the log? Please also tell us whether the old dashboard stays on screen for good or only for a few seconds.",
    "links": [],
    "prs": [],
    "milestone": null,
@@ -5303,8 +5304,9 @@
     "title": "Repro: Party and Quiz dashboards on one Cast TV behind a reverse proxy",
     "kind": "repro",
     "at": "2026-12-03 09:50",
-    "done": false
-   }
+    "done": true
+   },
+   "repro_try": "blocked: needs a Cast device with a screen (real Android TV Cast runtime, launch_app on a running app); the proxy setup didn't reproduce it"
   },
   {
    "n": 7290,
@@ -6442,7 +6444,8 @@
   "Lab: an AirPlay version of mixed_group_plays_in_sync (AirPlay bridge member vs native Sendspin, expected ~0 ms) covers the realtime route; buffered PTP needs a PTP-capable virtual receiver or an audio capture on a bench Sonos (support#7183).",
   "Lab: repeat-one variant of bench_seek (seek to 40 with repeat one reports 39-48 within 8 s) fails on sonos-1 today (support#7313).",
   "BBC Sounds: no podcast-search test on dev; a brand-URN container_search fixture through provider.search would cover support#7320's bug.",
-  "AirPlay: support#7183 points at the buffered PTP route (airplay-cli #110 SSRC = format code is the best suspect); a fix needs an acoustic measurement on a buffered Sonos (v0.5.8 vs v0.5.12), which needs an audio capture on a bench Sonos."
+  "AirPlay: support#7183 points at the buffered PTP route (airplay-cli #110 SSRC = format code is the best suspect); a fix needs an acoustic measurement on a buffered Sonos (v0.5.8 vs v0.5.12), which needs an audio capture on a bench Sonos.",
+  "Lab: `lab run --ref 2.10.15` maps the tag to the nightly image (the tag isn't an ancestor of the mirror's stable branch) and fails on av 16 vs 19 (support#7265 repro v2)."
  ],
  "milestones": {
   "2.10.5": 34,
