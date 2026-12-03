@@ -4307,7 +4307,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "DLNA: 'Replace Pause with Stop' is skipped when the renderer doesn't list Stop as allowed (Yamaha RX-A3020)",
-   "col": "cantfix",
+   "col": "pr",
    "area": "server providers/dlna/player.py:301-305 (2.10.14), :127-133/:356 (dev); stop() :235-245",
    "since": "2026-11-30 07:30",
    "last": "OzGav 2026-12-01 10:47",
@@ -4319,17 +4319,18 @@
     "pr_draft": false
    },
    "summary": "Taurus1216, 2.10.14 HA add-on, Yamaha RX-A3020 (2012) over DLNA: with 'Replace Pause with Stop' on, Pause still sends UPnP Pause and gets status 500, upnp error 501. An explicit Stop works. OzGav suggested AirPlay, which works.",
-   "checked": "Real (code): the setting only applies when device.can_stop is true (2.10.14 dlna/player.py:301-305; dev stops_on_pause :127-133, used at :356). async_upnp_client can_stop (profiles/dlna.py:662) is false when CurrentTransportActions omits Stop or is stale, so Pause goes out; stop() force-calls Stop in that case (:235-245), which is why explicit Stop works. Unchanged on dev. Related #7290 (closed 11-02, no real report). No duplicate. Not reproduced: no renderer in the lab omits Stop. 12-03 correction: 'Stop not listed' is inferred, not confirmed. Only evidence is the reporter's log line (Pause call -> UPnP 501) with the setting reportedly on: pause() takes the stop path only when device.can_stop is true, so can_stop was false at that moment, which async_upnp_client derives from the renderer's CurrentTransportActions (missing Stop, or not reported/stale). We never saw their CurrentTransportActions, and that the setting was saved is the reporter's word. The renderer does accept the Stop action (explicit Stop works through stop()'s force-call fallback). 12-03 correction 2: async_upnp_client can_stop = transport_state != NO_MEDIA_PRESENT and has_stop and _can_transport_action('stop'), and _can_transport_action is True for an empty/unreported list. So with the setting on, the Pause path means either a non-empty action list without Stop, or NO_MEDIA_PRESENT while playing (or the setting wasn't applied). The setting only calls stop() when can_stop is true (2.10.15 pause(); dev stops_on_pause :134-140).",
-   "plan": "S fix: gate the setting on has_stop (Stop action exists) instead of can_stop and route Pause through stop(); unit test with can_stop false, Stop action present, setting on (would have caught it).",
+   "checked": "Real (code): the setting only applies when device.can_stop is true (2.10.14 dlna/player.py:301-305; dev stops_on_pause :127-133, used at :356). async_upnp_client can_stop (profiles/dlna.py:662) is false when CurrentTransportActions omits Stop or is stale, so Pause goes out; stop() force-calls Stop in that case (:235-245), which is why explicit Stop works. Unchanged on dev. Related #7290 (closed 11-02, no real report). No duplicate. Not reproduced: no renderer in the lab omits Stop. 12-03 correction: 'Stop not listed' is inferred, not confirmed. Only evidence is the reporter's log line (Pause call -> UPnP 501) with the setting reportedly on: pause() takes the stop path only when device.can_stop is true, so can_stop was false at that moment, which async_upnp_client derives from the renderer's CurrentTransportActions (missing Stop, or not reported/stale). We never saw their CurrentTransportActions, and that the setting was saved is the reporter's word. The renderer does accept the Stop action (explicit Stop works through stop()'s force-call fallback). 12-03 correction 2: async_upnp_client can_stop = transport_state != NO_MEDIA_PRESENT and has_stop and _can_transport_action('stop'), and _can_transport_action is True for an empty/unreported list. So with the setting on, the Pause path means either a non-empty action list without Stop, or NO_MEDIA_PRESENT while playing (or the setting wasn't applied). The setting only calls stop() when can_stop is true (2.10.15 pause(); dev stops_on_pause :134-140). 12-03 Fable investigation: MA bug. On 2.10.14 the setting is gated on can_stop (player.py:301-314) while stop() force-calls AVT Stop when can_stop is False (:235-245, from 75518156dc for stale action lists); the setting (f7e1c8501c, #3704) came a week later without that fallback. On async_upnp_client 0.48.0 can_stop is only has_stop and _can_transport_action (dlna.py:648-650); the NO_MEDIA_PRESENT clause is 0.49.0 (dev only), so that cause is ruled out for 2.10.x. Config path checked end to end: a saved value can't resolve False. So with the setting on, MA's cached CurrentTransportActions was non-empty without Stop, most likely stale (polled once at connect, then only from LastChange events). No Yamaha data online contradicts it (only home-assistant/core#181237, RX-V777 701 on Stop when idle).",
+   "plan": "One-word fix: stops_on_pause uses device.has_stop instead of device.can_stop (dev player.py:138; 2.10.x player.py:303 if backported). tests/providers/dlna/test_lifecycle.py:100-121 pins the old (setting and can_stop) behaviour incl. the (True, False) case and must change (needs your OK). Unit test: setting on, can_stop False -> Stop called, Pause not. No lab check needed. Ask the reporter for a screenshot of the setting and a retest on the next beta.",
    "notes": [
     "11-30 07:30 run: new issue (Opus subagent triage).",
     "12-01 11:30 run: Taurus1216: AirPlay isn't an option for their HA automations; thinks other devices may be affected and the fix small, since Stop works.",
     "12-01 12:30 run: OzGav asked Taurus1216 to raise whatever AirPlay problem they have as its own issue. The DLNA fix decision stays with you.",
     "12-03 15:00: discuss 7278 from you: column was wrong (code-only repro, not 'reproduced and fixed'); moved to cantfix. 'Doesn't list Stop' was inferred from the log, not confirmed; card says so now.",
-    "12-03 15:30: from you: Fable investigation session started (what actually goes wrong, likely cause, cleanest fix, how to confirm with the reporter)."
+    "12-03 15:30: from you: Fable investigation session started (what actually goes wrong, likely cause, cleanest fix, how to confirm with the reporter).",
+    "12-03 16:10: Fable investigation done: MA bug (setting gated on can_stop), one-word fix, test change needs your OK; reply redrafted (cause + screenshot ask)."
    ],
    "ask": "input",
-   "effort": 10,
+   "effort": 5,
    "regression": false,
    "domains": [
     "dlna"
@@ -4337,9 +4338,8 @@
    "repro": "code",
    "fix_size": "S",
    "fix_owner": "ours",
-   "repro_try": "blocked: needs a DLNA renderer that leaves Stop out of CurrentTransportActions; none in the lab",
-   "action": "Not reproduced (code reading only, no renderer like this in the lab); the 'Stop not listed' part is an inference from the Pause/501 log line. If the setting was on, the Yamaha accepts Stop but doesn't advertise it while playing; a ~1-line change (let the setting call stop(), which already falls back to the raw Stop action) would cover it. Your call: fix it, ask for a DLNA debug log first, or leave them on AirPlay as OzGav said.",
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the log line. \"Replace Pause with Stop\" is only applied when the receiver lists Stop among the actions it currently allows. Your receiver doesn't seem to list it while playing, so Pause is sent anyway and refused (error 501). The explicit Stop works because it calls Stop either way. Until that's changed, AirPlay is the way to go for this receiver.",
+   "action": "Fable found it's an MA bug: 'Replace Pause with Stop' only applies when the receiver advertises Stop, while stop() itself already falls back to the raw Stop action. One-word fix (can_stop -> has_stop in stops_on_pause), but an existing test pins the old behaviour and needs your OK to change. Start a fix session with that test change? Reply redrafted.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the details. We found the cause on our side: \"Replace Pause with Stop\" was only applied when the receiver advertised Stop as a currently allowed action, while the regular Stop command already works around receivers that don't. Your receiver accepts Stop, so the setting should simply use it. That's a small change.\n\nTo make sure we're looking at the same thing, could you post a screenshot of the receiver's player settings in Music Assistant with \"Replace Pause with Stop\" visible?",
    "badges": [],
    "links": [],
    "prs": [],
@@ -4376,7 +4376,7 @@
     "title": "Discuss: DLNA 'Replace Pause with Stop' ignored on a Yamaha RX-A3020 (support#7278)",
     "kind": "discuss",
     "at": "2026-12-03 15:30",
-    "done": false
+    "done": true
    }
   },
   {
