@@ -2701,7 +2701,7 @@
     "pr_draft": false
    },
    "summary": "bzelch, 2.10.13 add-on: constant offset, no drift, 'since around 2.10.12'; receiver DD107DDB (ma-2.9 channel, sendspin-js 3.0.3) omits timing fields; workaround Static playback delay 330 -> ~450 ms. Filed Sendspin/cast#93.",
-   "checked": "DD107DDB is the ma-2.9 branch in Sendspin/cast release-channels.json (sendspin-js 3.0.3; main pins 3.1.0). SENDSPIN_CAST_APP_ID unchanged 2.10.11..dev (chromecast/constants.py:17-18); Nest Audio not in CAST_MODEL_STATIC_DELAY, 330 ms fallback (:106). Nothing in chromecast/sendspin changed 2.10.11..2.10.12 and aiosendspin stayed 10.2.1; 2.10.12 did ship airplay-cli 0.5.10-0.5.12 and #7503, so the Sonos reference may have moved (unverified). Diagnostics: 'AirPlay start for Sonos speaker dropped ~750 ms' each start. Related: #7069. 12-02 bzelch: Nest Audio grouped with a native Sendspin player (phone browser) is slightly ahead at the default 330 ms, in sync at 280 ms; in the group with the two AirPlay-bridged speakers it needs 450 ms. So the AirPlay-bridged speakers play ~170 ms later than native Sendspin, pointing at the AirPlay side (around 2.10.12). 12-02 lab (2.10.11, 2.10.12, 2.10.14; native Sendspin leader + shairport AirPlay member on the bridge, realtime raop-compat NTP route): member lag 0.07-0.16 ms on every ref, no shift. The buffered PTP route (likely the Sonos's) can't run in the lab (shairport doesn't answer PTP, bench Sonos has no capture). Bridge and sendspin code unchanged 2.10.11..2.10.12; what changed is airplay-cli v0.5.8 -> v0.5.12, almost all on the buffered PTP path (#101 networkTimeFlags, #110, #95 PTP peers, #91 buffered anchors, #100).",
+   "checked": "DD107DDB is the ma-2.9 branch in Sendspin/cast release-channels.json (sendspin-js 3.0.3; main pins 3.1.0). SENDSPIN_CAST_APP_ID unchanged 2.10.11..dev (chromecast/constants.py:17-18); Nest Audio not in CAST_MODEL_STATIC_DELAY, 330 ms fallback (:106). Nothing in chromecast/sendspin changed 2.10.11..2.10.12 and aiosendspin stayed 10.2.1; 2.10.12 did ship airplay-cli 0.5.10-0.5.12 and #7503, so the Sonos reference may have moved (unverified). Diagnostics: 'AirPlay start for Sonos speaker dropped ~750 ms' each start. Related: #7069. 12-02 bzelch: Nest Audio grouped with a native Sendspin player (phone browser) is slightly ahead at the default 330 ms, in sync at 280 ms; in the group with the two AirPlay-bridged speakers it needs 450 ms. So the AirPlay-bridged speakers play ~170 ms later than native Sendspin, pointing at the AirPlay side (around 2.10.12). 12-02 lab (2.10.11, 2.10.12, 2.10.14; native Sendspin leader + shairport AirPlay member on the bridge, realtime raop-compat NTP route): member lag 0.07-0.16 ms on every ref, no shift. The buffered PTP route (likely the Sonos's) can't run in the lab (shairport doesn't answer PTP, bench Sonos has no capture). Bridge and sendspin code unchanged 2.10.11..2.10.12; what changed is airplay-cli v0.5.8 -> v0.5.12, almost all on the buffered PTP path (#101 networkTimeFlags, #110, #95 PTP peers, #91 buffered anchors, #100). 12-03 discussion: not addressed on dev. The bridge anchor math (sendspin_bridge._anchor_stream) is identical 2.10.13 vs origin/dev apart from renames, the per-transport refactor (#7936/#7950), the timeline clock (#8040, drift only) and the sync-delay sign flip (#7778, migrated, default 0). airplay-cli #127 (v0.5.17) only fixes the NTP start instant; #119 is HomePod only; v0.5.18-0.5.20 have no timing changes. Other b13+ bridge PRs (#7731, #7875, #8034, #8158, #8397) are membership/recovery; #7503/#7730 are the native group path. Correction: 2.10.12 did change server AirPlay code (#7503, #7662), neither on the bridge path. On the buffered wire v0.5.8 -> v0.5.12 changed SSRC = format code (#110) and networkTimeFlags=0 (#101); #110 is the best suspect if this is a real 2.10.12 regression.",
    "plan": "Ask the reporter which route their log shows for the Sonos ('via AirPlay 2 (buffered, PTP)' or 'raop-compat') and whether 'AirPlay 2 - compatibility mode' on the Sonos removes the ~170 ms (Nest back at 330 ms). If it does, the offset is in airplay-cli's buffered route. Lab check idea: AirPlay version of mixed_group_plays_in_sync for the realtime route; buffered PTP needs a PTP-capable virtual receiver or a capture on a bench Sonos.",
    "notes": [
     "11-23 07:30 run: new issue (Opus subagent triage).",
@@ -2710,7 +2710,8 @@
     "11-24 16:30 run: maximmaxim345 (Sendspin maintainer) replied 14:51 UTC: 2.10.12 changed nothing for Sendspin/Cast, asked to group the Nest Audio with a native Sendspin player (phone browser). Covers our held draft; dropped.",
     "12-02 16:30 run: bzelch ran maximmaxim345's test: the Cast side is fine; the AirPlay-bridged speakers are ~170 ms late. Repro session started (lab, AirPlay bridge vs native Sendspin offset on 2.10.11/2.10.12/2.10.14).",
     "12-02 17:20: repro session done: norepro on the realtime route; buffered PTP not testable in the lab. Info ask drafted (route + compatibility mode test). Write-up: support-7183.md.",
-    "12-03 10:05: discuss 7183 from you: is it already fixed on dev by the Sendspin-over-AirPlay work? Discussion session started; drafted reply held until it reports back."
+    "12-03 10:05: discuss 7183 from you: is it already fixed on dev by the Sendspin-over-AirPlay work? Discussion session started; drafted reply held until it reports back.",
+    "12-03 10:40: discussion done: not addressed on dev; keep the draft. Optional extra: the 'Bridge protocol started for <Sonos> (... acked +X ms ...)' debug line would show whether the Sonos adds the offset after the anchor."
    ],
    "regression": false,
    "domains": [
@@ -2764,12 +2765,12 @@
     "title": "Discuss: AirPlay bridge offset vs Sendspin, fixed on dev? (support#7183)",
     "kind": "discuss",
     "at": "2026-12-03 10:05",
-    "done": false
+    "done": true
    },
    "repro": "code",
    "ask": "reply-info",
    "effort": 5,
-   "action": "Lab: MA's AirPlay bridge is sample-aligned with native Sendspin on 2.10.11, 2.10.12 and 2.10.14 on the realtime route; the Sonos most likely uses the buffered PTP route, which changed in airplay-cli v0.5.12 and the lab can't run. Reply asks which route their Sonos uses and whether compatibility mode removes the offset.",
+   "action": "Not fixed on dev: nothing in b14 or dev changes when a buffered PTP Sonos on the bridge plays (discussion 12-03). Keep the drafted reply (route + compatibility-mode test); a beta test wouldn't help. If it's a real regression, airplay-cli #110 is the best suspect.",
    "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for running that test, it narrows it down a lot. We measured the AirPlay bridge against a native Sendspin player in our test lab on 2.10.11, 2.10.12 and 2.10.14, and on the route our test receivers use they stay in sync on all three. Your Sonos most likely uses a different AirPlay route, one our lab can't run, and that route did change around 2.10.12.\n\nTwo things would tell us where the 170 ms comes from:\n- In your log, does the line for the Sonos say `Streaming to <name> via AirPlay 2 (buffered, PTP)` or `via AirPlay 2 (raop-compat, NTP)`?\n- In the Sonos's player settings, under its AirPlay settings, set \"Streaming mode\" to \"AirPlay 2 - compatibility mode\", put the Nest back at 330 ms, and check whether they're in sync. You can set it back to \"Automatic (recommended)\" afterwards."
   },
   {
@@ -6440,7 +6441,8 @@
   "Sendspin track-by-track mode ('Allow legacy clients' off, #8082) reads the shared streamdetails seek_position too (sendspin/player.py:3416-3420), so the #6725/#7313 seekbar reset could come back there (support#7313 triage, not checked at runtime).",
   "Lab: an AirPlay version of mixed_group_plays_in_sync (AirPlay bridge member vs native Sendspin, expected ~0 ms) covers the realtime route; buffered PTP needs a PTP-capable virtual receiver or an audio capture on a bench Sonos (support#7183).",
   "Lab: repeat-one variant of bench_seek (seek to 40 with repeat one reports 39-48 within 8 s) fails on sonos-1 today (support#7313).",
-  "BBC Sounds: no podcast-search test on dev; a brand-URN container_search fixture through provider.search would cover support#7320's bug."
+  "BBC Sounds: no podcast-search test on dev; a brand-URN container_search fixture through provider.search would cover support#7320's bug.",
+  "AirPlay: support#7183 points at the buffered PTP route (airplay-cli #110 SSRC = format code is the best suspect); a fix needs an acoustic measurement on a buffered Sonos (v0.5.8 vs v0.5.12), which needs an audio capture on a bench Sonos."
  ],
  "milestones": {
   "2.10.5": 34,
