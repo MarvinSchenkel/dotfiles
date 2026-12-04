@@ -13,7 +13,7 @@
     "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1630",
     "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1730"
   ],
-  "last_run": "2026-12-04 14:30 CET",
+  "last_run": "2026-12-04 15:30 CET",
   "columns": [
     [
       "info",
@@ -111,7 +111,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-11-26T21:13:13Z",
@@ -248,7 +248,7 @@
       "ask": null,
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-11-21T07:11:46Z",
@@ -364,7 +364,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-20T18:10:41Z",
@@ -454,7 +454,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-11-24T23:12:15Z",
@@ -536,7 +536,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-30T07:57:17Z",
@@ -582,17 +582,17 @@
       "col": "pr",
       "area": "server providers/tidal/streaming.py (/tidal-dash/<hash> manifest route), helpers/ffmpeg.py (_log_reader_task)",
       "since": "2026-10-19 07:38",
-      "last": "MarvinSchenkel 2026-12-03 16:03",
+      "last": "ChangoMunk 2026-12-04 13:52",
       "gh": {
-        "login": "MarvinSchenkel",
-        "team": true,
-        "at": "2026-12-03T16:03:22Z",
+        "login": "ChangoMunk",
+        "team": false,
+        "at": "2026-12-04T13:52:27Z",
         "pr_open": true,
         "pr_draft": true
       },
       "summary": "With an external Snapserver 0.31.0 and MA 2.10.6/2.10.7 (HA add-on), all Snapcast clients skip or pause at the same moment every few minutes. Once it went silent for about 7.6 s. Each glitch lines up with an onResync for MA's stream in the snapserver log. It happens with Tidal and local files, single players and groups. Moving snapserver onto the same Proxmox host did not help, and the built-in server has not been tried.",
       "fix": "Each manifest gets one route /tidal-dash/<hash>/* (manifest.mpd, init.mp4, <number>.mp4). The SegmentTemplate points there; the handler fetches the CDN segment with aiohttp, reads the whole body, retries 3x with 0.25/0.5 s backoff (no retry below 500) and logs a WARNING without the URL when it gives up. Seek stays with ffmpeg. +334 -59 with a fake-CDN unit test.",
-      "checked": "In external mode MA pushes PCM through ffmpeg with -re (real-time pacing) to the snapserver TCP source (ma_stream.py:350-370), fed from a 30-chunk buffered() source. -re leaves no slack, so any upstream stall shows up directly as a late delivery and snapserver resyncs. Neither stable nor dev has changed this path: only lint and bump commits since 2.10.7. The diagnostics were taken 527 s after a restart and hold one unrelated zeroconf warning. The snapcast section reports ma_streams 0, so there is no evidence of the glitch window. No root cause found and no repro without their setup. 10-24 ChangoMunk: Profiler worst loop lag 111 ms over ~20 h; MA's PCM to Snapserver has no delivery gap but the content skips; on 2.10.8, ~3.8-3.9 s instant jumps only on Tidal (39/87 Snapcast, 5/14 Chromecast), 0/7 local. Points at the Tidal stream fetch / buffer path, unproven. 11-02 new log (10-30, Tidal Verbose + Streams Debug, 3 skips): nothing logged at any skip. Tidal hi-res = DASH (manifest application/dash+xml) played by ffmpeg dashdec (tidal/streaming.py:82-129). Flow-mode gaps between playback-info calls are ~4 s shorter than the track on flagged tracks. Streams Debug added nothing because 2.10.8/2.10.9 copy streams.audio/ffmpeg log levels only at setup (controller.py:493-494; fixed on dev by #6833, not backported); ffmpeg warnings only reach the log at Verbose. Local repro (ffmpeg 7.1.2, MA's reconnect flags): one 503 on a 4 s segment -> 'Failed to open fragment of playlist', segment dropped gaplessly (20 s -> 15.98 s); mid-body cut -> 'Stream ends prematurely', no retry. -reconnect* only applies to the MPD request. Nothing on 2.10.9/dev fixes it. Lab-catchable: track-start interval vs duration on Tidal flows. | Repro (11-13, norepro): lab dev, built-in Snapcast + tidal-a, 21 hi-res Tidal tracks over DASH: 1706 segment requests to the same CDN host, 0 failed fragments or TLS errors, every track decoded in full. Intermittent CDN fault didn't occur; Snapcast plays no part. 11-27: ChangoMunk (Verbose, 2.10.13, Tidal, sync group) found the cause: ~1-2% of TLS connections to Tidal's CDN (Fastly LHR) are cut right after connect ('[tls] IO error: End of file'); ffmpeg's DASH demuxer logs 'Failed to open fragment of playlist', skips the ~4 s segment without retry and exits 0. Log-predicted loss 59.8 s vs measured 59.3 s over 9 tracks; one skip predicted live. A plain Python TLS probe reproduces the cuts outside MA (6/360). Asks for a fragment retry and whether -reconnect* reaches dashdec's segment opens. 11-27 repro (lab stable 2.10.13 ffmpeg 7.1.2 and dev ffmpeg 9.0.1, slim-1, fault-injecting DASH server): one segment cut at accept is skipped with exit 0, 43.9 of 48 s played, the reporter's exact log lines; ffmpeg never re-requests it. MA's -reconnect* args don't reach dashdec segment opens (ffio_copy_url_options copies only headers/UA/cookies/proxy/referer/rw_timeout/icy); no ffmpeg option retries a fragment (-max_reload 0 on 9.0 once recovered by accident and once cut the track at 16 s). Tidal is the only DASH provider. 12-03 repro (Fable, lab origin/dev 63ee0266ef, ffmpeg 9.0.1, real Tidal CDN via a TLS relay injecting one fault per 4 MB, slim-1, 167 s track): clean 167.00 s; cut at connect x4 151.02 s, exit 0, reporter's lines; mid-body cut x4 156.88 s, exit 0 ('Stream ends prematurely', no 'Failed to open fragment'). With the fix: 167.00 s in every mode (5 mid-body, 5 handshake, 25 handshake in bursts), standard Tidal lab run green, start 0.84-0.93 s vs 1.01-1.22 s, one connection per track instead of 43.",
+      "checked": "In external mode MA pushes PCM through ffmpeg with -re (real-time pacing) to the snapserver TCP source (ma_stream.py:350-370), fed from a 30-chunk buffered() source. -re leaves no slack, so any upstream stall shows up directly as a late delivery and snapserver resyncs. Neither stable nor dev has changed this path: only lint and bump commits since 2.10.7. The diagnostics were taken 527 s after a restart and hold one unrelated zeroconf warning. The snapcast section reports ma_streams 0, so there is no evidence of the glitch window. No root cause found and no repro without their setup. 10-24 ChangoMunk: Profiler worst loop lag 111 ms over ~20 h; MA's PCM to Snapserver has no delivery gap but the content skips; on 2.10.8, ~3.8-3.9 s instant jumps only on Tidal (39/87 Snapcast, 5/14 Chromecast), 0/7 local. Points at the Tidal stream fetch / buffer path, unproven. 11-02 new log (10-30, Tidal Verbose + Streams Debug, 3 skips): nothing logged at any skip. Tidal hi-res = DASH (manifest application/dash+xml) played by ffmpeg dashdec (tidal/streaming.py:82-129). Flow-mode gaps between playback-info calls are ~4 s shorter than the track on flagged tracks. Streams Debug added nothing because 2.10.8/2.10.9 copy streams.audio/ffmpeg log levels only at setup (controller.py:493-494; fixed on dev by #6833, not backported); ffmpeg warnings only reach the log at Verbose. Local repro (ffmpeg 7.1.2, MA's reconnect flags): one 503 on a 4 s segment -> 'Failed to open fragment of playlist', segment dropped gaplessly (20 s -> 15.98 s); mid-body cut -> 'Stream ends prematurely', no retry. -reconnect* only applies to the MPD request. Nothing on 2.10.9/dev fixes it. Lab-catchable: track-start interval vs duration on Tidal flows. | Repro (11-13, norepro): lab dev, built-in Snapcast + tidal-a, 21 hi-res Tidal tracks over DASH: 1706 segment requests to the same CDN host, 0 failed fragments or TLS errors, every track decoded in full. Intermittent CDN fault didn't occur; Snapcast plays no part. 11-27: ChangoMunk (Verbose, 2.10.13, Tidal, sync group) found the cause: ~1-2% of TLS connections to Tidal's CDN (Fastly LHR) are cut right after connect ('[tls] IO error: End of file'); ffmpeg's DASH demuxer logs 'Failed to open fragment of playlist', skips the ~4 s segment without retry and exits 0. Log-predicted loss 59.8 s vs measured 59.3 s over 9 tracks; one skip predicted live. A plain Python TLS probe reproduces the cuts outside MA (6/360). Asks for a fragment retry and whether -reconnect* reaches dashdec's segment opens. 11-27 repro (lab stable 2.10.13 ffmpeg 7.1.2 and dev ffmpeg 9.0.1, slim-1, fault-injecting DASH server): one segment cut at accept is skipped with exit 0, 43.9 of 48 s played, the reporter's exact log lines; ffmpeg never re-requests it. MA's -reconnect* args don't reach dashdec segment opens (ffio_copy_url_options copies only headers/UA/cookies/proxy/referer/rw_timeout/icy); no ffmpeg option retries a fragment (-max_reload 0 on 9.0 once recovered by accident and once cut the track at 16 s). Tidal is the only DASH provider. 12-03 repro (Fable, lab origin/dev 63ee0266ef, ffmpeg 9.0.1, real Tidal CDN via a TLS relay injecting one fault per 4 MB, slim-1, 167 s track): clean 167.00 s; cut at connect x4 151.02 s, exit 0, reporter's lines; mid-body cut x4 156.88 s, exit 0 ('Stream ends prematurely', no 'Failed to open fragment'). With the fix: 167.00 s in every mode (5 mid-body, 5 handshake, 25 handshake in bursts), standard Tidal lab run green, start 0.84-0.93 s vs 1.01-1.22 s, one connection per track instead of 43. 12-04 ChangoMunk on the pr-8493 dev add-on (HAOS, real Snapserver, 3-speaker Snapcast group): 22 tracks, 0 short (-0.7..+0.6 s), 0 retry/segment warnings, while a TLS probe was cut 4/504 in the same window (stable: 441/1103 tracks lost since 10-24). No retry line seen; the shared aiohttp session reuses connections, which may avoid most cuts by itself.",
       "plan": "Rewrite the SegmentTemplate initialization/media in MA's Tidal manifest to a sibling route /tidal-dash/<hash>/$Number$.mp4 that fetches the CDN segment with aiohttp, retries with short backoff, returns the whole body (also covers mid-body cuts), and logs a WARNING when retries run out; plus a warning in _log_reader_task on 'Failed to open fragment of playlist'. Tidal only, seek stays with ffmpeg. S-M (call it M). Catchable: unit test with a fake CDN failing once; lab check with the fault DASH server (scripts in repros/support-6791/).",
       "branch": "tidal-dash-segment-retry @ 20d2317139 (server repo, local, unpushed)",
       "diff": "diff --git a/music_assistant/providers/tidal/streaming.py b/music_assistant/providers/tidal/streaming.py\nindex 6c7c379fee..d3590ad215 100644\n--- a/music_assistant/providers/tidal/streaming.py\n+++ b/music_assistant/providers/tidal/streaming.py\n@@ -2,12 +2,16 @@\n \n from __future__ import annotations\n \n+import asyncio\n import base64\n import hashlib\n import json\n+import xml.etree.ElementTree as ET\n from contextlib import suppress\n from typing import TYPE_CHECKING, Any\n \n+import aiohttp\n+import defusedxml.ElementTree as DefusedET\n from aiohttp import web\n from music_assistant_models.enums import ContentType, StreamType\n from music_assistant_models.errors import MediaNotFoundError\n@@ -17,10 +21,12 @@ from music_assistant_models.streamdetails import StreamDetails\n from .constants import CONF_QUALITY\n \n if TYPE_CHECKING:\n+    from music_assistant_models.media_items import Track\n+\n     from .provider import TidalProvider\n \n # Seconds of idle buffer after which a DASH manifest route is cleaned up.\n-# Each time ffmpeg fetches the manifest, the cleanup timer resets — so\n+# Each time ffmpeg fetches the manifest or a segment, the cleanup timer resets — so\n # this is only an idle timeout applied AFTER active playback (or seeks)\n # stops. Set to 300s so that seeks and queue transitions always land on\n # a live route, even when the old ffmpeg process has been dead for\n@@ -31,6 +37,18 @@ _DASH_ROUTE_IDLE_BUFFER: int = 300\n _MANIFEST_DASH = \"application/dash+xml\"\n _MANIFEST_BTS = \"application/vnd.tidal.bts\"\n \n+# File names under a DASH route; media segments are served as \"<number>.mp4\".\n+_DASH_MANIFEST_NAME = \"manifest.mpd\"\n+_DASH_INIT_NAME = \"init.mp4\"\n+_DASH_SEGMENT_SUFFIX = \".mp4\"\n+\n+_DASH_SEGMENT_ATTEMPTS = 3\n+_DASH_SEGMENT_RETRY_DELAY = 0.25\n+_DASH_SEGMENT_TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=10)\n+\n+# Keep the MPD default namespace unprefixed when the manifest is serialized again.\n+ET.register_namespace(\"\", \"urn:mpeg:dash:schema:mpd:2011\")\n+\n # ReplayGain 2.0 reference level; Tidal's replay gain values are relative to it.\n _REPLAYGAIN_REFERENCE_LUFS = -18.0\n \n@@ -81,54 +99,7 @@ class TidalStreamingManager:\n         # 4. Parse stream URL\n         manifest_type = stream_data.get(\"manifestMimeType\", \"\")\n         if manifest_type == _MANIFEST_DASH and \"manifest\" in stream_data:\n-            # Tidal returns a DASH manifest (MPD) as a base64 data: URI.\n-            # ffmpeg re-fetches the MPD during playback to read the\n-            # segment timeline, but a data: URI can only be read\n-            # once. Decode the manifest and serve it from a real HTTP\n-            # endpoint on the stream server so re-fetches succeed.\n-            manifest_bytes = base64.b64decode(stream_data[\"manifest\"])\n-            manifest_hash = hashlib.md5(manifest_bytes, usedforsecurity=False).hexdigest()\n-            route_path = f\"/tidal-dash/{manifest_hash}\"\n-            cleanup_id = f\"tidal-dash-cleanup-{manifest_hash}\"\n-\n-            # Use track duration + buffer so the route lives through seeks.\n-            # ffmpeg's manifest re-fetches extend the deadline further via\n-            # _serve_manifest, but seek kills the old ffmpeg — the new one\n-            # may not fetch for many seconds so the idle buffer covers that gap.\n-            cleanup_ttl: float = _DASH_ROUTE_IDLE_BUFFER + (\n-                track.duration or _DASH_ROUTE_IDLE_BUFFER\n-            )\n-\n-            def _schedule_cleanup() -> None:\n-                \"\"\"Schedule (or reschedule) idle cleanup for this manifest route.\"\"\"\n-                self.mass.call_later(\n-                    cleanup_ttl,\n-                    self._remove_dash_route,\n-                    route_path,\n-                    task_id=cleanup_id,\n-                )\n-\n-            async def _serve_manifest(_request: web.Request) -> web.Response:\n-                # Extend the idle timeout — ffmpeg is still consuming this route.\n-                _schedule_cleanup()\n-                return web.Response(\n-                    body=manifest_bytes,\n-                    content_type=_MANIFEST_DASH,\n-                    headers={\"Cache-Control\": \"no-cache\"},\n-                )\n-\n-            # Register the ephemeral route. If the same manifest was already\n-            # registered (another track with identical content), this raises\n-            # RuntimeError — we reuse the existing route.\n-            with suppress(RuntimeError):\n-                self.mass.streams.register_dynamic_route(route_path, _serve_manifest, method=\"GET\")\n-\n-            # Schedule initial cleanup (or extend the existing deadline).\n-            # This MUST be outside the except block so the timer is always\n-            # set, even when reusing a pre-registered route.\n-            _schedule_cleanup()\n-\n-            url = f\"{self.mass.streams.base_url}{route_path}\"\n+            url = self._register_dash_route(track, stream_data[\"manifest\"])\n             bts_codec = None\n         else:\n             url, bts_codec = self._get_direct_url(stream_data)\n@@ -203,8 +174,106 @@ class TidalStreamingManager:\n         )\n         return stream_data\n \n+    def _register_dash_route(self, track: Track, manifest_b64: str) -> str:\n+        \"\"\"Serve a DASH manifest and its segments on the stream server, return the manifest URL.\"\"\"\n+        # Tidal returns a DASH manifest (MPD) as a base64 data: URI.\n+        # ffmpeg re-fetches the MPD during playback to read the\n+        # segment timeline, but a data: URI can only be read\n+        # once. Decode the manifest and serve it from a real HTTP\n+        # endpoint on the stream server so re-fetches succeed.\n+        # The segments go through this route too: ffmpeg's DASH demuxer skips a\n+        # segment that fails to load without retrying it, so MA fetches and retries them.\n+        manifest_bytes = base64.b64decode(manifest_b64)\n+        manifest_hash = hashlib.md5(manifest_bytes, usedforsecurity=False).hexdigest()\n+        route_dir = f\"/tidal-dash/{manifest_hash}\"\n+        route_path = f\"{route_dir}/*\"\n+        cleanup_id = f\"tidal-dash-cleanup-{manifest_hash}\"\n+        served_manifest, init_url, media_url = _rewrite_dash_manifest(\n+            manifest_bytes, f\"{self.mass.streams.base_url}{route_dir}\"\n+        )\n+\n+        # Use track duration + buffer so the route lives through seeks.\n+        # ffmpeg's manifest and segment fetches extend the deadline further via\n+        # _serve_dash_file, but seek kills the old ffmpeg — the new one\n+        # may not fetch for many seconds so the idle buffer covers that gap.\n+        cleanup_ttl: float = _DASH_ROUTE_IDLE_BUFFER + (track.duration or _DASH_ROUTE_IDLE_BUFFER)\n+\n+        def _schedule_cleanup() -> None:\n+            \"\"\"Schedule (or reschedule) idle cleanup for this DASH route.\"\"\"\n+            self.mass.call_later(\n+                cleanup_ttl,\n+                self._remove_dash_route,\n+                route_path,\n+                task_id=cleanup_id,\n+            )\n+\n+        async def _serve_dash_file(request: web.Request) -> web.Response:\n+            # Extend the idle timeout — ffmpeg is still consuming this route.\n+            _schedule_cleanup()\n+            name = request.path.removeprefix(f\"{route_dir}/\")\n+            if name == _DASH_MANIFEST_NAME:\n+                return web.Response(\n+                    body=served_manifest,\n+                    content_type=_MANIFEST_DASH,\n+                    headers={\"Cache-Control\": \"no-cache\"},\n+                )\n+            # Only the manifest's own segments map to a CDN URL, never an arbitrary one.\n+            number = name.removesuffix(_DASH_SEGMENT_SUFFIX)\n+            if name == _DASH_INIT_NAME:\n+                segment_url = init_url\n+            elif name.endswith(_DASH_SEGMENT_SUFFIX) and number.isdigit():\n+                segment_url = media_url.replace(\"$Number$\", number)\n+            else:\n+                return web.Response(status=404)\n+            try:\n+                body = await self._fetch_dash_segment(segment_url, name)\n+            except (aiohttp.ClientError, TimeoutError) as err:\n+                self.provider.logger.warning(\n+                    \"Failed to fetch DASH segment %s of track %s, its audio will be skipped: %s\",\n+                    name,\n+                    track.item_id,\n+                    _describe_fetch_error(err),\n+                )\n+                return web.Response(status=502)\n+            return web.Response(body=body, content_type=\"audio/mp4\")\n+\n+        # Register the ephemeral route. If the same manifest was already\n+        # registered (another track with identical content), this raises\n+        # RuntimeError — we reuse the existing route.\n+        with suppress(RuntimeError):\n+            self.mass.streams.register_dynamic_route(route_path, _serve_dash_file, method=\"GET\")\n+\n+        # Schedule initial cleanup (or extend the existing deadline).\n+        # This MUST be outside the except block so the timer is always\n+        # set, even when reusing a pre-registered route.\n+        _schedule_cleanup()\n+\n+        return f\"{self.mass.streams.base_url}{route_dir}/{_DASH_MANIFEST_NAME}\"\n+\n+    async def _fetch_dash_segment(self, url: str, name: str) -> bytes:\n+        \"\"\"Fetch a whole DASH segment from Tidal's CDN, retrying transient failures.\"\"\"\n+        attempt = 1\n+        while True:\n+            try:\n+                async with self.mass.http_session.get(url, timeout=_DASH_SEGMENT_TIMEOUT) as resp:\n+                    resp.raise_for_status()\n+                    return await resp.read()\n+            except (aiohttp.ClientError, TimeoutError) as err:\n+                # An HTTP status below 500 means the CDN refused it, so don't ask again.\n+                refused = isinstance(err, aiohttp.ClientResponseError) and err.status < 500\n+                if refused or attempt >= _DASH_SEGMENT_ATTEMPTS:\n+                    raise\n+                self.provider.logger.debug(\n+                    \"Retrying DASH segment %s after attempt %s failed: %s\",\n+                    name,\n+                    attempt,\n+                    _describe_fetch_error(err),\n+                )\n+            await asyncio.sleep(_DASH_SEGMENT_RETRY_DELAY * attempt)\n+            attempt += 1\n+\n     def _remove_dash_route(self, route_path: str) -> None:\n-        \"\"\"Remove a DASH manifest route from the stream server.\"\"\"\n+        \"\"\"Remove a DASH route from the stream server.\"\"\"\n         with suppress(RuntimeError):\n             self.mass.streams.unregister_dynamic_route(route_path, method=\"GET\")\n \n@@ -225,3 +294,22 @@ class TidalStreamingManager:\n         if not urls:\n             raise MediaNotFoundError(\"No stream URL found\")\n         return urls[0], codec\n+\n+\n+def _rewrite_dash_manifest(manifest: bytes, route_url: str) -> tuple[bytes, str, str]:\n+    \"\"\"Point a DASH manifest's segments at the MA route, return it with the init and media URLs.\"\"\"\n+    root = DefusedET.fromstring(manifest)\n+    template = root.find(\".//{*}SegmentTemplate\")\n+    assert template is not None  # Tidal's manifests always carry one\n+    init_url = template.attrib[\"initialization\"]\n+    media_url = template.attrib[\"media\"]\n+    template.set(\"initialization\", f\"{route_url}/{_DASH_INIT_NAME}\")\n+    template.set(\"media\", f\"{route_url}/$Number${_DASH_SEGMENT_SUFFIX}\")\n+    return ET.tostring(root, encoding=\"utf-8\", xml_declaration=True), init_url, media_url\n+\n+\n+def _describe_fetch_error(err: Exception) -> str:\n+    \"\"\"Describe a segment fetch error without the CDN URL and its token.\"\"\"\n+    if isinstance(err, aiohttp.ClientResponseError):\n+        return f\"HTTP {err.status}\"\n+    return str(err) or type(err).__name__\ndiff --git a/tests/providers/tidal/test_streaming.py b/tests/providers/tidal/test_streaming.py\nindex 97fe3882e4..4ef4179f85 100644\n--- a/tests/providers/tidal/test_streaming.py\n+++ b/tests/providers/tidal/test_streaming.py\n@@ -2,17 +2,42 @@\n \n import asyncio\n import base64\n+import hashlib\n import json\n+from collections.abc import AsyncGenerator\n from typing import Any\n-from unittest.mock import AsyncMock, Mock\n+from unittest.mock import AsyncMock, Mock, patch\n \n import pytest\n+from aiohttp import ClientSession, web\n+from aiohttp.test_utils import TestServer\n from music_assistant_models.enums import ContentType, StreamType\n from music_assistant_models.errors import MediaNotFoundError\n from music_assistant_models.media_items import Track\n \n from music_assistant.providers.tidal.streaming import TidalStreamingManager\n \n+CDN_TOKEN = \"secret-token\"\n+SEGMENT_BODY = b\"segment-data\" * 1000\n+\n+# A real Tidal manifest shape, with {cdn} standing in for the CDN base URL.\n+DASH_MANIFEST_TEMPLATE = (\n+    \"<?xml version='1.0' encoding='UTF-8'?>\"\n+    '<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" '\n+    'xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" '\n+    'xsi:schemaLocation=\"urn:mpeg:dash:schema:mpd:2011 DASH-MPD.xsd\" '\n+    'profiles=\"urn:mpeg:dash:profile:isoff-main:2011\" type=\"static\" '\n+    'minBufferTime=\"PT3.993S\" mediaPresentationDuration=\"PT2M47S\">'\n+    '<Period id=\"0\"><AdaptationSet id=\"0\" contentType=\"audio\" mimeType=\"audio/mp4\">'\n+    '<Representation id=\"FLAC,44100,16\" codecs=\"flac\" bandwidth=\"993569\" '\n+    'audioSamplingRate=\"44100\">'\n+    '<SegmentTemplate timescale=\"44100\" '\n+    'initialization=\"{cdn}/mediatracks/ID/0.mp4?token=' + CDN_TOKEN + '\" '\n+    'media=\"{cdn}/mediatracks/ID/$Number$.mp4?token=' + CDN_TOKEN + '\" startNumber=\"1\">'\n+    '<SegmentTimeline><S d=\"176128\" r=\"40\"/><S d=\"143452\"/></SegmentTimeline>'\n+    \"</SegmentTemplate></Representation></AdaptationSet></Period></MPD>\"\n+)\n+\n \n def _make_task_capturer() -> tuple[list[asyncio.Future[Any]], Mock]:\n     \"\"\"Return (tasks, mock) that captures coroutines passed to mass.create_task.\"\"\"\n@@ -33,6 +58,36 @@ def _bts_manifest(**fields: Any) -> str:\n     return base64.b64encode(json.dumps(fields).encode()).decode()\n \n \n+def _dash_manifest(cdn: str = \"https://sp-ad-fa.audio.tidal.com\") -> str:\n+    \"\"\"Build a base64-encoded Tidal DASH manifest whose segments live on `cdn`.\"\"\"\n+    return base64.b64encode(DASH_MANIFEST_TEMPLATE.format(cdn=cdn).encode()).decode()\n+\n+\n+def _dash_request(path: str) -> Mock:\n+    \"\"\"Return a request for `path` under a DASH route.\"\"\"\n+    request = Mock(spec=web.Request)\n+    request.path = path\n+    return request\n+\n+\n+async def _register_dash_handler(\n+    streaming_manager: TidalStreamingManager, provider_mock: Mock, mock_track: Mock, cdn: str\n+) -> tuple[Any, str]:\n+    \"\"\"Run get_stream_details on a DASH track, return the route handler and the route dir.\"\"\"\n+    provider_mock.get_track.return_value = mock_track\n+    provider_mock.api.get.return_value = {\n+        \"manifestMimeType\": \"application/dash+xml\",\n+        \"manifest\": _dash_manifest(cdn),\n+        \"audioQuality\": \"LOSSLESS\",\n+    }\n+    register_mock = Mock()\n+    provider_mock.mass.streams.register_dynamic_route = register_mock\n+    provider_mock.mass.streams.base_url = \"http://localhost:8097\"\n+    await streaming_manager.get_stream_details(\"123\")\n+    route_path, handler = register_mock.call_args[0][:2]\n+    return handler, route_path.removesuffix(\"/*\")\n+\n+\n @pytest.fixture\n def provider_mock(provider_mock: Mock) -> Mock:\n     \"\"\"Return the shared provider mock with the streaming quality wired.\"\"\"\n@@ -46,6 +101,47 @@ def streaming_manager(provider_mock: Mock) -> TidalStreamingManager:\n     return TidalStreamingManager(provider_mock)\n \n \n+@pytest.fixture\n+async def fake_cdn() -> AsyncGenerator[tuple[TestServer, list[str]]]:\n+    \"\"\"\n+    Serve segments like Tidal's CDN and record each request path.\n+\n+    The path's first part picks the behaviour: \"ok\", \"cut-once\" (first response cut\n+    mid-body), \"drop\" (connection dropped every time) or \"forbidden\" (HTTP 403).\n+    \"\"\"\n+    requests: list[str] = []\n+\n+    async def segment(request: web.Request) -> web.StreamResponse:\n+        requests.append(request.path)\n+        mode = request.match_info[\"mode\"]\n+        if mode == \"forbidden\":\n+            return web.Response(status=403)\n+        if mode == \"drop\" or (mode == \"cut-once\" and len(requests) == 1):\n+            response = web.StreamResponse(headers={\"Content-Length\": str(len(SEGMENT_BODY))})\n+            await response.prepare(request)\n+            await response.write(SEGMENT_BODY[:100])\n+            assert request.transport is not None\n+            request.transport.close()\n+            return response\n+        return web.Response(body=SEGMENT_BODY)\n+\n+    app = web.Application()\n+    app.router.add_get(\"/{mode}/mediatracks/ID/{name}\", segment)\n+    server = TestServer(app, host=\"127.0.0.1\")\n+    await server.start_server()\n+    yield server, requests\n+    await server.close()\n+\n+\n+@pytest.fixture\n+async def cdn_session(provider_mock: Mock) -> AsyncGenerator[ClientSession]:\n+    \"\"\"Give the provider a real HTTP session, with the segment retry delay removed.\"\"\"\n+    async with ClientSession() as session:\n+        provider_mock.mass.http_session = session\n+        with patch(\"music_assistant.providers.tidal.streaming._DASH_SEGMENT_RETRY_DELAY\", 0):\n+            yield session\n+\n+\n @pytest.fixture\n def mock_track() -> Mock:\n     \"\"\"Return a mock track.\"\"\"\n@@ -187,7 +283,7 @@ async def test_get_stream_details_with_dash_manifest(\n     provider_mock.get_track.return_value = mock_track\n     provider_mock.api.get.return_value = {\n         \"manifestMimeType\": \"application/dash+xml\",\n-        \"manifest\": \"bWFuaWZlc3REYXRh\",\n+        \"manifest\": _dash_manifest(),\n         \"audioQuality\": \"HIGH\",\n         \"sampleRate\": 44100,\n         \"bitDepth\": 16,\n@@ -197,9 +293,13 @@ async def test_get_stream_details_with_dash_manifest(\n     provider_mock.mass.streams.base_url = \"http://localhost:8097\"\n \n     stream_details = await streaming_manager.get_stream_details(\"123\")\n+    manifest_hash = hashlib.md5(\n+        base64.b64decode(_dash_manifest()), usedforsecurity=False\n+    ).hexdigest()\n \n     assert isinstance(stream_details.path, str)\n     assert stream_details.path.startswith(\"http://localhost:8097/tidal-dash/\")\n+    assert stream_details.path.endswith(\"/manifest.mpd\")\n     assert \"base64\" not in stream_details.path\n     # Verify the route was registered\n     provider_mock.mass.streams.register_dynamic_route.assert_called_once()\n@@ -207,8 +307,8 @@ async def test_get_stream_details_with_dash_manifest(\n     provider_mock.mass.call_later.assert_called_with(\n         480,\n         streaming_manager._remove_dash_route,\n-        \"/tidal-dash/a3aca34e43c1737c7738507842972fa9\",\n-        task_id=\"tidal-dash-cleanup-a3aca34e43c1737c7738507842972fa9\",\n+        f\"/tidal-dash/{manifest_hash}/*\",\n+        task_id=f\"tidal-dash-cleanup-{manifest_hash}\",\n     )\n \n \n@@ -219,7 +319,7 @@ async def test_get_stream_details_with_dash_manifest_handler(\n     provider_mock.get_track.return_value = mock_track\n     provider_mock.api.get.return_value = {\n         \"manifestMimeType\": \"application/dash+xml\",\n-        \"manifest\": \"bWFuaWZlc3REYXRh\",\n+        \"manifest\": _dash_manifest(),\n         \"audioQuality\": \"HIGH\",\n         \"sampleRate\": 44100,\n         \"bitDepth\": 16,\n@@ -232,10 +332,10 @@ async def test_get_stream_details_with_dash_manifest_handler(\n     await streaming_manager.get_stream_details(\"123\")\n \n     # Extract the handler that was registered as second argument\n-    handler = register_mock.call_args[0][1]\n-    response = await handler(Mock())\n+    route_path, handler = register_mock.call_args[0][:2]\n+    response = await handler(_dash_request(route_path.replace(\"*\", \"manifest.mpd\")))\n \n-    assert response.body == b\"manifestData\"  # base64 decoded\n+    assert response.body.startswith(b\"<?xml\")\n     assert response.content_type == \"application/dash+xml\"\n     # Verify Cache-Control header is set to prevent proxy caching\n     assert response.headers.get(\"Cache-Control\") == \"no-cache\"\n@@ -248,7 +348,7 @@ async def test_get_stream_details_with_dash_manifest_duplicate_registration(\n     provider_mock.get_track.return_value = mock_track\n     provider_mock.api.get.return_value = {\n         \"manifestMimeType\": \"application/dash+xml\",\n-        \"manifest\": \"bWFuaWZlc3REYXRh\",\n+        \"manifest\": _dash_manifest(),\n         \"audioQuality\": \"HIGH\",\n         \"sampleRate\": 44100,\n         \"bitDepth\": 16,\n@@ -272,6 +372,93 @@ async def test_get_stream_details_with_dash_manifest_duplicate_registration(\n     assert call_later_mock.call_count == 2\n \n \n+async def test_dash_manifest_points_segments_at_ma_route(\n+    streaming_manager: TidalStreamingManager, provider_mock: Mock, mock_track: Mock\n+) -> None:\n+    \"\"\"Test the served manifest fetches its segments through MA instead of the CDN.\"\"\"\n+    handler, route_dir = await _register_dash_handler(\n+        streaming_manager, provider_mock, mock_track, \"https://sp-ad-fa.audio.tidal.com\"\n+    )\n+\n+    response = await handler(_dash_request(f\"{route_dir}/manifest.mpd\"))\n+    manifest = response.body.decode()\n+\n+    assert \"tidal.com\" not in manifest\n+    assert CDN_TOKEN not in manifest\n+    route_url = f\"http://localhost:8097{route_dir}\"\n+    assert f'initialization=\"{route_url}/init.mp4\"' in manifest\n+    assert f'media=\"{route_url}/$Number$.mp4\"' in manifest\n+    assert '<S d=\"176128\" r=\"40\" />' in manifest\n+    assert \"ns0:\" not in manifest\n+\n+\n+@pytest.mark.usefixtures(\"cdn_session\")\n+async def test_dash_segment_cut_mid_body_is_retried(\n+    streaming_manager: TidalStreamingManager,\n+    provider_mock: Mock,\n+    mock_track: Mock,\n+    fake_cdn: tuple[TestServer, list[str]],\n+) -> None:\n+    \"\"\"Test a segment whose first CDN response is cut mid-body is served whole on retry.\"\"\"\n+    server, requests = fake_cdn\n+    handler, route_dir = await _register_dash_handler(\n+        streaming_manager, provider_mock, mock_track, str(server.make_url(\"/cut-once\"))\n+    )\n+\n+    response = await handler(_dash_request(f\"{route_dir}/7.mp4\"))\n+\n+    assert response.status == 200\n+    assert response.body == SEGMENT_BODY\n+    assert response.content_type == \"audio/mp4\"\n+    assert requests == [\"/cut-once/mediatracks/ID/7.mp4\"] * 2\n+\n+\n+@pytest.mark.usefixtures(\"cdn_session\")\n+async def test_dash_segment_gives_up_after_three_attempts(\n+    streaming_manager: TidalStreamingManager,\n+    provider_mock: Mock,\n+    mock_track: Mock,\n+    fake_cdn: tuple[TestServer, list[str]],\n+) -> None:\n+    \"\"\"Test a segment that keeps failing returns 502 and logs one warning without the token.\"\"\"\n+    server, requests = fake_cdn\n+    handler, route_dir = await _register_dash_handler(\n+        streaming_manager, provider_mock, mock_track, str(server.make_url(\"/drop\"))\n+    )\n+\n+    response = await handler(_dash_request(f\"{route_dir}/init.mp4\"))\n+\n+    assert response.status == 502\n+    assert requests == [\"/drop/mediatracks/ID/0.mp4\"] * 3\n+    provider_mock.logger.warning.assert_called_once()\n+    warning = provider_mock.logger.warning.call_args[0]\n+    message = warning[0] % warning[1:]\n+    assert \"123\" in message\n+    assert \"init.mp4\" in message\n+    assert CDN_TOKEN not in message\n+\n+\n+@pytest.mark.usefixtures(\"cdn_session\")\n+async def test_dash_segment_refused_by_cdn_is_not_retried(\n+    streaming_manager: TidalStreamingManager,\n+    provider_mock: Mock,\n+    mock_track: Mock,\n+    fake_cdn: tuple[TestServer, list[str]],\n+) -> None:\n+    \"\"\"Test an HTTP 403 from the CDN is returned as 502 without asking again.\"\"\"\n+    server, requests = fake_cdn\n+    handler, route_dir = await _register_dash_handler(\n+        streaming_manager, provider_mock, mock_track, str(server.make_url(\"/forbidden\"))\n+    )\n+\n+    response = await handler(_dash_request(f\"{route_dir}/3.mp4\"))\n+\n+    assert response.status == 502\n+    assert requests == [\"/forbidden/mediatracks/ID/3.mp4\"]\n+    warning = provider_mock.logger.warning.call_args[0]\n+    assert CDN_TOKEN not in warning[0] % warning[1:]\n+\n+\n async def test_get_stream_details_with_replaygain(\n     streaming_manager: TidalStreamingManager, provider_mock: Mock, mock_track: Mock\n ) -> None:\n",
@@ -604,14 +604,14 @@
       ],
       "badges": [
         [
-          "ok",
-          "Confirmed 11-04 (Verbose log)",
-          "tested"
-        ],
-        [
           "info",
           "Test asked 12-03",
           "test asked"
+        ],
+        [
+          "ok",
+          "Tested 12-04: 22/22 tracks clean on #8493",
+          "tested"
         ]
       ],
       "reply": "",
@@ -632,19 +632,20 @@
         "11-27 07:30 run: ChangoMunk found the cause (Tidal CDN cuts, ffmpeg DASH skips the segment). Repro session started.",
         "11-27 08:00: repro session done (hw): Tidal DASH segment cut -> silent 4 s skip, no ffmpeg retry option; recommended a retrying segment proxy. Write-up repros/support-6791.md.",
         "12-03 16:40 repro 6791 (Fable session): reproduced on the lab, fixed on local branch tidal-dash-segment-retry. Open: 3 test changes, guard on the segment route, backport, hi-res untested. Write-up repros/support-6791.md, diff support-6791-fix.diff.",
-        "12-03 17:30 run: server#8493 opened as a draft from the repro session, and you posted the dev add-on test ask (https://github.com/music-assistant/support/issues/6791#issuecomment-7384180801). Input ask cleared."
+        "12-03 17:30 run: server#8493 opened as a draft from the repro session, and you posted the dev add-on test ask (https://github.com/music-assistant/support/issues/6791#issuecomment-7384180801). Input ask cleared.",
+        "12-04 15:30 run: ChangoMunk tested server#8493: 22/22 tracks clean, 0 s lost. PR is ready to move on."
       ],
       "action": null,
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
-          "login": "MarvinSchenkel",
-          "at": "2026-12-03T16:03:22Z",
-          "team": true,
-          "url": "https://github.com/music-assistant/support/issues/6791#issuecomment-7384180801"
+          "login": "ChangoMunk",
+          "at": "2026-12-04T13:52:27Z",
+          "team": false,
+          "url": "https://github.com/music-assistant/support/issues/6791#issuecomment-7413496081"
         },
-        "reporter_new": false,
+        "reporter_new": true,
         "team_new": false,
         "closed": false,
         "pr": [
@@ -661,16 +662,16 @@
           "at": "2026-12-03T16:03:22Z",
           "url": "https://github.com/music-assistant/support/issues/6791#issuecomment-7384180801"
         },
-        "after_test_ask_reporter": false,
+        "after_test_ask_reporter": true,
         "labels": [
           "triage",
           "snapcast",
           "hass-integration",
-          "waiting-for-user"
+          "needs-attention"
         ],
         "impact": {
           "affected": 1,
-          "idle_days": 7,
+          "idle_days": 0,
           "channel": "stable",
           "version": "2.10.6"
         },
@@ -738,7 +739,7 @@
       "ask": "design",
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "dentedbread",
           "at": "2026-11-24T21:53:52Z",
@@ -813,7 +814,7 @@
         "11-23 09:15: discuss 6827 from you: Fable 5.2 session (main account) checks robertlagrant's / pfrenssen's backup-command proposal against the code and HA add-on backups, with two alternatives and a draft reply. Design ask cleared while it runs."
       ],
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-10-25T13:20:55Z",
@@ -891,7 +892,7 @@
         "11-23 07:30 run: Marcel (11-22): grouping reworked in 2.11.0b10, the log's sequence no longer happens; no repro there. Waiting on the reporter."
       ],
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-11-22T01:03:07Z",
@@ -976,7 +977,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "szotsaki",
           "at": "2026-12-02T22:13:41Z",
@@ -1084,7 +1085,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "smartmatic",
           "at": "2026-11-24T06:43:35Z",
@@ -1168,7 +1169,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-11-25T23:15:16Z",
@@ -1261,7 +1262,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "aXCell-fl",
           "at": "2026-11-28T14:10:15Z",
@@ -1281,7 +1282,7 @@
         ],
         "impact": {
           "affected": 3,
-          "idle_days": 5,
+          "idle_days": 6,
           "channel": "stable",
           "version": "2.10.9"
         },
@@ -1356,7 +1357,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-11-21T14:32:43Z",
@@ -1504,7 +1505,7 @@
       ],
       "milestone": "2.10.12",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "jdaberkow",
           "at": "2026-11-22T08:48:05Z",
@@ -1803,7 +1804,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-11-21T14:30:44Z",
@@ -1901,7 +1902,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-19T09:09:43Z",
@@ -1972,7 +1973,7 @@
       "repro_try": "blocked: needs a QQ Music account outside China and real CDN requests",
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-24T14:29:26Z",
@@ -2057,7 +2058,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-23T08:10:33Z",
@@ -2156,7 +2157,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-18T10:03:25Z",
@@ -2260,7 +2261,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-23T11:31:51Z",
@@ -2334,7 +2335,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "Jadanja",
           "at": "2026-11-18T14:13:56Z",
@@ -2352,7 +2353,7 @@
         ],
         "impact": {
           "affected": 1,
-          "idle_days": 15,
+          "idle_days": 16,
           "channel": null,
           "version": null
         },
@@ -2438,7 +2439,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "thrunkmo",
           "at": "2026-11-30T14:24:15Z",
@@ -2467,7 +2468,7 @@
         ],
         "impact": {
           "affected": 2,
-          "idle_days": 3,
+          "idle_days": 4,
           "channel": "beta",
           "version": "2.11.0b10"
         },
@@ -2528,7 +2529,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-30T08:30:18Z",
@@ -2615,7 +2616,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "bzelch",
           "at": "2026-12-02T14:31:02Z",
@@ -2693,7 +2694,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-24T14:34:23Z",
@@ -2792,7 +2793,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "the-cyberspace",
           "at": "2026-12-03T16:39:35Z",
@@ -2917,7 +2918,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "scottshanafelt",
           "at": "2026-11-29T15:51:50Z",
@@ -3005,7 +3006,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-11-23T05:11:02Z",
@@ -3077,7 +3078,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-25T11:48:17Z",
@@ -3159,7 +3160,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "jubeee1",
           "at": "2026-11-26T06:57:21Z",
@@ -3230,7 +3231,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "svenvdmeer",
           "at": "2026-11-26T09:13:13Z",
@@ -3326,7 +3327,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-04T12:50:44Z",
@@ -3334,7 +3335,7 @@
           "url": "https://github.com/music-assistant/support/issues/7245#issuecomment-7412011713"
         },
         "reporter_new": false,
-        "team_new": true,
+        "team_new": false,
         "closed": false,
         "pr": [
           {
@@ -3431,7 +3432,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "JeagerII",
           "at": "2026-12-03T16:51:27Z",
@@ -3519,7 +3520,7 @@
       "fix_owner": "ours",
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "artushgrig19",
           "at": "2026-11-27T11:07:44Z",
@@ -3587,7 +3588,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "Meckslo",
           "at": "2026-11-27T13:27:36Z",
@@ -3655,7 +3656,7 @@
       "prs": [],
       "milestone": "2026.12.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "the-cyberspace",
           "at": "2026-11-29T18:55:52Z",
@@ -3758,7 +3759,7 @@
       "diff": "Sketch only, not applied or tested. Against origin/dev music_assistant/providers/squeezelite/player.py.\naioslimproto keeps client.current_media on the flushed stream until STMs, so report the media\njust sent to play_media until the client's current stream is that URL.\n\n--- a/music_assistant/providers/squeezelite/player.py\n+++ b/music_assistant/providers/squeezelite/player.py\n@@ play_media\n         stream_url = await self.provider.mass.streams.resolve_stream_url(self.protocol_id, media)\n+        # the client keeps reporting the flushed stream until the new one starts (STMs)\n+        self._loading = (stream_url, media)\n         await self._handle_play_url_for_slimplayer(\n@@ update_attributes\n-        if self.client.current_media and (metadata := self.client.current_media.metadata):\n+        client_media = self.client.current_media\n+        if self._loading and client_media and client_media.url == self._loading[0]:\n+            self._loading = None\n+        if self._loading and self.client.state != PlayerState.STOPPED:\n+            self._attr_current_media = self._loading[1]\n+        elif client_media and (metadata := client_media.metadata):\n             self._attr_current_media = PlayerMedia(\n(+ `self._loading: tuple[str, PlayerMedia] | None = None` in __init__, cleared on stop)\n\nAlternative (generic, larger): carry the stream session in PlayerMedia/slim metadata and skip a\nreported queue_item_id of a superseded session in PlaybackTrackerMixin._parse_player_current_item_id\n(controllers/player_queues/playback_tracker.py:509-519 on dev), like the stream-URL branch at :541-543.\n",
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "epcon9000",
           "at": "2026-12-04T10:43:40Z",
@@ -3844,7 +3845,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "dentedbread",
           "at": "2026-11-29T20:45:49Z",
@@ -3928,7 +3929,7 @@
       "reply": "",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-12-01T08:27:57Z",
@@ -4003,7 +4004,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "khers",
           "at": "2026-11-29T05:27:02Z",
@@ -4078,7 +4079,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T07:50:42Z",
@@ -4123,17 +4124,17 @@
       "col": "pr",
       "area": "server providers/dlna/player.py:301-305 (2.10.14), :127-133/:356 (dev); stop() :235-245",
       "since": "2026-11-30 07:30",
-      "last": "MarvinSchenkel 2026-12-04 13:22",
+      "last": "Taurus1216 2026-12-04 13:35",
       "gh": {
-        "login": "MarvinSchenkel",
-        "team": true,
-        "at": "2026-12-04T13:22:50Z",
+        "login": "Taurus1216",
+        "team": false,
+        "at": "2026-12-04T13:35:34Z",
         "pr_open": true,
         "pr_draft": true
       },
       "summary": "Taurus1216, 2.10.14 HA add-on, Yamaha RX-A3020 (2012) over DLNA: with 'Replace Pause with Stop' on, Pause still sends UPnP Pause and gets status 500, upnp error 501. An explicit Stop works. OzGav suggested AirPlay, which works.",
-      "checked": "Real (code): the setting only applies when device.can_stop is true (2.10.14 dlna/player.py:301-305; dev stops_on_pause :127-133, used at :356). async_upnp_client can_stop (profiles/dlna.py:662) is false when CurrentTransportActions omits Stop or is stale, so Pause goes out; stop() force-calls Stop in that case (:235-245), which is why explicit Stop works. Unchanged on dev. Related #7290 (closed 11-02, no real report). No duplicate. Not reproduced: no renderer in the lab omits Stop. 12-03 correction: 'Stop not listed' is inferred, not confirmed. Only evidence is the reporter's log line (Pause call -> UPnP 501) with the setting reportedly on: pause() takes the stop path only when device.can_stop is true, so can_stop was false at that moment, which async_upnp_client derives from the renderer's CurrentTransportActions (missing Stop, or not reported/stale). We never saw their CurrentTransportActions, and that the setting was saved is the reporter's word. The renderer does accept the Stop action (explicit Stop works through stop()'s force-call fallback). 12-03 correction 2: async_upnp_client can_stop = transport_state != NO_MEDIA_PRESENT and has_stop and _can_transport_action('stop'), and _can_transport_action is True for an empty/unreported list. So with the setting on, the Pause path means either a non-empty action list without Stop, or NO_MEDIA_PRESENT while playing (or the setting wasn't applied). The setting only calls stop() when can_stop is true (2.10.15 pause(); dev stops_on_pause :134-140). 12-03 Fable investigation: MA bug. On 2.10.14 the setting is gated on can_stop (player.py:301-314) while stop() force-calls AVT Stop when can_stop is False (:235-245, from 75518156dc for stale action lists); the setting (f7e1c8501c, #3704) came a week later without that fallback. On async_upnp_client 0.48.0 can_stop is only has_stop and _can_transport_action (dlna.py:648-650); the NO_MEDIA_PRESENT clause is 0.49.0 (dev only), so that cause is ruled out for 2.10.x. Config path checked end to end: a saved value can't resolve False. So with the setting on, MA's cached CurrentTransportActions was non-empty without Stop, most likely stale (polled once at connect, then only from LastChange events). No Yamaha data online contradicts it (only home-assistant/core#181237, RX-V777 701 on Stop when idle). 12-03 Taurus1216 on the pr-8485 dev add-on (PR head f4bb05e on dev 63ee0266ef, came from 2.10.14): nothing plays over DLNA, AirPlay works; no log attached. Analysis (Opus subagent): the PR only changes stops_on_pause (pause paths: dlna pause(), playback.py:1077/1089), guarded by device is not None, has_stop exists in async-upnp-client 0.49.0. Dev vs 2.10.14 for DLNA: flow default gone (#8303), default Lossless uncompressed = WAV (#8239, in b14), tracks served as WAV files with Content-Length/Range/DLNA.ORG_OP=01 (#8321); the provider never reads GetProtocolInfo. Precedent support#7273 (Primare NP5 failed on live WAV, played on FLAC). The codec migration only moves stored values, so 2.10 upgraders land on WAV too. Setup cause (publish IP/port 8097 on the separate instance) possible but unevidenced; AirPlay pushes, DLNA pulls. 12-04 Taurus1216: the 'no DLNA playback' was their receiver input not set to Server (their HA script normally switches it; AirPlay switches it itself). DLNA plays as before on the dev build. Device-side Stop/Pause: MA keeps showing playing 3-10 s (Stop) or 30 s to track end (Pause); Stop resumes at the paused position, Pause varies. Not the WAV regression feared at 07:30.",
-      "plan": "One-word fix: stops_on_pause uses device.has_stop instead of device.can_stop (dev player.py:138; 2.10.x player.py:303 if backported). tests/providers/dlna/test_lifecycle.py:100-121 pins the old (setting and can_stop) behaviour incl. the (True, False) case and must change (needs your OK). Unit test: setting on, can_stop False -> Stop called, Pause not. No lab check needed. Ask the reporter for a screenshot of the setting and a retest on the next beta.",
+      "checked": "Real (code): the setting only applies when device.can_stop is true (2.10.14 dlna/player.py:301-305; dev stops_on_pause :127-133, used at :356). async_upnp_client can_stop (profiles/dlna.py:662) is false when CurrentTransportActions omits Stop or is stale, so Pause goes out; stop() force-calls Stop in that case (:235-245), which is why explicit Stop works. Unchanged on dev. Related #7290 (closed 11-02, no real report). No duplicate. Not reproduced: no renderer in the lab omits Stop. 12-03 correction: 'Stop not listed' is inferred, not confirmed. Only evidence is the reporter's log line (Pause call -> UPnP 501) with the setting reportedly on: pause() takes the stop path only when device.can_stop is true, so can_stop was false at that moment, which async_upnp_client derives from the renderer's CurrentTransportActions (missing Stop, or not reported/stale). We never saw their CurrentTransportActions, and that the setting was saved is the reporter's word. The renderer does accept the Stop action (explicit Stop works through stop()'s force-call fallback). 12-03 correction 2: async_upnp_client can_stop = transport_state != NO_MEDIA_PRESENT and has_stop and _can_transport_action('stop'), and _can_transport_action is True for an empty/unreported list. So with the setting on, the Pause path means either a non-empty action list without Stop, or NO_MEDIA_PRESENT while playing (or the setting wasn't applied). The setting only calls stop() when can_stop is true (2.10.15 pause(); dev stops_on_pause :134-140). 12-03 Fable investigation: MA bug. On 2.10.14 the setting is gated on can_stop (player.py:301-314) while stop() force-calls AVT Stop when can_stop is False (:235-245, from 75518156dc for stale action lists); the setting (f7e1c8501c, #3704) came a week later without that fallback. On async_upnp_client 0.48.0 can_stop is only has_stop and _can_transport_action (dlna.py:648-650); the NO_MEDIA_PRESENT clause is 0.49.0 (dev only), so that cause is ruled out for 2.10.x. Config path checked end to end: a saved value can't resolve False. So with the setting on, MA's cached CurrentTransportActions was non-empty without Stop, most likely stale (polled once at connect, then only from LastChange events). No Yamaha data online contradicts it (only home-assistant/core#181237, RX-V777 701 on Stop when idle). 12-03 Taurus1216 on the pr-8485 dev add-on (PR head f4bb05e on dev 63ee0266ef, came from 2.10.14): nothing plays over DLNA, AirPlay works; no log attached. Analysis (Opus subagent): the PR only changes stops_on_pause (pause paths: dlna pause(), playback.py:1077/1089), guarded by device is not None, has_stop exists in async-upnp-client 0.49.0. Dev vs 2.10.14 for DLNA: flow default gone (#8303), default Lossless uncompressed = WAV (#8239, in b14), tracks served as WAV files with Content-Length/Range/DLNA.ORG_OP=01 (#8321); the provider never reads GetProtocolInfo. Precedent support#7273 (Primare NP5 failed on live WAV, played on FLAC). The codec migration only moves stored values, so 2.10 upgraders land on WAV too. Setup cause (publish IP/port 8097 on the separate instance) possible but unevidenced; AirPlay pushes, DLNA pulls. 12-04 Taurus1216: the 'no DLNA playback' was their receiver input not set to Server (their HA script normally switches it; AirPlay switches it itself). DLNA plays as before on the dev build. Device-side Stop/Pause: MA keeps showing playing 3-10 s (Stop) or 30 s to track end (Pause); Stop resumes at the paused position, Pause varies. Not the WAV regression feared at 07:30. 12-04 15:30 (Opus subagent, PR head f4bb05e = dev for these files): pause -> _handle_cmd_pause -> _stop_player_or_its_queue(pause=True) -> fake pause (playback.py:1102-1122) -> output.hold() = stop() (player_protocol.py:1058-1066); paused only shows once the output reports idle (player_state.py:378-379, :830-847); DLNA stop() (dlna/player.py:289-301) doesn't read state back, polling 30 s and with a subscription only with do_ping (:456). While PLAYING shows, play_pause sends pause again and _handle_cmd_pause returns (:1050-1052). At 30 s _end_fake_pause (:1153-1162) only clears fake_paused if the output still shows PLAYING. Stop: schedule_active_output_protocol_clear caps it at 10 s (outputs.py:34, :91-96), same on 2.10.14. Varying resume: after the fake pause gives up the queue follows PLAYING and MA's clock; pause overwrites resume_pos (controller.py:1191-1193), resume uses corrected_elapsed_time (:1475-1478). PR itself fine. Unit test in tests/providers/dlna (no STOPPED event after Stop -> shows paused) would catch it.",
+      "plan": "DLNA-only S (RC-safe): override hold() in dlna/player.py to await self.stop() then self._schedule_state_refresh() (:864-881); if also added to stop(), cancel pending refreshes in play_media (it calls stop() at :316-317). Optional core follow-up after 2.11: _end_fake_pause should still stop the queue when the output keeps reporting PLAYING.",
       "notes": [
         "11-30 07:30 run: new issue (Opus subagent triage).",
         "12-01 11:30 run: Taurus1216: AirPlay isn't an option for their HA automations; thinks other devices may be affected and the fix small, since Stop works.",
@@ -4146,9 +4147,10 @@
         "12-04 07:30 run: Taurus1216: can't play anything over DLNA on the dev add-on. Analysed (Opus subagent): likely a 2.11 WAV-to-DLNA change, not the PR; log + FLAC retest ask drafted. If confirmed it's a 2.11 regression for older DLNA renderers (fix: pick the codec from GetProtocolInfo or keep FLAC).",
         "12-04 09:30 run: you posted your own log ask (https://github.com/music-assistant/support/issues/7278#issuecomment-7405648551): DLNA Verbose + diagnostics, plus what they see on play. Our draft dropped.",
         "12-04 10:30 run: reporter: the dev failure was the receiver input (not set to Server), DLNA works. Described device-side Stop/Pause state lag instead of the MA pause fix; reply drafted asking for the MA-side test. 'still broken' badge dropped.",
-        "12-04 14:22 sync: you posted from the board (https://github.com/music-assistant/support/issues/7278#issuecomment-7412797900)"
+        "12-04 14:22 sync: you posted from the board (https://github.com/music-assistant/support/issues/7278#issuecomment-7412797900)",
+        "12-04 15:30 run: reporter clarified they pressed the MA buttons. Analysed (Opus subagent): DLNA never reads state back after Stop; fake pause has no fallback. S fix in the DLNA provider (fold into #8485?), input ask; log ask drafted."
       ],
-      "effort": 5,
+      "effort": 10,
       "regression": false,
       "domains": [
         "dlna"
@@ -4156,8 +4158,8 @@
       "repro": "code",
       "fix_size": "S",
       "fix_owner": "ours",
-      "action": "",
-      "reply": "",
+      "action": "Taurus1216 clarified they pressed Pause/Stop in MA: the Yamaha stops at once (the fix works), but MA shows playing for 3-10 s after Stop and 30 s+ after Pause, refuses play meanwhile, and resume varies. Cause (code): DLNA stop() never reads the transport state back, and #8227's fake pause only shows paused once the output reports idle, with no fallback like Stop's 10 s output clear. S fix in the DLNA provider: override hold() to stop() then _schedule_state_refresh() (polls at 1 s/5 s). Fold it into server#8485? A log ask is drafted to confirm the Yamaha sends no STOPPED event.",
+      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that helps. The Yamaha stopping on Pause is the fix working. The delay looks like Music Assistant not hearing back from the Yamaha that it stopped. On Pause it keeps showing playing until the pause timeout (30 seconds) or longer. That is also why play does nothing during that time, and why resume can land somewhere else.\n\nCould you set the DLNA log level to Verbose on the DEV server (Settings > System > Diagnostics > Log levels), press Pause in Music Assistant, wait about a minute, and then attach the file from \"Download logfile\" on the same page?",
       "badges": [
         [
           "info",
@@ -4185,14 +4187,14 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
-          "login": "MarvinSchenkel",
-          "at": "2026-12-04T13:22:50Z",
-          "team": true,
-          "url": "https://github.com/music-assistant/support/issues/7278#issuecomment-7412797900"
+          "login": "Taurus1216",
+          "at": "2026-12-04T13:35:34Z",
+          "team": false,
+          "url": "https://github.com/music-assistant/support/issues/7278#issuecomment-7413100385"
         },
-        "reporter_new": false,
+        "reporter_new": true,
         "team_new": false,
         "closed": false,
         "pr": [
@@ -4213,7 +4215,7 @@
         "labels": [
           "dlna",
           "triage",
-          "waiting-for-user"
+          "needs-attention"
         ],
         "impact": {
           "affected": 1,
@@ -4229,7 +4231,8 @@
         "kind": "discuss",
         "at": "2026-12-03 15:30",
         "done": true
-      }
+      },
+      "ask": "input"
     },
     {
       "n": 7262,
@@ -4269,7 +4272,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T12:41:49Z",
@@ -4346,7 +4349,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T08:58:47Z",
@@ -4420,7 +4423,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T09:24:53Z",
@@ -4503,7 +4506,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-30T13:43:48Z",
@@ -4566,7 +4569,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-11-28T22:55:31Z",
@@ -4632,7 +4635,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "gabrielebu",
           "at": "2026-11-29T15:01:17Z",
@@ -4705,7 +4708,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T09:06:07Z",
@@ -4792,7 +4795,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T09:13:18Z",
@@ -4879,7 +4882,7 @@
       "fix_owner": "ours",
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "jkerekes99",
           "at": "2026-12-04T02:29:08Z",
@@ -4988,7 +4991,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "thrunkmo",
           "at": "2026-12-02T00:10:40Z",
@@ -5074,7 +5077,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "inventor7777",
           "at": "2026-12-04T01:15:02Z",
@@ -5169,7 +5172,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "maurobender",
           "at": "2026-12-02T08:48:46Z",
@@ -5261,7 +5264,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "tunip",
           "at": "2026-12-02T10:44:15Z",
@@ -5364,7 +5367,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T07:52:06Z",
@@ -5432,7 +5435,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "steveb85",
           "at": "2026-12-02T23:28:24Z",
@@ -5514,7 +5517,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "dai80027",
           "at": "2026-12-03T15:16:40Z",
@@ -5617,7 +5620,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "andriyor",
           "at": "2026-12-04T12:29:12Z",
@@ -5714,7 +5717,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-04T13:25:15Z",
@@ -5808,7 +5811,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-04T13:23:42Z",
@@ -5898,11 +5901,11 @@
         "team": false,
         "at": "2026-12-04T11:44:43Z",
         "pr_open": true,
-        "pr_draft": true
+        "pr_draft": false
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-04T13:30:11Z",
+        "at": "2026-12-04T14:30:14Z",
         "last_human": {
           "login": "oc7avian24",
           "at": "2026-12-04T11:44:43Z",
@@ -5917,7 +5920,7 @@
             "repo": "music-assistant/server",
             "n": 8550,
             "state": "OPEN",
-            "draft": true,
+            "draft": false,
             "merged_at": null,
             "own": true
           }
@@ -5946,11 +5949,11 @@
       "col": "pr",
       "area": "server helpers/playlists.py:45-46 (HLS/PLAYLIST_CONTENT_TYPES); controllers/streams/audio.py:1257-1265, 6392-6414; providers/tunein/__init__.py:249-262",
       "since": "2026-12-04 14:30",
-      "last": "k0nsta 2026-12-04 13:13",
+      "last": "k0nsta 2026-12-04 13:11",
       "summary": "k0nsta (Docker, first seen 2.10.8, now 2.11.0b14 with their own patch): BBC stations via TuneIn pause on a Sonos after 7-33 min with no error. TuneIn's BBC mediaselector URL redirects to an HLS master served as application/x-mpegurl; MA streams it as plain HTTP, ffmpeg bursts ~6.4 s segments, idle gaps on the socket to the Sonos exceed ~10 s and it closes. ss -tin traces; with application/x-mpegurl added the longest gap is ~80 ms and a 60 min soak had no drop.",
-      "action": "Small core fix proven by the reporter's soak and a unit test: add 'application/x-mpegurl' to PLAYLIST_CONTENT_TYPES (helpers/playlists.py:46) plus one test case. `fix 7340` (no lab repro: unit test covers it, a lab run would need 40 min of live BBC).",
+      "action": "Small fix proven by the reporter's soak and a unit test: add 'application/x-mpegurl' to PLAYLIST_CONTENT_TYPES plus one test case. Note: it's a one-line change in core (helpers/playlists.py) during the 2.11 RC; there is no provider-level place for it. `fix 7340` if that's OK for the RC, else after 2.11.0.",
       "ask": "fix",
-      "effort": 2,
+      "effort": 5,
       "repro": "code",
       "fix_size": "S",
       "fix_owner": "ours",
@@ -5969,8 +5972,44 @@
       "plan": "Add 'application/x-mpegurl' to PLAYLIST_CONTENT_TYPES (not HLS_CONTENT_TYPES, plain .m3u radio uses it too; parse_playlist_data raises IsHLSPlaylist for the master and still unwraps a plain m3u). One parametrize case in tests/controllers/streams/test_resolve_radio_stream.py.",
       "diff": "",
       "notes": [
-        "12-04 14:30 run: new issue (Opus subagent triage): reporter's root cause and fix confirmed in code and a scratch unit test; S core fix, ask fix. No repro session (unit-testable; the reporter's 60 min soak is the hardware proof)."
-      ]
+        "12-04 14:30 run: new issue (Opus subagent triage): reporter's root cause and fix confirmed in code and a scratch unit test; S core fix, ask fix. No repro session (unit-testable; the reporter's 60 min soak is the hardware proof).",
+        "12-04 15:30 run: flagged that the fix is a core line during the RC (your 12-04 rule: no core changes during an RC)."
+      ],
+      "gh": {
+        "login": "k0nsta",
+        "team": false,
+        "at": "2026-12-04T13:11:49Z",
+        "pr_open": false,
+        "pr_draft": false
+      },
+      "milestone": null,
+      "sync": {
+        "at": "2026-12-04T14:30:14Z",
+        "last_human": {
+          "login": "k0nsta",
+          "at": "2026-12-04T13:11:49Z",
+          "team": false,
+          "url": "https://github.com/music-assistant/support/issues/7340#issuecomment-7412518120"
+        },
+        "reporter_new": false,
+        "team_new": false,
+        "closed": false,
+        "pr": [],
+        "test_ask": null,
+        "after_test_ask_reporter": false,
+        "labels": [
+          "sonos",
+          "tunein",
+          "needs-attention"
+        ],
+        "impact": {
+          "affected": 1,
+          "idle_days": 0,
+          "channel": "stable",
+          "version": "2.10.8"
+        },
+        "checklist": null
+      }
     },
     {
       "n": 7339,
@@ -6009,7 +6048,41 @@
       "diff": "",
       "notes": [
         "12-04 14:30 run: new issue (Opus subagent triage): real, not a regression; design input (Tidal-only S vs all-provider M); reply corrects the analysis and gives the refresh workaround."
-      ]
+      ],
+      "gh": {
+        "login": "jvilhuber",
+        "team": false,
+        "at": "2026-12-04T12:48:02Z",
+        "pr_open": false,
+        "pr_draft": false
+      },
+      "milestone": null,
+      "sync": {
+        "at": "2026-12-04T14:30:14Z",
+        "last_human": {
+          "login": "jvilhuber",
+          "at": "2026-12-04T12:48:02Z",
+          "team": false,
+          "url": "https://github.com/music-assistant/support/issues/7339#issuecomment-7411947759"
+        },
+        "reporter_new": false,
+        "team_new": false,
+        "closed": false,
+        "pr": [],
+        "test_ask": null,
+        "after_test_ask_reporter": false,
+        "labels": [
+          "tidal",
+          "needs-attention"
+        ],
+        "impact": {
+          "affected": 1,
+          "idle_days": 0,
+          "channel": "stable",
+          "version": "2.10.15"
+        },
+        "checklist": null
+      }
     }
   ],
   "design": [
@@ -6193,7 +6266,8 @@
     "support#7299: smart fades log lines mislead: audio.py:4254 says 'Using a N second smart_crossfade' for the planning window, and the prefetch log at :454 says 'while the tail is held back' before any tail is held (S).",
     "lab: `--ref <old release tag>` (e.g. 2.10.15) picks the nightly base image (not an ancestor of stable) and the server dies on 'av 16.1.0 vs 19.0.2'; also no way to test an AirPlay takeover (one AirPlay 2 receiver, shairport allow_session_interruption=no). From the 7333 repro.",
     "support#7278: device-side Stop/Pause on a Yamaha RX-A3020 over DLNA leaves MA showing playing for 3-10 s (Stop) or ~30 s to track end (Pause) on the dev build; check how DLNA picks up renderer-initiated transport changes.",
-    "lab: spotify-a golden still ships Soloist 1.3.10.19, so lab Spotify runs miss Soloist 2.0 regressions (support#7334); refresh the golden or fetch the newest build per run, and add a scenario that sends play_media to a running Spotify session."
+    "lab: spotify-a golden still ships Soloist 1.3.10.19, so lab Spotify runs miss Soloist 2.0 regressions (support#7334); refresh the golden or fetch the newest build per run, and add a scenario that sends play_media to a running Spotify session.",
+    "After 2.11.0: _end_fake_pause (players/playback.py ~:1159) silently gives up when the output still reports PLAYING; it should still stop the queue (support#7278)."
   ],
   "milestones": {
     "2.10.5": 34,
