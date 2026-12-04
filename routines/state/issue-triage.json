@@ -5788,9 +5788,9 @@
       "since": "2026-12-04 07:30",
       "last": "bot 2026-12-03 23:43",
       "summary": "patrick131, 2.10.15 add-on, 55 players: 7-member dynamic AirPlay syncgroup 'Shower' (WiiM, Libratone Zipp, Sonos, HomePod mini). Leader Bath Z 'ended the AirPlay session (another sender took over)'; MA dissolved and re-formed, the re-form's audio feed wasn't confirmed by any member; replay dropped two members; after a restart Studio W's native WiiM group couldn't be broken up. Airfoil handled the same speakers for years.",
-      "action": null,
-      "ask": null,
-      "effort": 10,
+      "action": "Fixed on dev/2.11.0rc1 by server#8093 (code reading; lab repro blocked, one AirPlay receiver on the bench). Reply asks them to retest on 2.11.0rc1 and explains the takeover and the stuck WiiM native group.",
+      "ask": "reply-test",
+      "effort": 5,
       "repro": "code",
       "regression": false,
       "domains": [
@@ -5810,7 +5810,7 @@
         }
       ],
       "badges": [],
-      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed timeline. A few findings from the code:\n\n- In 2.10.x, when the leader of an AirPlay sync group drops out, the group can't carry on around it, so it stops and restarts on a new leader. That restart is where your group went silent. The 2.11 betas (2.11.0b14 is out now) handle this differently: the other speakers keep playing under a new leader and the speaker that dropped stays in the group.\n- \"Bath Z ended the AirPlay session (another sender took over)\" means the speaker closed the connection itself. A Wi-Fi drop looks different in the log. This usually happens when another app or computer starts playing on that speaker. If Airfoil (or the Libratone app) still runs somewhere, that could be it. A speaker taken over like that is not pulled back into the group automatically, on purpose.\n- Tube Amp W and SunRoom W were still followers in a WiiM multiroom group led by Studio W after the restart, and Music Assistant couldn't break that group up. Ungrouping them in the WiiM Home app should make them available to the sync group again.\n\nCould you try the same setup on the 2.11 beta, and if the group still goes silent, attach a diagnostics report taken right after it happens?",
+      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed timeline. A few findings from the code:\n\n- In 2.10.x, when the leader of an AirPlay sync group drops out, the group can't carry on around it, so it stops and restarts on a new leader. That restart is where your group went silent. The 2.11 release candidate (2.11.0rc1, out now) handles this differently: the other speakers keep playing under a new leader and the speaker that dropped stays in the group.\n- \"Bath Z ended the AirPlay session (another sender took over)\" means the speaker closed the connection itself. A Wi-Fi drop looks different in the log. This usually happens when another app or computer starts playing on that speaker. If Airfoil (or the Libratone app) still runs somewhere, that could be it. A speaker taken over like that is not pulled back into the group automatically, on purpose.\n- Tube Amp W and SunRoom W were still followers in a WiiM multiroom group led by Studio W after the restart, and Music Assistant couldn't break that group up. Ungrouping them in the WiiM Home app should make them available to the sync group again.\n\nCould you try the same setup on 2.11.0rc1, and if the group still goes silent, attach a diagnostics report taken right after it happens?",
       "prs": [],
       "branch": "",
       "fix": "",
@@ -5818,16 +5818,18 @@
       "plan": "Repro session on the lab (stable vs dev, leader takeover with a second sender). Then the beta retest ask. A backport of #8093 is L and 2.11 ships next week: not worth it.",
       "diff": "",
       "notes": [
-        "12-04 07:30 run: new issue (Opus subagent triage): fixed on dev by server#8093 (code), retest-on-beta reply drafted; repro session started (lab stable vs dev), ask held until it reports."
+        "12-04 07:30 run: new issue (Opus subagent triage): fixed on dev by server#8093 (code), retest-on-beta reply drafted; repro session started (lab stable vs dev), ask held until it reports.",
+        "12-04 08:00: repro session blocked (bench has only the HomePod as AirPlay receiver; virtual shairport refuses takeovers). Write-up repros/support-7333.md. Lab follow-up: --ref 2.10.15 picks the nightly base image and dies on av. Retest-on-rc1 reply now ready."
       ],
       "fix_thread": {
         "id": "thread:delegated-task:command%3Amcp%3Af30afd7a-e22c-48c4-9bae-4e9638a0c897%3Adelegate-task%3Afba2a715-7e74-4bb1-bbfd-fcae00dde4b9",
         "title": "Repro: AirPlay syncgroup leader takeover tears down the group (support#7333)",
         "kind": "repro",
         "at": "2026-12-04 07:45",
-        "done": false,
+        "done": true,
         "task": "node:delegated-task:command%3Amcp%3Af30afd7a-e22c-48c4-9bae-4e9638a0c897%3Adelegate-task%3Afba2a715-7e74-4bb1-bbfd-fcae00dde4b9"
-      }
+      },
+      "repro_try": "blocked: the bench has one AirPlay 2 receiver (HomePod); needs 2-3 (e.g. AirPlay on wiim-1), and the virtual shairport refuses a takeover"
     }
   ],
   "design": [
@@ -6009,7 +6011,8 @@
     "support#7334: a live log-level change renames the provider logger (models/provider.py, display name) while backends that cached provider.logger (Spotify Soloist, maybe others) keep the old one, so live Debug never reaches them (S, unit-testable). Also: Soloist errors only at debug and its 30 s startup timeout equals the buffer give-up, so users only see '0s buffered'.",
     "support#7329: builtin playlist repair aborts after 25 errors on nested builtin://track/<ma-uri> entries (from exporting and re-importing a greyed playlist); unwrap them or skip without counting (S).",
     "support#7278: if the Verbose log confirms the Yamaha refuses WAV, 2.11 needs DLNA to pick its codec from GetProtocolInfo (or keep FLAC for renderers that don't list WAV) before release; same class as support#7273.",
-    "support#7299: smart fades log lines mislead: audio.py:4254 says 'Using a N second smart_crossfade' for the planning window, and the prefetch log at :454 says 'while the tail is held back' before any tail is held (S)."
+    "support#7299: smart fades log lines mislead: audio.py:4254 says 'Using a N second smart_crossfade' for the planning window, and the prefetch log at :454 says 'while the tail is held back' before any tail is held (S).",
+    "lab: `--ref <old release tag>` (e.g. 2.10.15) picks the nightly base image (not an ancestor of stable) and the server dies on 'av 16.1.0 vs 19.0.2'; also no way to test an AirPlay takeover (one AirPlay 2 receiver, shairport allow_session_interruption=no). From the 7333 repro."
   ],
   "milestones": {
     "2.10.5": 34,
