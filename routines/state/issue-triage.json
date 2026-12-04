@@ -3361,7 +3361,8 @@
         "12-03 12:40: discuss 7247 from you: is it fixed on dev now that tracks stream as files? Discussion session started; draft held until it reports back.",
         "12-03 13:10: discussion done: not addressed on dev, keep the draft (no beta test ask).",
         "12-03 12:28 sync: you posted from the board (https://github.com/music-assistant/support/issues/7247#issuecomment-7376754218)",
-        "12-04 07:30 run: JeagerII's Verbose log analysed (Opus subagent): press 1 works on 2.10.14, presses 2-3 never sent by tvOS; timed retest ask drafted."
+        "12-04 07:30 run: JeagerII's Verbose log analysed (Opus subagent): press 1 works on 2.10.14, presses 2-3 never sent by tvOS; timed retest ask drafted.",
+        "12-04 07:30 run: auto-post held: GPT verdict marvin (several asks, 'Apple TV sends nothing' stated as fact)."
       ],
       "effort": 5,
       "regression": false,
@@ -3381,9 +3382,14 @@
           "info",
           "Waiting for user",
           "waiting"
+        ],
+        [
+          "warn",
+          "Auto-post held: GPT marvin",
+          "auto held"
         ]
       ],
-      "action": "JeagerII's Verbose log (2.10.14): press 1 now pauses correctly via the event channel; presses 2 and 3 never reach MA (no MRP event, no DACP, connection up), then the 30 s pause timeout tore the session down. Draft asks for a timed retest. Not changed on dev for a single Apple TV.",
+      "action": "Auto-post held: GPT disagreement (it reads as a test ask with several questions and Control Center steps, and the log only shows no events, not proof tvOS sent nothing). JeagerII's Verbose log (2.10.14): press 1 now pauses correctly via the event channel; presses 2 and 3 never reach MA (no MRP event, no DACP, connection up), then the 30 s pause timeout tore the session down. Draft asks for a timed retest. Not changed on dev for a single Apple TV.",
       "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, this log helps. Press 1 now arrives as it should: the Apple TV sends a pause over the event connection and Music Assistant pauses right away. For presses 2 and 3 the Apple TV sends nothing to Music Assistant, while the connection stays open the whole time. So there is no play command for Music Assistant to act on.\n\nOne thing to keep in mind: after 30 seconds of pause, Music Assistant stops the queue and closes the AirPlay session (11:46:31 in your log). A press after that can't reach Music Assistant.\n\nCould you repeat the test with the same log settings and note the times?\n1. Start a song, pause it with Play/Pause on the remote.\n2. Within 10 seconds, press Play/Pause again.\n3. Tell us what the Apple TV shows after step 2: the pop-up about the TV button, the mini player as paused or playing, or nothing.\n4. Still within 30 seconds of the pause, hold the TV button to open Control Center and press play on the now-playing tile. Does that resume?",
       "prs": [],
       "milestone": null,
@@ -4784,12 +4790,13 @@
         "pr_draft": false
       },
       "summary": "jkerekes99, 2.10.14 HA add-on, Sendspin web player in flow mode, no personal Client ID, Smart Crossfade on: every Spotify (Soloist) transition is a hard cut; queue crossfade_enabled true, items crossfade_mode disabled. Says it's not #6440/#7236, asks if server#7384 fixes it. Debug log covers one transition, right after a seek to 2:21 of 2:53.",
-      "checked": "The fade needs >= 3 s of held outgoing tail (MIN_CROSSFADE_DURATION) and the tail is only held once the source hits EOF; Soloist is realtime (~1.1x) with one slot, so the next track starts after EOF, and on stable the flow runs at 1.0x after a 10 s burst, so the fade room is only the source's lead, near zero after a late seek. The logged boundary has neither 'Using a X second' nor 'Not fading into', so the silent short-tail branch (no debug log there). crossfade_mode 'disabled' is how flow mode reports until a fade renders. 2.11: #6584 (1.01x pace for realtime sources, not measured on real Soloist), #6783, #7384 (yes in 2.11, doesn't remove the single slot), #7867, #8082, #7442. No duplicate. Not a regression. 12-01 lab repro on dev (spotify-a Soloist, smart crossfade 8 s, playlist from track 1, no seek): Sendspin boundaries 1 and 2 hard cuts, 3 fades; squeezelite flow boundary 1 cut, 2 fades. Soloist delivers ~1.08x, so the tail left in MA at EOF is the cumulative lead minus what the player already took (Sendspin ~35 s buffer, squeezelite 10 s head start); under 3 s it cuts silently. Their logged cut matches (EOF to 'Finished' in 9 ms, right after a late seek). Smart fell back to standard (no analysis on Soloist tracks). Stable not tested (lab account rule).",
+      "checked": "The fade needs >= 3 s of held outgoing tail (MIN_CROSSFADE_DURATION) and the tail is only held once the source hits EOF; Soloist is realtime (~1.1x) with one slot, so the next track starts after EOF, and on stable the flow runs at 1.0x after a 10 s burst, so the fade room is only the source's lead, near zero after a late seek. The logged boundary has neither 'Using a X second' nor 'Not fading into', so the silent short-tail branch (no debug log there). crossfade_mode 'disabled' is how flow mode reports until a fade renders. 2.11: #6584 (1.01x pace for realtime sources, not measured on real Soloist), #6783, #7384 (yes in 2.11, doesn't remove the single slot), #7867, #8082, #7442. No duplicate. Not a regression. 12-01 lab repro on dev (spotify-a Soloist, smart crossfade 8 s, playlist from track 1, no seek): Sendspin boundaries 1 and 2 hard cuts, 3 fades; squeezelite flow boundary 1 cut, 2 fades. Soloist delivers ~1.08x, so the tail left in MA at EOF is the cumulative lead minus what the player already took (Sendspin ~35 s buffer, squeezelite 10 s head start); under 3 s it cuts silently. Their logged cut matches (EOF to 'Finished' in 9 ms, right after a late seek). Smart fell back to standard (no analysis on Soloist tracks). Stable not tested (lab account rule). 12-04 jkerekes99 (2.10.14, Soloist 1.4.0.29, smart 8 s, flow): AirPlay crossfades both transitions, the Sendspin web player doesn't. Analysis (Opus subagent): tail_hold_target is 0 until source EOF (audio.py:297-316); Sendspin pulls until 30 s buffered on the client (sendspin/playback.py:81-82,872, realtime treated as buffered :58-64), so the flow sits at Soloist's live edge and <3 s tail is flushed without a decision log (audio.py:189,2886-2911,2499). Transition 2: slot check is per instance (stream_feeder.py:409-433), so instance B's Dungeon got a head start > 30 s; 42.3 s is the smart planning window (SMART_CROSSFADE_DURATION 45), all candidates rejected for vocal collision, 0.4 s vocal handoff by design. AirPlay's 5.3 s window -> SmartFadeNotApplicable -> standard fade. Same logic on dev; #8082/#8473/#8276 don't fix it. Optional S: reword audio.py:4254 ('window') and the prefetch log at :454.",
       "plan": "Design call: give realtime one-slot sources fade room from the start (hold back a tail before EOF, or open the next track before EOF via a reused session, cf. #7384), M-L, core streams + Spotify. Lab check: crossfade on, 2 tracks from a stopped queue or a seek near the end, assert a fade (continuity runs with crossfade off today). Unit test with a fake 1.0-1.1x realtime source would catch it too.",
       "notes": [
         "12-01 14:30 run: new issue (Opus subagent triage).",
         "12-01 15:45: repro session done: hw on dev (first 1-2 Soloist transitions after a start or seek cut, later ones fade). Design ask; reply redrafted. Write-up: support-7299.md.",
-        "12-01 15:30 run: jkerekes99 attached diagnostics (Soloist 1.4.0.29) and quotes the log: 'Not preparing ... the streamed item holds the only ... Spotify source slot', next track prepared only after EOF in a new Soloist process. Matches our repro; the drafted reply still fits."
+        "12-01 15:30 run: jkerekes99 attached diagnostics (Soloist 1.4.0.29) and quotes the log: 'Not preparing ... the streamed item holds the only ... Spotify source slot', next track prepared only after EOF in a new Soloist process. Matches our repro; the drafted reply still fits.",
+        "12-04 07:30 run: jkerekes99: only the Sendspin web player cuts, AirPlay crossfades. Analysed (Opus subagent): same mechanism, Sendspin reads 30 s ahead so no tail; design call stays (now L). Reply redrafted."
       ],
       "ask": "design",
       "effort": 30,
@@ -4819,10 +4826,10 @@
         "task": "node:delegated-task:command%3Amcp%3Ab681be43-8c72-48e0-bea5-f40abce030a5%3Adelegate-task%3Aaa6cdbad-c6f9-44d8-a539-1c4e38f7e7d6"
       },
       "badges": [],
-      "action": "Reproduced on dev: with Soloist the first one or two transitions after a start or seek are hard cuts, later ones fade, because a realtime one-slot source has almost no buffered tail until its lead builds up. Design call on giving it fade room earlier (M-L). Reply drafted explaining it.",
-      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the detailed report. We could reproduce this in our test lab with Soloist. Music Assistant can only start the next Spotify track once the current one has fully ended, and Soloist delivers audio only slightly faster than it plays, so the fade has to come from the little audio that's buffered ahead at that moment. Right after playback starts, or after a seek like your jump to 2:21, there's too little of it, and the first one or two transitions are hard cuts. In our tests the later transitions in the same session did fade.\n\nCould you check whether that matches what you hear: do transitions later in a longer session fade, or does every one cut?",
+      "action": "Same design call, now L: a realtime source (Soloist) only leaves a crossfade tail if the player reads behind it. AirPlay does; the Sendspin player reads 30 s ahead, so on Sendspin nearly every transition cuts. Fix idea: hold the tail before EOF from the known duration when the player has enough buffered (audio.py tail_hold_target + a buffered-ahead signal from Sendspin). Reply redrafted for jkerekes99's AirPlay vs web player test.",
+      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for narrowing this down, the side by side logs help a lot.\n\nFrom the logs and the code: in flow mode the crossfade is built from the end of the current track that Music Assistant still has on hand when Soloist finishes delivering it. Soloist delivers at playback speed, so that leftover only exists when the player reads behind it. AirPlay reads at about playback speed, so a few seconds stay on the server (8.6 s and 5.3 s in your log). The Sendspin web player reads up to 30 s ahead and takes everything Soloist has delivered, so at the end of Go Easy almost nothing was left. Under 3 s means no fade at all, which is your transition 1.\n\nTransition 2 is the opposite case. Dungeon came from the other Spotify account, so it could start while Go Easy was still playing and got a big head start. That left 42 s on hand. The 42.3 s is the window smart fades gets to work with, not the fade length (the 8 s setting is used for the standard crossfade). With that much room, smart fades judged that the vocals of both tracks would clash and picked a short vocal handoff. On AirPlay the window was too short for smart fades, so it fell back to a standard fade.\n\nSo the two accounts aren't the cause, but they explain why the second transition looked so different. The underlying issue is the same as before, a source that only delivers at playback speed, and the Sendspin player makes it show up at almost every transition. It stays on our list as a design question.",
       "prs": [],
-      "fix_size": "M",
+      "fix_size": "L",
       "fix_owner": "ours",
       "milestone": null,
       "sync": {
@@ -5694,8 +5701,8 @@
       "since": "2026-12-04 07:30",
       "last": "justin-stewart-personal 2026-12-04 00:17",
       "summary": "justin-stewart-personal, HA add-on 2.10.15 on HAOS 18.4 (VirtualBox, bridged): login, pairing and library sync work; every Spotify play (Sonos Era 100) stays loading, 'Gave up on spotify--... after 30.00s, 0s buffered'. Tried re-adding, re-pairing, quality, librespot ('Unable to load key', 'No Ogg capture pattern'), Debug, closing Spotify elsewhere.",
-      "action": "Info ask: a Spotify Debug log after a restart, so Soloist's own [soloist] lines show why no audio arrives. Not #7026 (no 429s). Side bug found: a live log-level change renames the provider logger and the Soloist backend keeps the old one (S fix).",
-      "ask": "reply-info",
+      "action": null,
+      "ask": null,
       "effort": 5,
       "regression": false,
       "domains": [
@@ -5708,8 +5715,14 @@
           "src": "model"
         }
       ],
-      "badges": [],
-      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the thorough report and for ruling out the one-stream limit. Your log has no rate-limit errors, so this doesn't look like #7026.\n\nThe useful detail is in Soloist's own output, and Music Assistant only logs that at Debug level. On 2.10.15, changing the log level while Spotify is running doesn't reach the playback engine, which is why your Debug log has nothing from it. Could you:\n\n1. Open the Spotify provider settings, turn on \"Show advanced settings\" and set \"Log level\" to \"Debug\".\n2. Restart the Music Assistant add-on.\n3. Play one Spotify track and wait for the timeout.\n4. Attach the full log here.\n\nThe lines starting with `[soloist]` should tell us why Spotify isn't sending audio.",
+      "badges": [
+        [
+          "info",
+          "Info asked 12-04",
+          "waiting"
+        ]
+      ],
+      "reply": null,
       "prs": [],
       "branch": "",
       "fix": "",
@@ -5717,8 +5730,16 @@
       "plan": "Wait for the Debug log. Separately (S): backends read provider.logger live, or keep the logger name stable on live level changes (core, check other providers that cache provider.logger); unit test catches it. Optional: shorter Soloist startup timeout or WARNING for its error lines.",
       "diff": "",
       "notes": [
-        "12-04 07:30 run: new issue (Opus subagent triage): not the rate limit; info ask for a Debug log after restart; logger side bug spotted."
-      ]
+        "12-04 07:30 run: new issue (Opus subagent triage): not the rate limit; info ask for a Debug log after restart; logger side bug spotted.",
+        "12-04 07:30 run: posted on your behalf (https://github.com/music-assistant/support/issues/7334#issuecomment-7403642765), GPT: revise, accepted GPT's text as is (dropped the repeated Debug steps, asks for a log after a restart)."
+      ],
+      "gh": {
+        "login": "MarvinSchenkel",
+        "team": true,
+        "at": "2026-12-04T06:40:00Z",
+        "pr_open": false,
+        "pr_draft": false
+      }
     },
     {
       "n": 7329,
@@ -5987,7 +6008,8 @@
     "support#7245: settings page hides the flow mode toggle without a hint when #8303 forces flow mode over a stored 'off' (S, UX). LinkPlay PlayQueue path for generic LinkPlay speakers is a backlog candidate (L).",
     "support#7334: a live log-level change renames the provider logger (models/provider.py, display name) while backends that cached provider.logger (Spotify Soloist, maybe others) keep the old one, so live Debug never reaches them (S, unit-testable). Also: Soloist errors only at debug and its 30 s startup timeout equals the buffer give-up, so users only see '0s buffered'.",
     "support#7329: builtin playlist repair aborts after 25 errors on nested builtin://track/<ma-uri> entries (from exporting and re-importing a greyed playlist); unwrap them or skip without counting (S).",
-    "support#7278: if the Verbose log confirms the Yamaha refuses WAV, 2.11 needs DLNA to pick its codec from GetProtocolInfo (or keep FLAC for renderers that don't list WAV) before release; same class as support#7273."
+    "support#7278: if the Verbose log confirms the Yamaha refuses WAV, 2.11 needs DLNA to pick its codec from GetProtocolInfo (or keep FLAC for renderers that don't list WAV) before release; same class as support#7273.",
+    "support#7299: smart fades log lines mislead: audio.py:4254 says 'Using a N second smart_crossfade' for the planning window, and the prefetch log at :454 says 'while the tail is held back' before any tail is held (S)."
   ],
   "milestones": {
     "2.10.5": 34,
