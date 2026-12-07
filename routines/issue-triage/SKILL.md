@@ -247,7 +247,7 @@ follow-up session reports back differently, see "Review and merge path", step 2.
 |---|---|---|
 | `ALREADY_FIXED` | `dev` | the release that has it: `git merge-base --is-ancestor <sha> <latest tag>` means that release, only on `origin/dev` means the next one |
 | `FIXED_BY_OPEN_PR`, `PR_REVIEWED` | `dev` | the PR linked as `fixes`, `waiting_on` `team`, the review in `checked` |
-| `PR_OPENED` | `pr` | the PR in `prs` and linked as `fixes`, `branch` with the worktree, `pr_gate.lab` from the report; then "Review and merge path" |
+| `PR_OPENED` | `pr` | the PR in `prs` and linked as `fixes`, `branch` with the worktree, `pr_gate.lab` from the report, its questions in `plan`; then "Review and merge path" |
 | `NEEDS_DECISION` | `cantfix` | `ask` `input` or `design`, with the session's question and options in `action`; no entry in `questions`, the card is the row |
 | `NEEDS_REPORTER_INFO` | `info` | the proposed reply as draft with `ask` `reply-info`; "Autonomous info asks" applies |
 | `NEEDS_HARDWARE_TEST` | unchanged | `repro_try` `needs: <tag>`, the rungs tried in `checked`, the device steps in `plan`, and `ask` `input`: test it yourself, ask the reporter, or park |
@@ -321,7 +321,8 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
 4. Merge row. Set `ask` `merge` with `effort` 5 when all of these hold on the head you reviewed: CI
    green, no open thread, the bot's review on that head has no findings, the lab gate is green or
    skipped (`dev-red` and `unreachable` do not block, but say so), and the branch has no conflict and is
-   not behind dev. `action` says in one sentence what the fix does, then the facts, then the command:
+   not behind dev. `action` says in one sentence what the fix does, then the facts, then what the session left for Marvin
+   to decide (a changed existing test always, with the test's name), then the command:
    `merge <n>`, plus `merge <n> admin` with the bot's reason when it holds. The PR stays a draft: marking
    it ready and asking the bot to approve are part of Marvin's merge.
 5. After `merge <n>` the card carries `merge_requested`. Each run:

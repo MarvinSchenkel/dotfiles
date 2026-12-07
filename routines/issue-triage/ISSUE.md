@@ -76,6 +76,8 @@ code plus the reporter's logs, and whose fix is clear, small and isolated. Then:
   provider and follow the pattern the other providers use, even when a core fix would cover more.
 - Add a test that fails without the fix. Run only the tests you need, plus
   `pre-commit run --files <changed files>`.
+- Marvin approves every change to an existing test. When the fix needs one, put it in its own commit and
+  name the test and the reason under `question`, also on a `PR_OPENED` report.
 - A/B the fix on the stack that showed the bug: with the fix it is gone, without it it comes back.
 - A player provider fix whose device type is on the bench also runs on that bench device. Bot-MArley
   holds player provider PRs for a real-device test, and this run is that test: post its run id and result
@@ -140,7 +142,7 @@ evidence: <PRs and commits (sha), code refs (path:line on origin/dev), log lines
 pr: <URL, head sha, worktree path, lab gate areas, result and run id, bench run id>
 fix_size: S | M | L
 needs: <NEEDS_HARDWARE_TEST only: the capability tag and the exact device steps>
-question: <NEEDS_DECISION only: the question, 2 to 3 options, recommendation first>
+question: <NEEDS_DECISION, or what Marvin has to decide before a PR merges: 2 to 3 options, recommendation first>
 reply: <proposed reply to the reporter, 1 to 3 sentences, and a proposed label or close action>
 related: <related or duplicate issues>
 minutes: <wall clock time this took>
