@@ -319,9 +319,12 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
      record `tested` and go on to the merge row.
    - A maintainer hold stays as it is and goes into the merge row.
 4. Merge row. Set `ask` `merge` with `effort` 5 when all of these hold on the head you reviewed: CI
-   green, no open thread, the bot's review on that head has no findings, the lab gate is green or
-   skipped (`dev-red` and `unreachable` do not block, but say so), and the branch has no conflict and is
-   not behind dev. `action` says in one sentence what the fix does, then the facts, then what the session left for Marvin
+   green, no open thread, Bot-MArley has answered on that head and its answer has no findings, the lab
+   gate is green or skipped (`dev-red` and `unreachable` do not block, but say so), and the branch has
+   no conflict and is not behind dev. The bot has answered when `marley.state` is set (a review on the
+   head) or `marley.comment` holds its reply to the last `review` or `recheck` request. No answer yet
+   means no merge row, however long it takes: a PR the bot has not looked at never reaches Marvin. After
+   three hours without an answer, comment `@Bot-MArley review` once more and say so in the chat summary. `action` says in one sentence what the fix does, then the facts, then what the session left for Marvin
    to decide (a changed existing test always, with the test's name), then the command:
    `merge <n>`, plus `merge <n> admin` with the bot's reason when it holds. The PR stays a draft: marking
    it ready and asking the bot to approve are part of Marvin's merge.
@@ -594,8 +597,8 @@ that repo.
 - `retry <n>` or `retry <n> <extra instructions>`: start an issue session for the card now, also over the
   cap and also when `repro_try` says `needs:` or the retries ran out. Clear `repro_try`.
 - `merge <n>`: Marvin's go for the card's merge row, which is about the PR in `pr_gate.pr`. Check that
-  its head is still `pr_gate.reviewed_head`, CI is green and no thread is open; if not, say what moved
-  and do nothing. A frontend PR is marked ready and squash-merged as admin right away, since the bot
+  its head is still `pr_gate.reviewed_head`, CI is green, no thread is open and the bot's answer on that
+  head still has no findings; if not, say what moved and do nothing. A frontend PR is marked ready and squash-merged as admin right away, since the bot
   gives no approval there. Otherwise `gh pr ready <pr> -R <repo>`, comment `@Bot-MArley approve` on it, set
   `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}` and clear the `merge` ask. The
   merge itself follows in "Review and merge path", step 5. On a card whose `merge` ask has no open PR of
