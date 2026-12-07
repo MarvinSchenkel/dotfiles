@@ -501,7 +501,8 @@ The full board:
   draft, and Marvin then asks in the thread. So keep `gh.at` current on every card and redraft the reply
   whenever a newer comment changes it.
 - Cards in Needs decision have Discuss, Fix and Repro buttons that copy `discuss <n>`, `fix <n>` or
-  `repro <n>` for Marvin to paste here; the board can't start a session itself.
+  `repro <n>` for Marvin to paste here; the board can't start a session itself. Fix starts an
+  autonomous issue session, Discuss and Repro a thread he works in.
 - The release table from `release_table`, the design calls for Marvin and the follow-ups spotted.
 
 Badges are `[tone, label, kind]` with tone one of `bad`, `warn`, `info`, `ok`, `muted`. They are facts on the
@@ -546,7 +547,7 @@ plus the "Waiting on you" line of that card when it now has an `ask`.
 
 ## Replies
 
-Every session launched from this thread or the board (fix, repro, discussion) runs on Marvin's main Claude
+Every thread launched from this thread or the board (repro, discussion) runs on Marvin's main Claude
 account: pass `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}` to
 `t3_thread_launch`. Never let it inherit this routine's `claudeAgent_claude_2` instance or its model. The
 issue and follow-up sessions a run starts on its own use `delegate_task` with the same account and
@@ -575,27 +576,21 @@ that repo.
   Record what was set in a booked badge.
 - `answer <pr>`: post the card's drafted `review_replies` for that PR with
   `addPullRequestReviewThreadReply`, then resolve each thread with `resolveReviewThread`.
-- `fix <n>` or `fix <n> <extra instructions>`: start a fix session. Call `t3_thread_launch` with
-  `workspaceStrategy` `{"type":"root"}`, `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`, title `Fix: <short issue title>`, and a message that tells the
-  thread to:
-  - work inside `/Users/marvin/git/music-assistant/server`, or the repo the issue belongs to;
-  - create a Claude worktree there with EnterWorktree, or
-    `git worktree add .claude/worktrees/<slug> -b fix/<slug> origin/dev`; frontend and docs branch off
-    `origin/main`;
-  - start with the gogogo skill.
-  The message carries the issue URL and title, the next step from `action`, the extra instructions, the
-  card's summary, area, fix, checked, plan and newest notes, the PRs, the branch and worktree named on the
-  card, and the card's `diff` in a fenced block when it has one. Tell it the diff is from triage time and
-  the branch is the source of truth. Store the launched thread in `fix_thread` with `at` (local
-  `YYYY-MM-DD HH:MM`, like `since`), clear an `input` ask that was about starting the fix, and link the thread in your reply as
-  `[Fix: <title>](t3-thread://v1/<threadId>)`.
+- `fix <n>` or `retry <n>` (each with optional extra instructions): start an issue session for the card
+  now, as "Issue sessions" describes, also over the cap and also when `repro_try` says `needs:` or the
+  retries ran out. The task carries Marvin's extra instructions on top, the next step from `action`, and
+  the card's PR, branch and worktree when it has them. Clear `repro_try` and an `input` ask that was
+  about starting the fix. There is no separate fix thread: every fix goes through a session, a draft PR
+  and a merge row.
 - `repro <n>` and `discuss <n>` (each with optional extra instructions): start a repro or a discussion
-  session the same way as `fix`, with title `Repro: <short title>` or `Discuss: <short title>` and the same
-  card context. A repro session tries to reproduce first and asks Marvin before it fixes anything; a
-  discussion session changes no code and posts nothing. Store it in `fix_thread` with `kind`; set `done`
-  when the session reports back.
-- `retry <n>` or `retry <n> <extra instructions>`: start an issue session for the card now, also over the
-  cap and also when `repro_try` says `needs:` or the retries ran out. Clear `repro_try`.
+  thread that Marvin works in himself. Call `t3_thread_launch` with `workspaceStrategy`
+  `{"type":"root"}`, `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`,
+  title `Repro: <short title>` or `Discuss: <short title>`, and a message that carries the issue URL and
+  title, the next step from `action`, the extra instructions, the card's summary, area, fix, checked,
+  plan and newest notes, and the PRs, the branch and the worktree named on the card. A repro thread tries
+  to reproduce first and asks Marvin before it fixes anything; a discussion thread changes no code and
+  posts nothing. Store it in `fix_thread` with `kind` and `at`, link it in your reply as
+  `[<title>](t3-thread://v1/<threadId>)`, and set `done` when it reports back.
 - `merge <n>`: Marvin's go for the card's merge row, which is about the PR in `pr_gate.pr`. Check that
   its head is still `pr_gate.reviewed_head`, CI is green, no thread is open and the bot's answer on that
   head still has no findings; if not, say what moved and do nothing. A frontend PR is marked ready and squash-merged as admin right away, since the bot
