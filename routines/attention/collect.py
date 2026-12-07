@@ -24,7 +24,8 @@ LOCAL = ZoneInfo("Europe/Amsterdam")
 TZ_ABBR = {"CET": 1, "CEST": 2, "UTC": 0}
 SOURCES = ("pr-review", "issue-triage", "security-inbox", "lab-deep", "triage-ma-nightly")
 DUPLICATE_ASK = "close-dup"  # issue ask to close the card as a duplicate of the issue it links
-ISSUE_ACTIONS = {"reply-test": "reply", "reply-info": "reply", "reply-answer": "reply", DUPLICATE_ASK: "close_duplicate"}
+ISSUE_ACTIONS = {"reply-test": "reply", "reply-info": "reply", "reply-answer": "reply", DUPLICATE_ASK: "close_duplicate",
+                 "catalog-hold": "catalog_hold", "catalog-report": "catalog_report"}
 ASKS_REPORTER = frozenset({"reply-info", "reply-test"})  # issue asks where Marvin asks the reporter something
 SMALL_FIX_ASKS = frozenset({"fix", "input"})  # issue asks about starting a fix or about who fixes it
 INFO_LABEL = "waiting-for-user"  # on while the reporter owes an answer; the triage bot drops it on the reporter's reply
@@ -32,6 +33,8 @@ BUG_UNKNOWN = frozenset({"info", "norepro"})  # triage outcomes that could not e
 FIX_PLAN_KEYS = ("area", "action", "plan", "checked")
 PUBLISH_STEPS = rank.CHORE_STEPS | {"reply"}
 BACKPORT_STEPS = frozenset({"backport_decision", "review_backport"})
+ACK_DAYS = 3  # an unsent acknowledgement of a report is due this long after it came in
+ACCEPTED = frozenset({"draft", "published"})  # GitHub advisory states that mean Marvin accepted the report
 PENDING_TTL = timedelta(hours=24)  # a forwarded command nobody handled stops showing after this
 LOCAL_STAMP = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d) ([A-Z]+)")
 
@@ -185,7 +188,7 @@ def issue_ask(card: dict) -> Ask:
     draft = card.get("reply") or None
     ask = card.get("ask")
     # An info or test ask is Marvin's question to the reporter, so nobody waits on him there.
-    reporter_spoke = last.get("login") not in (None, ME) and not last.get("team") and ask not in ASKS_REPORTER
+    reporter_spoke = last.get("login") not in (None, ME, *rank.BOTS) and not last.get("team") and ask not in ASKS_REPORTER
     action = "post" if draft and (not ask or ISSUE_ACTIONS.get(ask) == "reply") else ISSUE_ACTIONS.get(ask, ask)
     stable = (card.get("regression") or {}).get("on") == "stable"
     affected = (sync.get("impact") or {}).get("affected", 0)
@@ -235,7 +238,9 @@ def issue_pr_asks(state: dict, cache: dict, covered: set[str]) -> list[Ask]:
 
 def security_asks(state: dict, cache: dict, carded: set[str]) -> list[Ask]:
     """Advisory and code scanning asks, plus a PR ask for each cached fix PR that no review card covers."""
-    advisories = {adv["id"]: adv for adv in state.get("advisories", [])}
+    github = cache.get("advisory_states") or {}
+    seen = (cache.get("fetched_at") or "")[:10]
+    advisories = {adv["id"]: _github_ack(adv, github.get(adv["id"]), seen) for adv in state.get("advisories", [])}
     release = cache.get("release") or {}
     cut = _stable_cut(state)
     asks = [ask for adv in advisories.values() if (ask := advisory_ask(adv, advisories, release, cut))]
@@ -279,7 +284,7 @@ def advisory_ask(adv: dict, advisories: dict[str, dict], release: dict, cut: dat
         action="publish" if chore else step["step"],
         effort=(sum(s.get("effort") or 0 for s in steps) or None) if chore else step.get("effort"),
         detail_url=f"{REPORTS}/security-inbox.html#card-{adv['id']}",
-        who_waits=blocked.get("who"), waiting_since=_day(blocked.get("since")),
+        who_waits=blocked.get("who"), waiting_since=_day(blocked.get("since") or adv.get("opened")),
         step_owner=None if borrowed else step.get("owner"), due=_advisory_due(adv, cut),
         ssvc_outcome=None if chore or step["step"] in ("close_duplicate", "cve") else _ssvc(adv, advisories),
         ships_in=_ships_in("publish" if chore else step["step"], adv, release), links=links,
@@ -494,10 +499,27 @@ def _board_anchor(repo: str, n: int) -> str:
     return "c-" + re.sub(r"[^a-z0-9]+", "-", f"{ref}#{n}".lower()).strip("-")
 
 
+def _github_ack(adv: dict, github_state: str | None, seen: str) -> dict:
+    """The advisory acknowledged as of `seen` once GitHub shows it accepted; accepting is the acknowledgement."""
+    if github_state not in ACCEPTED:
+        return adv
+    # security-inbox records acceptance in ack_sent_at but keeps ack_coordinator until a maintainer replies.
+    steps = adv.get("remaining_steps")
+    if steps and steps[0]["step"] == "ack_coordinator":
+        steps = steps[1:]
+    return adv | {"ack_sent_at": adv.get("ack_sent_at") or seen, "remaining_steps": steps}
+
+
 def _advisory_due(adv: dict, cut: date | None) -> date | None:
-    """Earliest deadline, or the stable cut while a backport step is left; a sent ack stops its deadline."""
+    """Earliest deadline, or the stable cut while a backport step is left; a sent ack stops its deadline.
+
+    An unacknowledged report is due ACK_DAYS after it came in, whatever its SSVC outcome.
+    """
     dates = [date.fromisoformat(d["date"]) for d in adv.get("deadlines") or []
              if not (d["kind"] == "ack" and adv.get("ack_sent_at"))]
+    steps = adv.get("remaining_steps") or []
+    if steps and steps[0]["step"] == "ack_coordinator" and not adv.get("ack_sent_at") and adv.get("opened"):
+        dates.append(date.fromisoformat(adv["opened"][:10]) + timedelta(days=ACK_DAYS))
     if cut and {s["step"] for s in adv.get("remaining_steps") or []} & BACKPORT_STEPS:
         dates.append(cut)
     return min(dates, default=None)

@@ -125,15 +125,13 @@ Backport:
 - PRs that are ready to merge, auto-approved or carry a `confirmed` reporter verdict (existing ones
   included) have `backport: {rec, why}`, with `rec` a JSON `true` or `false`, never a string. The attention
   page words a merge row with it. When the `backport-to-stable` label is added or removed on the PR, set
-  `rec` to match. We backport bugfixes that can
-  be cherry-picked to stable cleanly or almost cleanly. Judge it from the labels, whether the touched files
-  exist on `origin/stable`, and whether the fix is already in the stable backport bot PR.
-- Dry-run it with `git merge-tree --write-tree --merge-base $(git merge-base origin/dev <head>)
-  origin/stable <head>`. Never cherry-pick in the main checkout.
-- A conflict alone is not a no. Read the conflicting hunks: when they only touch import blocks or context
-  that dev changed around the fix, and every logic hunk applies, it is almost clean. Set `rec` true and say
-  in `why` that it needs a hand pick and what to resolve. Recommend no only when the bug is not on stable
-  or the fix depends on dev-only code and would need a rewrite.
+  `rec` to match. We backport bugfixes whose bug is on stable. Judge it from the labels, whether the
+  touched code exists on `origin/stable`, and whether the fix is already in the stable backport bot PR.
+- A conflict is never a reason for no. Every release Marvin hand-ports the backports the bot failed to
+  pick, in one session. Dry-run it with `git merge-tree --write-tree --merge-base $(git merge-base
+  origin/dev <head>) origin/stable <head>` (never cherry-pick in the main checkout) only to say in `why`
+  whether the bot picks it cleanly or it needs a hand port, and what the port involves. Recommend no only
+  when the bug is not on stable, or the fix needs a dev-only feature or schema that stable lacks.
 
 Tooling:
 
@@ -175,8 +173,13 @@ they only look at the verdict and size, so your call is better. A "reply" on an 
 
 - `action`: what Marvin does next. One of `reply` (someone waits on his answer), `approve` (ready, he
   approves), `merge` (approved already, he queues the merge), `decide` (almost or not ready, he has to
-  pick a direction or post findings), `review` (ready but big enough that he should read it himself) or
-  `rereview` (his own changes-requested review sits on an old head).
+  pick a direction or post findings), `review` (ready but big enough that he should read it himself),
+  `rereview` (his own changes-requested review sits on an old head) or `admit` (see below).
+- Community catalog admissions: musicassistant-bot opens an "Admit <domain>" PR only after every
+  admission check passed. Bot-MArley does not review them. Every open one with green CI is `attention`
+  with action `admit`, so Marvin does the final terms of service read and merges. When your read finds
+  something that needs his call first, such as a rules problem or a domain another open provider also
+  claims, use `decide` with a preread instead.
 - `effort`: minutes for that action, as an int. Guide values are 5 for an S approval, 10 for M, 20 for
   L, 40 for XL, 10 for a plain reply and 15 to 30 for a decision.
 
@@ -493,7 +496,7 @@ remove that question and run the attention build with `--source pr-review --hand
                           "verdict": "confirmed | broken | other" },
       "support": [ { "issue": "support#6731", "my_last_comment_at": "", "test_asked_at": "" } ],
       "fix_thread": "link to the launched thread",
-      "action": "reply | approve | merge | decide | review | rereview", "effort": 10,
+      "action": "reply | approve | merge | admit | decide | review | rereview", "effort": 10,
       "links": [ { "id": "music-assistant/support#6731", "rel": "fixes | blocked_by", "src": "model" } ],
       "snooze": { "at": "2026-10-21T06:30:00Z", "until": "2026-10-24 | activity", "reason": "" },
       "preread": { "at": "2026-10-21T06:30:00Z", "head": "babefc242", "question": "", "options": [""],

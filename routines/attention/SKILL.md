@@ -73,6 +73,7 @@ Dates are ISO (`2026-11-20`) or `Nd` (days from today, local time).
 - `due <row> <date>`: `due[id] = <date>`. A manual date only moves a due date earlier; say so when the
   row already has an earlier one.
 - `block <row> on <row>`: append the second row's `full_id` to `blocked_by[id]` of the first, no duplicates.
+  `block <row>` without `on` is issue-triage's word for a held catalog release and is forwarded.
 - `unblock <row>`: delete `blocked_by[id]`. When the row stays blocked through a link on a routine's
   card, name the blocking id and its owner in the answer.
 - `refresh`: no state change. Run the build without `--no-sync` and answer with its output.
@@ -101,7 +102,7 @@ Command words per routine, from their "Replies" sections:
 | routine | words |
 |---|---|
 | pr-review | `post`, `fix`, `approve`, `chip`, `discuss`, `prompt`, `show`, `review`, `skip`, `unskip`, `render` |
-| issue-triage | `reply`, `edit`, `book`, `answer`, `fix`, `repro`, `discuss`, `release`, `done`, `drop` |
+| issue-triage | `reply`, `edit`, `book`, `answer`, `fix`, `repro`, `discuss`, `clear`, `block`, `change`, `release`, `done`, `drop` |
 | security-inbox | `close`, `dismiss`, `fix`, `draft` |
 | lab-deep | `investigate`, `known` |
 | triage-ma-nightly | `fix`, `mute` |

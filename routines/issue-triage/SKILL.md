@@ -30,6 +30,11 @@ the only guard. `gh` is logged in as Marvin and every write goes out under his n
   contains `@MarvinSchenkel`. `involves:MarvinSchenkel` only matches once Marvin took part. Org URLs like
   github.com/orgs/music-assistant/discussions/N are support discussions. Cards for these carry
   `"discussion": true`.
+- Community catalog issues that wait on a registry maintainer, from the `catalog` list in the sync report:
+  releases the catalog's reading held that nobody cleared or blocked yet (`kind` `hold`, with `domain` and
+  `versions`) and `report` issues (takedowns, moves, withdrawals, transfers). Cards for these carry `"repo":
+  "music-assistant/community-catalog"`. Failed release checks are the provider maintainer's turn and close
+  by themselves, so sync leaves them out.
 
 Filter out issues that are closed or assigned to someone else. An issue assigned to a teammate gets no
 triage, but the merged PR bookkeeping below still applies to it. `sync.py` drops a Music Assistant card once
@@ -62,6 +67,7 @@ Then work through its report; these are the judgement calls left to you:
   until it is released and pinned.
 - `prs_opened_since`: someone else's fix moves the card to `dev`; our own PR is linked on the card.
 - `new_issues`, `ha_core`, `discussions_tagged`: triage them as below.
+- `catalog`: card each hit that has no card yet, as "Community catalog" describes.
 - `checklist_done`: our `music_assistant` box on an HA core tracking issue is ticked (`line` and `prs` give the
   linked PR). Close the card out: remove it and log it in `gone`, no GitHub comment. For tracking or checklist
   issues, read the body's checkboxes and the PR next to our line; cross-referencing PRs mostly belong to other
@@ -119,6 +125,7 @@ Per issue, the outcome is one of these. The key is the card's `col`.
 | `pr` | Reproduced + fixed | Draft PR open, a local fix waiting for review, or a small fix waiting for `fix <n>` |
 | `dev` | Already fixed on dev | Fixed on dev or in someone else's open PR |
 | `merged` | Fix merged | Waiting for the reporter to confirm |
+| `catalog` | Community catalog | A held release or a report that a registry maintainer settles |
 
 ## Lanes on the board
 
@@ -128,7 +135,7 @@ every card as the outcome and shows as a small tag.
 | lane | holds |
 |---|---|
 | Needs reply | `ask` is `reply-test`, `reply-info` or `reply-answer`: a draft waits for Marvin |
-| Needs decision | `ask` is `close-dup`, `fix`, `input`, `design`, `merge` or `nudge` |
+| Needs decision | `ask` is `close-dup`, `fix`, `input`, `design`, `merge`, `nudge`, `catalog-hold` or `catalog-report` |
 | In progress | no `ask`, and a running session (`fix_thread` without `done`), our own open PR that isn't test-asked yet, or a `local fix` |
 | Waiting on teammate or release | no `ask`, and `col` is `merged` or `dev`, or `waiting_on` is `team` |
 | Waiting on reporter | everything else: we spoke last, a test or info ask is out |
@@ -176,6 +183,22 @@ is still open, say it is tracked there; and ask them to reopen when it still hap
 attention page shows the card as an Act row whose button posts the comment and closes the issue as a
 duplicate of the linked one. Never post or close a duplicate on your own, the autonomous info ask does not
 cover it. A card that is only maybe the same bug keeps its normal ask, with the other issue as `related`.
+
+## Community catalog
+
+A catalog card has `col` `catalog` and skips the reproduction rules, `repro`, `fix_size`, `fix_owner` and
+`regression`. Drop a `catalog-hold` card that is no longer in the `catalog` list: its versions are cleared
+or blocked, and what is left in the issue is the provider maintainer's turn.
+
+- Held release: `ask` `catalog-hold`, `effort` 10. Read each finding in the issue against the
+  [catalog rules](https://github.com/music-assistant/.github/blob/main/COMMUNITY_CATALOG_RULES.md), and the
+  provider's code at the commit the issue names, around the lines it quotes. Put in `action` per finding
+  whether it crosses a rule, and end with the recommendation: `clear` or `block`, with one line why. A
+  finding the description or the strings already cover does not cross a rule.
+- Report: `ask` `catalog-report`, `effort` 15. Put in `action` what the report asks and the exact change to
+  `providers/<domain>/provider.json` it needs (`status` with `reason` and `reason_url`, `repository`,
+  `folder`, `tag_prefix`, or the ids after a transfer), following `MAINTAINING.md` in the catalog repo.
+- Draft no `reply` unless the provider's maintainer asked us something in the issue.
 
 ## Reproduction rules
 
@@ -456,6 +479,18 @@ that repo.
   card context. A repro session tries to reproduce first and asks Marvin before it fixes anything; a
   discussion session changes no code and posts nothing. Store it in `fix_thread` with `kind`; set `done`
   when the session reports back.
+- `clear <n> [reason]`, `block <n> [reason]` on a `catalog-hold` card and `change <n> [what]` on a
+  `catalog-report` card: prepare the listing change in a worktree of
+  `~/git/music-assistant/community-catalog` (clone it once) on a branch off `origin/main`, with the
+  registry commands from its `MAINTAINING.md`, never by hand, since they also write the index files:
+  `uv run python -m registry clear-version <domain> <version> --reason <issue URL>` per held version,
+  `block-version <domain> <version> --reason <text>`, and for `change` the command or edit the card's
+  `action` names (`set-status`, or a `provider.json` edit). Run `uv run python -m registry validate`.
+  Commit as Marvin and show the diff plus the PR title and body in chat. A hold PR says `related issue
+  #<n>`; a report PR says `Closes #<n>`, since no workflow closes report issues (Marvin's exception to his
+  "related issue" rule). Push nothing yet. `clear <n> post`, `block <n> post` or `change <n> post` then pushes, opens the
+  PR as a draft, links it on the card as `fixes`, and clears the ask, so the attention row becomes the PR's
+  merge row. The pipeline closes a hold issue on its next run after the merge, the merge closes a report.
 - `release <milestone>`: show the release table for that milestone with the on-stable check, plus a short
   closing comment per issue (the NOTE header, which release it shipped in, ask to reopen if it isn't
   fixed). Post nothing yet. `release <milestone> post` then posts every closing comment, closes the issues
@@ -502,7 +537,7 @@ board embedded, so earlier run notes still match.
       "gh": { "login": "davidfi01", "team": false, "at": "2026-10-21T02:08:04Z", "pr_open": false, "pr_draft": false },
       "summary": "",
       "action": "one or two sentences for the attention pane",
-      "ask": "reply-test | reply-info | reply-answer | close-dup | fix | input | design | merge | nudge",
+      "ask": "reply-test | reply-info | reply-answer | close-dup | fix | input | design | merge | nudge | catalog-hold | catalog-report",
       "effort": 10,
       "repro": "hw | code",
       "repro_try": "queued | blocked: <what is missing>",

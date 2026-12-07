@@ -1,8 +1,9 @@
-"""Fetch PR facts, mentions, review requests and release facts from GitHub into the attention cache.
+"""Fetch PR facts, mentions, review requests, release facts and advisory states from GitHub into the attention cache.
 
 Usage: python3 gh_sync.py [--state-dir DIR] [--cache FILE]
 
-Read only: every call is a GraphQL query through `gh api graphql`.
+Read only: every call is a GraphQL query through `gh api graphql`, except the advisory list, a REST GET because
+GraphQL has no repository advisories.
 """
 import argparse
 import json
@@ -203,6 +204,7 @@ def _fetch(state_dir: Path) -> dict:
     batches = [ids[i:i + BATCH] for i in range(0, len(ids), BATCH)]
     with ThreadPoolExecutor(WORKERS) as pool:
         missing_job = pool.submit(_graphql, _missing_query(released_at)) if backport else None
+        advisories_job = pool.submit(_advisory_states)
         issue_jobs = [pool.submit(_fetch_issues, issues[i:i + BATCH]) for i in range(0, len(issues), BATCH)]
         results = list(pool.map(_fetch_prs, batches)) + [job.result() for job in issue_jobs]
         missing_data = missing_job.result() if missing_job else None
@@ -227,6 +229,7 @@ def _fetch(state_dir: Path) -> dict:
         "mentions": [search_entry(n) | (fetched.get(_node_id(n), {}) if n["__typename"] == "Issue" else {})
                      for n in searches["mentions"]],
         "release": release,
+        "advisory_states": advisories_job.result(),
     }
 
 
@@ -375,6 +378,15 @@ def _pick_number(message: str) -> int | None:
 def _full_repo(repo: str) -> str:
     """owner/name for a repo stored short or full."""
     return repo if "/" in repo else f"{ORG}/{repo}"
+
+
+def _advisory_states() -> dict[str, str]:
+    """GitHub state (triage, draft, published, closed) of every server repository advisory by GHSA id."""
+    res = subprocess.run(["gh", "api", "--paginate", f"repos/{SERVER}/security-advisories?per_page=100",
+                          "--jq", ".[] | [.ghsa_id, .state] | @tsv"], capture_output=True, text=True, timeout=60)
+    if res.returncode:
+        raise GhError((res.stderr or res.stdout).strip()[:200])
+    return dict(line.split("\t") for line in res.stdout.splitlines())
 
 
 def _graphql(query: str, partial: bool = False) -> dict:

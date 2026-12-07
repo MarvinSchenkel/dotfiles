@@ -37,6 +37,7 @@
 - Flag any follow-up, cleanup or related issues where possible and where needed, spin up separate session chips for those follow-up tasks that are not strictly needed to complete this task but will improve the overall implementation. Spin up the chips only after the whole implementation has landed (PR merged).
 - When you need a streaming provider or music from my NAS, copy the data dir from ~/.musicassistant into your worktree. It has fully configured music sources for YT Music, Apple music, Spotify and Tidal
 - When working on a bugfix for an issue, always flag when were able to have caught it via either a unit test or an end to end test in the MA Lab.
+- If you find a flaky test in a repository that we work on, start a new chip session to fix it using the gogogo skill. That session opens a PR that fixes the flaky test. The PR description links to the CI log where the test was flaky. Then continue with your current task.
 
 # Project board
 We have a project board available that we use to plan and track bigger features and tasks across the project. The board lives at https://github.com/orgs/music-assistant/projects/2/views/1

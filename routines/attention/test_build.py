@@ -141,3 +141,17 @@ def test_a_row_lists_its_member_and_linked_ids_for_the_search() -> None:
               links=[{"id": "music-assistant/server#2", "rel": "related", "src": "sync"}])
     html = build.render([_row(ask)], _meta({}))
     assert 'data-ids="support#1 server#2"' in html and '<input type="search" id="find"' in html
+
+
+def test_rows_get_a_kind_category_plus_replies_and_the_pills_count_open_rows() -> None:
+    reply = _row(Ask(id="music-assistant/support#1", kind="issue", src="issue-triage", title="t", url="u", action="post"))
+    design = _row(Ask(id="music-assistant/support#2", kind="issue", src="issue-triage", title="t", url="u",
+                      action="design", draft_reply="hi"))
+    fix_pr = _row(Ask(id="music-assistant/server#3", kind="pr", src="github", title="t", url="u", action="approve"))
+    fix_pr.members.append(Ask(id="GHSA-test-0001", kind="advisory", src="security-inbox", title="t", url="u",
+                              action="review_fix"))
+    assert [build.categories(r) for r in (reply, design, fix_pr)] == [
+        ["issues", "replies"], ["issues"], ["security", "prs"]]
+    html = build.render([reply, design, fix_pr], _meta({}))
+    assert 'data-cats="issues replies"' in html and 'data-cat="issues" aria-pressed="false">Issues <span>2</span>' in html
+    assert 'data-cat="questions"' not in html

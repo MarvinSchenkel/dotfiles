@@ -22,6 +22,7 @@ COL_COLOR = {
     "pr": "--success",
     "dev": "--info",
     "merged": "--success",
+    "catalog": "--info",
 }
 TONES = {"ok", "warn", "info", "bad"}
 # Badges worth showing on the board itself; the card body shows all of them.
@@ -30,7 +31,7 @@ KEEP_TONE = {"auto held": "warn", "still broken": "bad"}
 # Board lanes from CONTRACT.md, in order: key, name, description, colour.
 LANES = (
     ("reply", "Needs reply", "A reply to the reporter waits for you.", "--warning"),
-    ("decision", "Needs decision", "A duplicate to close, a fix to start, input, a design call, a merge or a nudge only you can give.", "--info"),
+    ("decision", "Needs decision", "A duplicate to close, a fix to start, input, a design call, a merge, a nudge or a catalog call only you can give.", "--info"),
     ("progress", "In progress", "A fix thread, our own open PR or a local fix is moving.", "--success"),
     ("team", "Waiting on teammate or release", "Fix merged or on dev, or a teammate has the move.", "--muted-foreground"),
     ("reporter", "Waiting on reporter", "We spoke last: a test or info ask is out.", "--muted-foreground"),
@@ -46,11 +47,15 @@ ASKS = (
     ("design", "Design"),
     ("merge", "Merge and release"),
     ("nudge", "Nudge"),
+    ("catalog-hold", "Held catalog release"),
+    ("catalog-report", "Catalog report"),
 )
 LAUNCH_COLS = {"cantfix", "norepro"}
+# a catalog card needs no fix or repro session, only the listing change
+CATALOG_CMDS = {"catalog-hold": ("Settle it:", ("clear", "block", "discuss")), "catalog-report": ("Settle it:", ("change", "discuss"))}
 REF = re.compile(
     r"(https://github\.com/[\w.\-/#]+|\b(?:home-assistant/core|music-assistant/[\w-]+|server|frontend|models"
-    r"|client|aioslimproto|support)#\d+)"
+    r"|client|aioslimproto|support|community-catalog)#\d+)"
 )
 BOLD = re.compile(r"\*\*(.+?)\*\*")
 
@@ -495,9 +500,10 @@ def _card(c: dict, names: dict, lane: str) -> str:
         out.append(f'<div class="todo"><b>Needs your action</b><p>{_rich(action)}</p></div>')
     if lane == "decision" or (lane == "reply" and c["col"] in LAUNCH_COLS):
         cmd = escape(ref.lstrip("#"))
+        label, words = CATALOG_CMDS.get(c.get("ask"), ("Start a thread:", ("discuss", "fix", "repro")))
         out.append(
-            '<div class="row">Start a thread:'
-            + "".join(f'<button type="button" data-cmd="{k} {cmd}">{k.title()}</button>' for k in ("discuss", "fix", "repro"))
+            f'<div class="row">{label}'
+            + "".join(f'<button type="button" data-cmd="{k} {cmd}">{k.title()}</button>' for k in words)
             + '<span class="hint"></span></div>'
         )
     badges = _badge("", col_name) + "".join(_badge(b[0], b[1]) for b in c["badges"])

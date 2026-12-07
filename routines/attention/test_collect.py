@@ -85,6 +85,18 @@ def test_a_reporter_confirmed_own_draft_is_an_act_merge_row_that_takes_in_its_is
     assert broken.confirmed is None and not rank.gate(broken, NOW)
 
 
+def test_an_admit_card_is_an_unblock_row_until_the_routine_stops_flagging_it() -> None:
+    id = "music-assistant/community-catalog#64"
+    facts = pr_facts(author="musicassistant-bot", title="Admit livephish", review_decision="REVIEW_REQUIRED",
+                     merge_state="BLOCKED", my_last=None, my_said=None, author_last=None)
+    admit = card(repo="community-catalog", number=64, title="Admit livephish", status="attention", action="admit")
+    [ask] = collect.pr_review_asks({"prs": [admit]}, {"prs": {id: facts}})
+    [row] = rank.rank([ask], NOW)
+    assert (row.tier, row.action) == (Tier.UNBLOCK, "Check community-catalog#64 against the catalog rules and merge it")
+    [held] = collect.pr_review_asks({"prs": [admit | {"status": "waiting"}]}, {"prs": {id: facts}})
+    assert not rank.gate(held, NOW)
+
+
 def test_unflagged_pr_card_is_off_although_the_author_pushed_after_his_review() -> None:
     state = {"last_run": "2026-11-11T09:00:00Z", "prs": [card(), card(number=1, status="attention")]}
     waiting, flagged = collect.pr_review_asks(state, {"prs": {PR: pr_facts(), "music-assistant/server#1": pr_facts()}})
@@ -182,6 +194,18 @@ def test_duplicate_card_is_a_live_close_row_although_the_reporter_owes_info() ->
     assert row.members[0].draft_reply == "Closing as a duplicate."
 
 
+def test_catalog_cards_are_unblock_rows_with_their_own_action() -> None:
+    # the catalog pipeline's bot opens these issues, so with no comments it is the last speaker
+    sync = issue_card()["sync"] | {"last_human": {"login": "github-actions", "at": "2026-11-09T00:00:00Z", "team": False}}
+    hold = issue_card(repo="music-assistant/community-catalog", n=94, col="catalog", ask="catalog-hold", sync=sync)
+    report = hold | {"n": 95, "ask": "catalog-report"}
+    rows = rank.rank(collect.issue_asks({"cards": [hold, report]}), NOW)
+    assert {(row.tier, row.action, row.members[0].who_waits) for row in rows} == {
+        (Tier.UNBLOCK, "Read the held release on community-catalog#94 and clear or block it", None),
+        (Tier.UNBLOCK, "Change the catalog listing community-catalog#95 asks for", None),
+    }
+
+
 def test_merge_ask_becomes_the_linked_pr_row_with_the_action_from_its_facts(tmp_path: Path) -> None:
     sync = issue_card()["sync"] | {"pr": [{"repo": "music-assistant/server", "n": 90003, "state": "OPEN"}]}
     triage = {"cards": [issue_card(ask="merge", sync=sync)]}
@@ -231,6 +255,28 @@ def test_advisory_steps_due_links_and_waiting() -> None:
     assert (ask.action, ask.step_owner, ask.effort, ask.due) == ("review_fix", "marvin", 25, date(2027, 1, 10))
     assert ask.links == [{"id": FIX, "rel": "advisory_fix", "src": "model"}]
     assert (ask.who_waits, ask.waiting_since) == ("carol", datetime(2026, 11, 1, tzinfo=UTC))
+
+
+def test_unacknowledged_report_is_due_three_days_after_it_came_in() -> None:
+    steps = [{"step": "ack_coordinator", "owner": "marvin", "effort": 2}, {"step": "decide_fix", "owner": "marvin"}]
+    defer = {"ssvc": {"exploitation": "none", "technical_impact": "partial", "reaches": "ma_only"},
+             "exposure": {"auth": "member", "config": "default", "user_action": False}}
+    adv = advisory(remaining_steps=steps, opened="2026-11-11", **defer)
+    ask = collect.advisory_ask(adv, {ADV: adv}, {})
+    assert (ask.due, ask.waiting_since) == (date(2026, 11, 14), datetime(2026, 11, 11, tzinfo=UTC))
+    assert rank.tier([ask], datetime(2026, 12, 2, tzinfo=UTC)) == (Tier.ACT, "due")
+    acked = advisory(remaining_steps=steps[1:], opened="2026-11-11", ack_sent_at="2026-11-12", **defer)
+    assert collect.advisory_ask(acked, {ADV: acked}, {}).due is None
+
+
+def test_an_advisory_accepted_on_github_counts_as_acknowledged() -> None:
+    steps = [{"step": "ack_coordinator", "owner": "marvin", "effort": 2}, {"step": "decide_fix", "owner": "marvin"}]
+    # security-inbox records the acceptance date but keeps the ack step until someone replies
+    accepted = advisory(remaining_steps=steps, opened="2026-11-11", ack_sent_at="2026-11-12")
+    triage = advisory(id="GHSA-test-0002", remaining_steps=steps, opened="2026-11-11")
+    cache = {"fetched_at": "2026-12-03T09:00:00Z", "advisory_states": {ADV: "draft", "GHSA-test-0002": "triage"}}
+    asks = collect.security_asks({"advisories": [accepted, triage]}, cache, carded=set())
+    assert [(a.action, a.due) for a in asks] == [("decide_fix", None), ("ack_coordinator", date(2026, 11, 14))]
 
 
 def test_unassessed_done_and_publish_chore_advisories() -> None:

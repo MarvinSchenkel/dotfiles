@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 MARVIN = "MarvinSchenkel"
 SUPPORT = "music-assistant/support"
 CORE = "home-assistant/core"
+CATALOG = "music-assistant/community-catalog"
+CATALOG_BOT = "github-actions"  # the account the catalog pipeline posts as
 SERVER = "music-assistant/server"
 SERVER_DIR = os.path.expanduser("~/git/music-assistant/server")
 ACTIONS_LOG = os.path.expanduser("~/.claude-teamB/routine-state/issue-triage-actions.jsonl")
@@ -37,6 +39,7 @@ LEAD_REFS = re.compile(r"^#\d+(?:\s*(?:,|/|\+|&|and)\s*#\d+)*")
 PR_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 STABLE_SUBJECT = re.compile(r"\(#(\d+)\)")
 OURS = re.compile(r"music[_ -]?assistant", re.I)
+PIPELINE_MARKER = re.compile(r"<!-- release-check: (\w+)((?:; [^;>]+)*) -->")
 CHECKBOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]([^\n]*)$", re.M)
 # A commenter who says they have the problem too (research/issue-impact.md section 6), or attaches diagnostics.
 METOO = re.compile(
@@ -117,6 +120,7 @@ def sync(state: dict, now: datetime, since: datetime, actions_log: str) -> dict:
         searches = {
             "new_issues": pool.submit(_new_issues, since, errors),
             "ha_core": pool.submit(_ha_core, since, errors),
+            "catalog": pool.submit(_catalog, errors),
             "discussions_tagged": pool.submit(_discussions_tagged, since, errors),
             "merged_prs": pool.submit(_merged_prs, since, errors),
         }
@@ -557,6 +561,28 @@ def _ha_core(since: datetime, errors: list[str]) -> list[dict]:
             for node in _search(q, "ISSUE", "... on Issue{number title url state createdAt updatedAt author{login} assignees(first:5){nodes{login}}}", errors)]
 
 
+def _catalog(errors: list[str]) -> list[dict]:
+    """Open community catalog issues a registry maintainer has to act on: unsettled held releases and reports."""
+    q = f"repo:{CATALOG} is:issue is:open label:release-check,report"
+    fields = ("... on Issue{number title url body createdAt updatedAt author{login} assignees(first:5){nodes{login}} "
+              "labels(first:10){nodes{name}} comments(last:50){nodes{body author{login}}}}")
+    out = []
+    for node in _search(q, "ISSUE", fields, errors):
+        assignees = [a["login"] for a in node["assignees"]["nodes"]]
+        if assignees and MARVIN not in assignees:
+            continue
+        labels = [x["name"] for x in node["labels"]["nodes"]]
+        domain, held = _held_versions(node)
+        held = [v for v in held if v not in _settled_versions(domain, errors)] if held else []
+        # a failed check is the provider maintainer's turn and closes by itself
+        if "report" not in labels and not held:
+            continue
+        out.append({"n": node["number"], "repo": CATALOG, "title": node["title"], "url": node["url"],
+                    "kind": "report" if "report" in labels else "hold", "author": _login(node.get("author")),
+                    "domain": domain, "versions": held, "created": node["createdAt"], "updated": node["updatedAt"]})
+    return out
+
+
 def _discussions_tagged(since: datetime, errors: list[str]) -> list[dict]:
     """Support discussions where an OzGav comment tags Marvin."""
     q = f"repo:{SUPPORT} commenter:OzGav updated:>={_iso(since)}"
@@ -839,3 +865,24 @@ def _local(dt: datetime) -> str:
 
 if __name__ == "__main__":
     main()
+
+
+def _held_versions(node: dict) -> tuple[str | None, list[str]]:
+    """Domain and the versions held by the reading, from the markers of the pipeline's posts on a catalog issue."""
+    domain, held = None, []
+    posts = [node] + node["comments"]["nodes"]
+    # only the pipeline's own posts count, like the pipeline itself reads them
+    for body in [p.get("body") or "" for p in posts if _login(p.get("author")) == CATALOG_BOT]:
+        if m := PIPELINE_MARKER.fullmatch(body.split("\n", 1)[0]):
+            domain = m.group(1)
+            held += [k.removeprefix("hold ") for k in m.group(2).split("; ") if k.startswith("hold ")]
+    return domain, list(dict.fromkeys(held))
+
+
+def _settled_versions(domain: str, errors: list[str]) -> set[str]:
+    """Versions of a catalog provider a registry maintainer already cleared or blocked on main."""
+    raw = _gh(["api", f"repos/{CATALOG}/contents/providers/{domain}/provider.json",
+               "-H", "Accept: application/vnd.github.raw"], errors)
+    provider = json.loads(raw) if raw else {}
+    return set(provider.get("cleared_versions") or {}) | set(provider.get("blocked_versions") or {})
+

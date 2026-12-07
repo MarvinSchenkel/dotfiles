@@ -33,6 +33,14 @@ OFFICE_HOURS = (9, 18)  # before 09:00 the first runs of the day are still due
 POST_ENDPOINTS = frozenset({"issue-triage", "pr-review"})  # sources whose drafts report_server.py can post
 DRAFT_ROWS = 12
 DETAIL_NAMES = {"pr-review": "matrix", "issue-triage": "board", "security-inbox": "inbox"}
+# Filter pills in page order. Security, Replies and a batch's mixed kinds overlap the kind categories.
+CATEGORIES = {
+    "security": "Security", "issues": "Issues", "prs": "Pull requests", "replies": "Replies",
+    "questions": "Questions", "lab": "Lab & logs", "releases": "Releases",
+}
+KIND_CATEGORY = {"pr": "prs", "issue": "issues", "discussion": "issues", "question": "questions",
+                 "lab": "lab", "log": "lab", "release": "releases"}
+REPLY_ACTIONS = frozenset({"reply", "post", "nudge", "close_duplicate"})  # a design call with a draft is not one
 FIX_PLAN_LABELS = {"area": "Where", "action": "Change", "plan": "Plan", "checked": "Checked"}
 TIER_NOTES = {
     Tier.ACT: "Security steps, deadlines and regressions on stable",
@@ -50,6 +58,9 @@ SOURCE_COMMANDS = {
 }
 ACTION_COMMANDS = {
     ("pr-review", "approve"): ("approve {r}", "show {r}", "discuss {r}"),
+    ("pr-review", "admit"): ("approve {r}", "show {r}", "discuss {r}"),
+    ("issue-triage", "catalog_hold"): ("clear {r}", "block {r}", "discuss {r}"),
+    ("issue-triage", "catalog_report"): ("change {r}", "discuss {r}", "done {r}"),
     **{(source, "question"): ("{r}",) for source in collect.SOURCES},  # the row id opens the answer popup
 }
 
@@ -189,7 +200,7 @@ def render(rows: list[Row], meta: dict) -> str:
     late = late_sources(meta)
     today, later = by_section["Today"], by_section["Later"]
     body = [
-        _header(meta, today, late),
+        _header(meta, today, late, _pills(rows, done)),
         f'<section class="today" aria-label="Today">{page.groups(today, lead=True) or EMPTY_TODAY}</section>',
     ]
     if later:
@@ -277,7 +288,7 @@ class _Page:
         last_attr = f' data-last="{last.isoformat()}"' if last else ""
         return (
             f'<details class="row{" done" * done}" id="r-{_slug(row.id)}" data-id="{escape(row.id)}"'
-            f' data-ids="{escape(" ".join(ids))}"{last_attr}>'
+            f' data-ids="{escape(" ".join(ids))}" data-cats="{" ".join(categories(row))}"{last_attr}>'
             f'<summary><span class="num" aria-hidden="true">{self.number.get(row.id, "")}</span><span class="main">'
             f'<span class="act">{escape(row.action)}</span><span class="meta">{chips}{" · ".join(bits)}</span>'
             f'<span class="perr derr" role="status"></span></span><span class="eff">{row.effort} min{est}</span>'
@@ -364,8 +375,21 @@ def _section(row: Row) -> str:
     return row.state.capitalize()
 
 
-def _header(meta: dict, today: list[Row], late: list[str]) -> str:
-    """Title, date, the day's budget as a bar split by tier and, when a source is late, one line naming it."""
+def categories(row: Row) -> list[str]:
+    """Filter categories of a row in pill order."""
+    act = row.members[0]
+    # A batch holds unrelated rows; a linked item's other members (a fix PR's advisory aside) are context.
+    kinds = row.members if row.id.startswith("batch:") else [act]
+    found = {KIND_CATEGORY.get(ask.kind) for ask in kinds}
+    if any(ask.src == "security-inbox" for ask in row.members):
+        found.add("security")
+    if act.action in REPLY_ACTIONS or row.id == "batch:drafts":
+        found.add("replies")
+    return [cat for cat in CATEGORIES if cat in found]
+
+
+def _header(meta: dict, today: list[Row], late: list[str], pills: str) -> str:
+    """Title, date, filter pills, the day's budget as a bar split by tier and, when a source is late, one line naming it."""
     local = meta["now"].astimezone(collect.LOCAL)
     used, budget = meta["budget_used"], meta["budget"]
     segments, legend = [], []
@@ -388,10 +412,24 @@ def _header(meta: dict, today: list[Row], late: list[str]) -> str:
         f'<header><div class="top"><h1>Attention</h1>'
         f'<p class="date">{local:%A} {local.day} {local:%B} · built {local:%H:%M}</p>'
         '<input type="search" id="find" placeholder="Find #number or text" aria-label="Find a row by number or text"'
-        ' autocomplete="off"><p class="nofind" role="status" hidden>No row matches.</p></div>'
+        f' autocomplete="off">{pills}<p class="nofind" role="status" hidden>No row matches.</p></div>'
         f'<div class="budget"><p class="bline"><b>{rows}</b><span>{used} of {budget} min</span></p>'
         f'<div class="meter" role="img" aria-label="{used} of {budget} minutes planned">{"".join(segments)}</div>'
         f'<nav class="legend" aria-label="Tiers">{"".join(legend)}</nav></div>{alert}</header>'
+    )
+
+
+def _pills(rows: list[Row], done: set[str]) -> str:
+    """A filter pill per category on the page, counting its open rows above the folds."""
+    present: dict[str, int] = {}
+    for row in rows:
+        for cat in categories(row):
+            present[cat] = present.get(cat, 0) + (row.state == "live" and row.id not in done)
+    pills = [f'<button class="pill" type="button" data-cat="{cat}" aria-pressed="false">{escape(label)}'
+             f' <span>{present[cat]}</span></button>' for cat, label in CATEGORIES.items() if cat in present]
+    return (
+        '<nav class="pills" aria-label="Filter by category">'
+        '<button class="pill" type="button" data-cat="" aria-pressed="true">All</button>' + "".join(pills) + "</nav>"
     )
 
 
@@ -568,6 +606,12 @@ h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1
 #find { flex-basis: 100%; font: 13px var(--font-sans); padding: 7px 11px; margin-top: 10px; color: var(--foreground);
   background: var(--background); border: 1px solid var(--border); border-radius: 6px; }
 #find:focus { outline: 2px solid var(--info); outline-offset: -1px; }
+.pills { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pill { font: 13px var(--font-sans); padding: 3px 11px; border-radius: 999px; cursor: pointer; color: var(--foreground);
+  background: var(--background); border: 1px solid var(--border); }
+.pill span { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.pill[aria-pressed="true"] { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+.pill[aria-pressed="true"] span { color: inherit; opacity: .7; }
 .nofind { flex-basis: 100%; color: var(--muted-foreground); font-size: 13px; margin-top: 6px; }
 .budget { display: flex; flex-direction: column; gap: 9px; }
 .bline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
@@ -764,6 +808,15 @@ document.addEventListener("input", e => {
 function setDone(d, on) {
   const b = d.querySelector("button[data-done]");
   d.classList.toggle("done", on); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "Undo" : "Done";
+  countPills();
+}
+// Pill counts follow Done marks made after the build.
+function countPills() {
+  const open = [...document.querySelectorAll(".today details.row:not(.done), .later details.row:not(.done)")];
+  document.querySelectorAll("button[data-cat] span").forEach(s => {
+    const c = s.parentElement.dataset.cat;
+    s.textContent = open.filter(d => d.dataset.cats.split(" ").includes(c)).length;
+  });
 }
 if (DONE) document.querySelectorAll("details.row").forEach(d => {
   const at = DONE[d.dataset.id];
@@ -796,7 +849,7 @@ function copy(text) {
 function show(id) {
   const d = document.getElementById(id);
   if (!d || !d.matches("details.row")) return;
-  if (d.parentElement.hidden) { FIND.value = ""; find(); }
+  if (d.parentElement.hidden) { FIND.value = ""; CATS.clear(); find(); }
   const fold = d.closest("details.fold");
   if (fold) fold.open = true;
   d.open = true;
@@ -834,20 +887,27 @@ document.addEventListener("click", e => {
 const OPEN = "attention-open";
 (JSON.parse(store(session, OPEN) || "[]")).forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
 // A number matches a member or linked PR id exactly; anything else matches ids and the summary text.
+// Category pills narrow the rows further; selected pills combine with OR.
 const FIND = document.getElementById("find"), FIND_KEY = "attention-find", FIND_OPENED = new Set();
+const CAT_KEY = "attention-cats", PILLS = [...document.querySelectorAll("button[data-cat]")];
+const CATS = new Set(JSON.parse(store(local, CAT_KEY) || "[]").filter(c => PILLS.some(p => p.dataset.cat === c)));
 function find() {
   const q = FIND.value.trim().toLowerCase().replace(/^#/, ""), num = /^\\d+$/.test(q), hits = [];
+  const active = !!q || CATS.size > 0;
   document.querySelectorAll("details.row").forEach(d => {
     const ids = d.dataset.ids.toLowerCase().split(" ");
     const hit = !q || (num ? ids.some(i => i.endsWith("#" + q))
       : ids.some(i => i.includes(q)) || d.querySelector(".main").textContent.toLowerCase().includes(q));
-    d.parentElement.hidden = !hit;
-    if (q && hit) hits.push(d);
+    const inCat = !CATS.size || d.dataset.cats.split(" ").some(c => CATS.has(c));
+    d.parentElement.hidden = !(hit && inCat);
+    if (q && hit && inCat) hits.push(d);
   });
   document.querySelectorAll(".grp, section, details.fold").forEach(el => {
-    el.hidden = !!q && !el.querySelector("ol.rows > li:not([hidden])");
+    el.hidden = active && !el.querySelector("ol.rows > li:not([hidden])");
   });
-  document.querySelectorAll(".cut").forEach(el => { el.hidden = !!q; });
+  document.querySelectorAll(".cut").forEach(el => { el.hidden = active; });
+  PILLS.forEach(p => p.setAttribute("aria-pressed", String(p.dataset.cat ? CATS.has(p.dataset.cat) : !CATS.size)));
+  store(local, CAT_KEY, CATS.size ? JSON.stringify([...CATS]) : null);
   // Folds the search opened close again once they hold no hit, so clearing it restores the page.
   FIND_OPENED.forEach(f => { f.open = false; });
   FIND_OPENED.clear();
@@ -855,7 +915,7 @@ function find() {
     const f = d.closest("details.fold");
     if (f && !f.open) { f.open = true; FIND_OPENED.add(f); }
   });
-  document.querySelector(".nofind").hidden = !q || hits.length > 0;
+  document.querySelector(".nofind").hidden = !active || !!document.querySelector("ol.rows > li:not([hidden])");
   store(session, FIND_KEY, q ? FIND.value : null);
 }
 FIND.value = store(session, FIND_KEY) || "";
@@ -864,7 +924,12 @@ FIND.addEventListener("keydown", e => { if (e.key === "Escape") { FIND.value = "
 document.addEventListener("keydown", e => {
   if (e.key === "/" && !e.target.matches("input, textarea")) { e.preventDefault(); FIND.focus(); }
 });
-if (FIND.value) find();
+PILLS.forEach(p => p.addEventListener("click", () => {
+  const c = p.dataset.cat;
+  if (!c) CATS.clear(); else if (CATS.has(c)) CATS.delete(c); else CATS.add(c);
+  find();
+}));
+find();
 if (location.hash.startsWith("#r-")) show(location.hash.slice(1));
 const BUILD_URL = location.pathname.replace(/\\.html$/, ".build.json");
 // The first id polled after load is the baseline: the page's own id can trail a build that finished just after it.

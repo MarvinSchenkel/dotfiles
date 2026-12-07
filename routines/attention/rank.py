@@ -31,6 +31,7 @@ DEFAULT_EFFORT = {"reply": 10, "input": 20, "design": 30, "merge": 10, "nudge": 
                   "log_finding": 5, "fix": 2}
 APPROVE_EFFORT = {"S": 5, "M": 10, "L": 20, "XL": 40}
 OTHER_EFFORT = 15  # any action without a default above
+CATALOG_ACTIONS = frozenset({"catalog_hold", "catalog_report"})  # community catalog calls only a registry maintainer makes
 _LAST = datetime.max.replace(tzinfo=UTC)
 
 # SSVC supplier outcomes, lowest first
@@ -75,6 +76,9 @@ ACTION_TEXT = {
     "set_ranges": "Set the affected versions on {id}", "cve": "Request a CVE for {id}",
     "credit": "Credit the reporter on {id}", "publish": "Publish {id}",
     "close_duplicate": "Close {id} as a duplicate of {of}", "fix": "Start the fix for {id}",
+    "admit": "Check {id} against the catalog rules and merge it",
+    "catalog_hold": "Read the held release on {id} and clear or block it",
+    "catalog_report": "Change the catalog listing {id} asks for",
 }
 WHO_TEXT = {"reply": "Answer {who} on {id}", "post": "Post the reply to {who} on {id}"}
 BATCH_TEXT = {
@@ -137,7 +141,7 @@ class Ask:
     detail_url: str | None = None
     author: str | None = None
     who_waits: str | None = None  # login of the person waiting on Marvin
-    waiting_since: datetime | None = None  # when who_waits started waiting
+    waiting_since: datetime | None = None  # when the wait on Marvin started
     last_speaker: str | None = None  # issues: login of the newest human comment
     last_activity: datetime | None = None  # newest human event by anyone
     open: bool = True
@@ -226,8 +230,9 @@ def gate(ask: Ask, now: datetime) -> bool:
     if ask.kind == "advisory":
         return ask.step_owner == "marvin" and not _deferred(ask, now)
     if ask.kind in ISSUE_KINDS:
-        # A nudge exists because Marvin spoke last and nobody answered; a fix or a close is his move whoever spoke.
-        own_move = ask.action in ("nudge", "fix", "close_duplicate")
+        # A nudge exists because Marvin spoke last and nobody answered; a fix, a close or a catalog call is his
+        # move whoever spoke (the catalog pipeline's bot opens those issues).
+        own_move = ask.action in ("nudge", "fix", "close_duplicate") or ask.action in CATALOG_ACTIONS
         return ask.draft_reply is not None or own_move or _other_human(ask.last_speaker)
     return True
 
@@ -272,6 +277,10 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
         return Tier.ACT, "lab_red"
     if act.action == "close_duplicate" and act.kind in ISSUE_KINDS:
         return Tier.ACT, "duplicate"  # two minutes that take a report off the list
+    if act.action == "admit":
+        return Tier.UNBLOCK, "admission"  # the catalog checks passed, his terms of service read is the last step
+    if act.action in CATALOG_ACTIONS:
+        return Tier.UNBLOCK, act.action
     if act.action == "fix":
         return Tier.UNBLOCK, "small_fix"
     if _quick_answer(act):
@@ -355,6 +364,12 @@ def reason(row: Row, now: datetime) -> str:
             return "possible duplicate, check and close"
         case "confirmed":
             return f"{act.confirmed['who']} confirmed the fix on {act.confirmed['issue']}"
+        case "admission":
+            return "passed every admission check, the terms of service read is yours"
+        case "catalog_hold":
+            return "servers keep the old version until you clear it"
+        case "catalog_report":
+            return "only a registry maintainer can change the listing"
         case "quick_answer":
             return f"{waits}, quick answer"
         case "small_fix":

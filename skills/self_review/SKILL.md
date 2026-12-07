@@ -5,13 +5,13 @@ description: Use to self-review the work done so far and get a second opinion fr
 
 # Self Review
 
-Review the work we have done in this session, then get a second opinion from Opus 5.5 and GPT Sol 6.1.
+Review the work we have done in this session, then get second opinions from Opus 5.5, GPT Sol 6.1 and Gemini Neon.
 
 ## Steps
 
 1. Write the full diff under review to `<scratchpad>/self_review/review.diff` (e.g. `git diff origin/dev...HEAD` plus uncommitted changes, from the worktree). Write a short `context.md` next to it: what we changed, why, and the files in scope.
 2. Do your own review of the diff. Look for bugs, logic errors, missing edge cases, and deviations from the project standards.
-3. In parallel, start both second opinions:
+3. In parallel, start all three second opinions:
    - **Opus 5.5.** Agent tool, `subagent_type: general-purpose`, `model: opus`, `effort: high`. Give it the paths of `review.diff` and `context.md` and the worktree path. Ask for concrete findings only, each with `file:line`, a one-line problem and a one-line failure scenario.
    - **GPT Sol 6.1.** Run through the GitHub Copilot CLI (billed to Marvin's Copilot credits) with Bash `run_in_background: true`, `cwd` set to the worktree:
 
@@ -25,6 +25,7 @@ Review the work we have done in this session, then get a second opinion from Opu
      ```
 
      `prompt.md` holds the same ask as the Opus prompt, with absolute paths to `review.diff` and `context.md`. Keep it read-only: never pass `--allow-all-tools`, `--allow-all` or `--yolo`. A run takes a few minutes and costs about 6.5 AI credits before the review itself.
+   - **Gemini Neon.** Same Copilot CLI command and `prompt.md`, with `--model gemini-4-neon` and output to `<scratchpad>/self_review/gemini.md`. Same read-only rules and startup cost.
 4. Collect all findings. Merge overlapping points.
 
 ## Deciding
