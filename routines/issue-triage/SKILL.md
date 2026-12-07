@@ -717,5 +717,8 @@ board embedded, so earlier run notes still match.
 - `gh` is refreshed every run from the issue's last comment: `team` is true when Marvin or a teammate wrote
   it, `pr_open` and `pr_draft` describe the issue's linked PR.
 - `notes` are oldest first; prefix each with the run time.
+- Every time you write (`at`, `since`, note prefixes, `last_run`) comes from the clock, never from an
+  estimate: `date '+%Y-%m-%d %H:%M'` for local stamps, `date -u +%Y-%m-%dT%H:%M:%SZ` for UTC ones. The
+  sessions table computes its "For" column from them.
 - Text fields may hold `server#123`, `support#123`, `home-assistant/core#123` and GitHub URLs; the board
   links them. A bare `#123` stays plain text.
