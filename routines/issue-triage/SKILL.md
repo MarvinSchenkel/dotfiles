@@ -66,6 +66,8 @@ Then work through its report; these are the judgement calls left to you:
   something besides the release is open. A merged library PR (airplay-cli and the like) gets `ask` `merge`
   until it is released and pinned.
 - `prs_opened_since`: someone else's fix moves the card to `dev`; our own PR is linked on the card.
+- `own_prs`: our open fix PRs with their head, CI, open threads and Bot-MArley's review on the head. Work
+  through them as "Review and merge path" describes.
 - `new_issues`, `ha_core`, `discussions_tagged`: triage them as below.
 - `catalog`: card each hit that has no card yet, as "Community catalog" describes.
 - `checklist_done`: our `music_assistant` box on an HA core tracking issue is ticked (`line` and `prs` give the
@@ -90,27 +92,21 @@ Per new issue, run a triage.
 - Before calling something a user or config error, ask whether the user had any reasonable way to find the
   fix themselves. A design that works as intended but leaves the user in a dead end with no hint is a
   design gap that needs Marvin's call, so it goes to Reproduced, cannot fix with a row in `design`.
-- Every issue that describes a bug with enough detail to follow gets a real repro attempt, see
-  "Reproduction rules". Reading the code tells you where to look, it does not show the bug.
-- Only start working on a fix when the issue can be reproduced locally. A small fix of ours waits for
-  Marvin's `fix <n>`, see "Small fixes". Otherwise, if it is reproduced, spin up a
-  subagent to fix it with the gogogo skill. A/B test the fix locally: remove the fix and confirm the issue
-  comes back. Then submit a draft PR with the fix and babysit the PR until Bot-MArley approved the head.
-  Assign Marvin to the related issue so other people do not pick it up.
-- Right after opening the draft PR, comment `@Bot-MArley review` on it. After every push, comment
-  `@Bot-MArley recheck`. Its review on the head is the latest one whose `commit_id` equals the PR head SHA.
-- A reproduction that only works through a failing test or a simulated device, with no real speaker or
-  app, counts as reproduced but is its own outcome. Keep that fix as a local diff in a worktree, open no
-  draft PR, put the diff on the card and give it the `local fix` badge. Marvin tests these on real hardware
-  the next day. When a local fix later passes a live A/B on real hardware, give it `local fix · hw` and
-  open a draft PR for it through the normal gogogo path, same as any other fix (Marvin's decision of
-  2026-10-21). He reviews the draft before it goes ready.
+- Every issue that describes a bug with enough detail to follow gets an issue session, see "Issue
+  sessions". Reading the code tells you where to look, it does not show the bug. The session reproduces
+  it, and when the bug is confirmed and the fix is small it opens a draft PR. You never fix in this
+  thread.
 
 ## Existing issues that have been updated
 
-Do not run a full triage on issues that were triaged before. Only triage an existing issue again when it
-flips from not enough info to enough info to reproduce. Otherwise take the new comments into account when
-you suggest a reply to the user.
+Do not run a full triage on issues that were triaged before. Take the new comments into account when you
+suggest a reply to the user.
+
+New evidence from the reporter starts an issue session again: logs or steps that were missing, a "still
+broken" after a fix, a retest, or an answer that makes an issue with not enough info reproducible. The
+session gets the previous report (`~/.claude-teamB/routine-reports/repros/<repo>-<n>.md`) and the new
+comments as input. A comment that only says thanks, adds a me-too or asks when the release ships does
+not.
 
 ## Possible issue states (the card's `col`)
 
@@ -120,9 +116,9 @@ Per issue, the outcome is one of these. The key is the card's `col`.
 |---|---|---|
 | `info` | Not enough info | Stop early with a draft reply asking for what is missing |
 | `user` | User or config error | Stop early with a draft reply explaining the setup |
-| `norepro` | Cannot reproduce | Works as intended on dev, or the repro was blocked |
+| `norepro` | Cannot reproduce | The reporter's steps ran on a running stack and it behaved correctly |
 | `cantfix` | Reproduced, cannot fix | The bug is real, but the fix needs a design call or is not ours |
-| `pr` | Reproduced + fixed | Draft PR open, a local fix waiting for review, or a small fix waiting for `fix <n>` |
+| `pr` | Reproduced + fixed | Our draft PR is open: in review, waiting for Marvin's merge, or held for a device test |
 | `dev` | Already fixed on dev | Fixed on dev or in someone else's open PR |
 | `merged` | Fix merged | Waiting for the reporter to confirm |
 | `catalog` | Community catalog | A held release or a report that a registry maintainer settles |
@@ -135,8 +131,8 @@ every card as the outcome and shows as a small tag.
 | lane | holds |
 |---|---|
 | Needs reply | `ask` is `reply-test`, `reply-info` or `reply-answer`: a draft waits for Marvin |
-| Needs decision | `ask` is `close-dup`, `fix`, `input`, `design`, `merge`, `nudge`, `catalog-hold` or `catalog-report` |
-| In progress | no `ask`, and a running session (`fix_thread` without `done`), our own open PR that isn't test-asked yet, or a `local fix` |
+| Needs decision | `ask` is `close-dup`, `input`, `design`, `merge`, `nudge`, `catalog-hold` or `catalog-report` |
+| In progress | no `ask`, and a running session (`fix_thread` without `done`), or our own open PR that isn't test-asked yet |
 | Waiting on teammate or release | no `ask`, and `col` is `merged` or `dev`, or `waiting_on` is `team` |
 | Waiting on reporter | everything else: we spoke last, a test or info ask is out |
 
@@ -154,8 +150,9 @@ Whenever you set an `ask`, also set these, which the attention page ranks on:
   (`["sonos_s1"]`, not `["sonos"]`).
 
 Every card whose `col` is `pr` or `cantfix` carries these three; a card without them gets them this run:
-- `repro`: `hw` when a repro session showed the bug on a running server with a real speaker, a lab player
-  or the real app, `code` when only through a failing test, a simulated device or reading the code.
+- `repro`: `hw` when a running stack showed the bug (a lab player, a bench device, a virtual player or the
+  real frontend on a running server), `code` when a failing test or the code plus the reporter's logs
+  prove it. Both count as confirmed and both allow a fix and a draft PR.
 - `fix_size`: `S` is one repo, about 30 changed lines or fewer outside tests, no new config entry and no
   release or pin bump of another package. `M` is one repo and more than that. `L` is several repos, a
   release of another package, or a design change.
@@ -163,9 +160,7 @@ Every card whose `col` is `pr` or `cantfix` carries these three; a card without 
   maintainer owns the code or has to cut a release, `contributor` the reporter or someone else offered or
   opened a PR.
 
-Small fixes. When `repro` is `hw`, `fix_size` is `S`, `fix_owner` is `ours` and the card has no fix
-session or PR of ours yet, set `ask` `fix` instead of `input`, with `effort` 2, and keep the card in `pr`.
-Marvin's only move is `fix <n>`. Every other reproduced card keeps its current ask.
+A card an issue session reported on also carries `verdict` and `confidence` from its report.
 
 Links. Keep `links` on a card current: `[{"id": "music-assistant/support#6935", "rel": "duplicate_of" |
 "blocked_by" | "related" | "fixes", "src": "model"}]`, full `owner/repo#n` ids. `blocked_by` means the card
@@ -200,46 +195,70 @@ or blocked, and what is left in the issue is the provider maintainer's turn.
   `folder`, `tag_prefix`, or the ids after a transfer), following `MAINTAINING.md` in the catalog repo.
 - Draft no `reply` unless the provider's maintainer asked us something in the issue.
 
-## Reproduction rules
+## Issue sessions
 
-A real repro takes longer than a run, so the run hands each attempt to a repro session and coordinates:
+Reproducing and fixing take longer than a run, so the run hands each issue to an issue session and
+coordinates. The session works by `~/git/dotfiles/routines/issue-triage/ISSUE.md`: it verifies the report
+against `origin/dev`, reproduces it down a ladder (the lab, a substitute device, a faked upstream, a
+local server with virtual players, a failing test), gives one verdict, and for a confirmed bug with a
+small fix opens a draft PR. You plan, check its work and talk to Marvin.
 
-- Start at most two repro sessions per run. First the issues triaged this run, then the cards with
-  `repro_try` `queued`, oldest first. An issue over the cap gets `repro_try` `queued`. Skip a card with a
-  `fix_thread` that is not `done`: a card holds one session at a time.
-- Start a session with `delegate_task`: `mode` `async`, `role` `test`, `target`
-  `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`, title `Repro: <short issue title>`.
-  The child sees none of this thread, so the task tells it to read
-  `~/git/dotfiles/routines/issue-triage/REPRO.md` first and carries the URL and title of the issue or
-  discussion and the card's summary, area, domains, checked and plan.
-- Store the session on the card as `fix_thread` with `kind` `repro`, `title`, `at`, the child thread as
+Who gets a session:
+- a new issue that describes a bug with enough detail to follow;
+- a card whose reporter added new evidence, see "Existing issues that have been updated";
+- a card with `repro_try` `queued`;
+- a card with `repro_try` `needs: <tag>` once `lab/docs/players.md` or `lab hw status` lists that
+  capability;
+- a card with `repro_try` `retry: <n>, <reason>`: the last session failed or hit an outage. Once a day,
+  three times at most, then `ask` `input` with the reason.
+
+Starting one:
+- At most three sessions run at once, follow-up sessions included: the lab has four slots and the PR
+  gates need one. Count the cards with a `fix_thread` that is not `done`. Order: issues triaged this run,
+  then new reporter evidence, then the queue, oldest first. An issue over the cap gets `repro_try`
+  `queued`. A card holds one session at a time.
+- Assign Marvin to a Music Assistant issue before its session starts, so nobody else picks it up:
+  `gh issue edit <n> -R <repo> --add-assignee MarvinSchenkel`.
+- Start it with `delegate_task`: `mode` `async`, `role` `implementation`, `target`
+  `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`,
+  title `Issue: <short issue title>`. The child sees none of this thread, so the task tells it to read
+  `~/git/dotfiles/routines/issue-triage/ISSUE.md` first and carries the URL and title of the issue or
+  discussion and the card's summary, area, domains, checked and plan. A rerun also carries the path of
+  the previous report and what changed since. Marvin's extra instructions go on top.
+- Store the session on the card as `fix_thread` with `kind` `issue`, `title`, `at`, the child thread as
   `id` and the `taskId` as `task`, and clear `repro_try`.
-- Until the session reports back, the card keeps the `col` the code gave it, with `repro` `code`, and no
-  fix work starts: no local fix diff and no fix subagent. A card whose only open question is whether the
-  bug is real carries no `ask` meanwhile, so it sits in In progress.
-- A session's completion wakes this thread with its result. Handle it like a reply. When the card's
-  `fix_thread` still carries that `task`, set `done` on it. Then record the outcome and rebuild.
-  - First save the session's final message verbatim to
-    `~/.claude-teamB/routine-reports/repros/<repo>-<n>.md` (repo without owner, like `support-6972.md`),
-    overwriting an older one. The attention page links it from the card's row.
-  - `hw`: set `repro` `hw` and add the stack and the evidence to `checked` in one or two lines. A bug
-    that showed on stable and not on dev is already fixed: the card goes to `dev`. Otherwise the rules
-    for a reproduced bug apply, "Small fixes" included.
-  - `norepro`: the steps ran on a real stack and it behaved correctly. Set `col` `norepro`, drop a
-    `local fix` badge, and draft a reply with `ask` `reply-info` that asks the reporter what differs in
-    their setup.
-  - `blocked`: no stack the session may use can show it. Keep `repro` `code` and set `repro_try`
-    `blocked: <what is missing>`, so no run tries it again. The card goes on under the code-only rule
-    in "New issues".
-  - Anything else (the session failed, was cancelled, or its message names no outcome): set `repro_try`
-    `blocked: session failed, <reason>`.
-- `repro <n>` from Marvin also clears `repro_try`.
+- Until the session reports back, the card keeps the `col` the code gave it and carries no `ask` for the
+  question whether the bug is real, so it sits in In progress.
 
-The sessions follow REPRO.md: the lab first, then a local throwaway server for frontend behaviour. They
-never use the speakers below. A bug that needs one of them comes back `blocked` with the device named,
-and Marvin can start `repro <n>` for it.
+When a session reports back, its completion wakes this thread. Handle it like a reply:
+- When the card's `fix_thread` still carries that `task`, set `done` on it.
+- Save the session's final message verbatim to `~/.claude-teamB/routine-reports/repros/<repo>-<n>.md`
+  (repo without owner, like `support-6972.md`), overwriting an older one. The attention page links it
+  from the card's row.
+- Check the evidence yourself, never take a verdict on trust: open the code refs and PRs it cites, and
+  read the diff of a PR it opened. A verdict the evidence does not carry gets one more session that names
+  what is missing; a second miss becomes a question for Marvin.
+- Record `verdict`, `confidence`, `repro` and `fix_size` on the card, add the stack and the evidence to
+  `checked` in one or two lines, and set the card by its verdict:
 
-For sessions Marvin starts, you may use the following speakers. All of them at most at 5% volume.
+| verdict | `col` | the card gets |
+|---|---|---|
+| `ALREADY_FIXED` | `dev` | the release that has it: `git merge-base --is-ancestor <sha> <latest tag>` means that release, only on `origin/dev` means the next one |
+| `FIXED_BY_OPEN_PR`, `PR_REVIEWED` | `dev` | the PR linked as `fixes`, `waiting_on` `team`, the review in `checked` |
+| `PR_OPENED` | `pr` | the PR in `prs` and linked as `fixes`, `branch` with the worktree, `pr_gate.lab` from the report; then "Review and merge path" |
+| `NEEDS_DECISION` | `cantfix` | `ask` `input` or `design`, and the session's question in `questions` |
+| `NEEDS_REPORTER_INFO` | `info` | the proposed reply as draft with `ask` `reply-info`; "Autonomous info asks" applies |
+| `NEEDS_HARDWARE_TEST` | unchanged | `repro_try` `needs: <tag>`, the rungs tried in `checked`, the device steps in `plan`, and `ask` `input`: test it yourself, ask the reporter, or park |
+| `NOT_A_BUG`, `FEATURE_REQUEST` | `user` | the proposed reply as draft with `ask` `reply-answer` |
+| `CANNOT_REPRODUCE` | `norepro` | a draft with `ask` `reply-info` that asks the reporter what differs in their setup |
+| `FTBC_CONFIRMED` | `merged` | `["ok", "Tested <MM-DD>", "tested"]`, no ask |
+| `FTBC_STILL_BROKEN` | `cantfix` | the `still broken` badge and `ask` `input` with what the session found |
+
+- A session that failed, was cancelled, names no verdict, or reports a lab or bench outage: set
+  `repro_try` `retry: <n>, <reason>`.
+
+The sessions never use the speakers below. For sessions Marvin starts with `repro <n>`, you may use the
+following speakers. All of them at most at 5% volume.
 
 At nighttime, 19:00 to 08:00:
 - Local web player, "This device"
@@ -255,14 +274,67 @@ During daytime, 08:00 to 19:00:
 When you need a streaming provider or music from the NAS, copy the data dir from `~/.musicassistant`
 into your worktree. It has configured music sources for YT Music, Apple Music, Spotify and Tidal.
 
-Stop early when:
+Stop early, without a session, when:
 - An issue does not have enough info to triage or reproduce. The outcome is a draft reply to the user.
 - An issue is a user or configuration error with no code error. The outcome is a draft reply to the user.
 
+## Review and merge path
+
+You never merge on your own and you never edit code in this thread. Every PR of ours becomes a merge row
+for Marvin once it is clean, and he answers with `merge <n>` or `merge <n> admin`.
+
+Every run, work through `own_prs` in the sync report. sync gives the facts; you read Bot-MArley's text in
+`marley.body` and `marley.comment`:
+- findings: a "**Requested changes**" list, a "Still open" line, or an unresolved thread;
+- device hold: the review is clean but it asks for a run on real hardware before merging;
+- maintainer hold: clean, with "merged by a maintainer" and no approval (AirPlay, Sonos and the like);
+- clean: "Requested changes: none", or `approved_head`.
+
+1. Review. On the first look and after every push, read the diff (`gh pr diff`) against the session's
+   report: it fixes the reported case, the test fails without the fix, the diff is minimal, it changes no
+   stored data and nothing the Usage Policy forbids. Record the head in `pr_gate.reviewed_head`.
+2. Follow-up. Findings, red CI, a red lab gate, a conflict or a branch behind dev, or a problem from your
+   own review go to a follow-up session: `delegate_task` with the same target, `role` `implementation`,
+   title `Follow-up: <pr id>`, stored as `fix_thread` with `kind` `followup`. Its task carries the PR URL,
+   the branch and worktree from the card, the findings verbatim, and these rules: check each finding
+   yourself, the bot is not always right; fix what is real, answer the rest briefly in its thread and
+   resolve the thread; merge `origin/dev`, never rebase or force-push; rerun the lab gate when code
+   changed; comment `@Bot-MArley recheck` after the push; report the new head, what changed and the lab
+   result. A finding that needs a core change in a provider PR is a scope question for Marvin, not a fix.
+3. Holds.
+   - A device hold on a provider the bench covers: the session's bench run is the device test. When its
+     comment is on the PR, the hold is answered; say so in the merge row.
+   - A device hold on a device the bench lacks: draft the DEV add-on test ask (see "Issue bookkeeping"),
+     set `ask` `reply-test` and say in `action` which PR it is for. It shows on the attention page as
+     "Can I post the test ask for PR <n>?". Never post it yourself. When the reporter confirms the fix,
+     record `tested` and go on to the merge row.
+   - A maintainer hold stays as it is and goes into the merge row.
+4. Merge row. Set `ask` `merge` with `effort` 5 when all of these hold on the head you reviewed: CI
+   green, no open thread, the bot's review on that head has no findings, the lab gate is green or
+   skipped (`dev-red` and `unreachable` do not block, but say so), and the branch has no conflict and is
+   not behind dev. `action` says in one sentence what the fix does, then the facts, then the command:
+   `merge <n>`, plus `merge <n> admin` with the bot's reason when it holds. The PR stays a draft: marking
+   it ready and asking the bot to approve are part of Marvin's merge.
+5. After `merge <n>` the card carries `merge_requested`. Each run:
+   - the head moved: clear `merge_requested` and start again at step 1;
+   - `approved_head` with green CI and no open thread:
+     `gh pr merge <pr> -R <repo> --squash --match-head-commit <sha>`. Server PRs go through the merge
+     queue;
+   - the bot answers with findings or a hold instead of an approval: clear `merge_requested` and put the
+     merge row back with its reason and the admin option;
+   - nothing yet: the approval comes from the bot's hourly pass, so wait. After three hours without a
+     review on the head, put the row back and say the bot stalled.
+6. Other repos. A frontend PR gets no approving review from the bot: after `merge <n>`, once its review
+   is clean, squash-merge as admin. A models PR merges first; its server PR waits for the nightly models
+   bump on dev (`waiting_on` `team`), then a follow-up session merges `origin/dev` into it and the path
+   continues at step 1.
+7. After the merge, sync reports it in `prs_merged_since`: do the bookkeeping below, remove the PR's
+   worktree and local branch, and clear `pr_gate` and `merge_requested`.
+
 ## Issue bookkeeping
 
-- When one of our draft PRs is approved by Bot-MArley on its head, the draft reply becomes a question asking
-  the user to verify the fix. Use Marvin's "devaddon" saved reply. The gh token cannot read saved replies,
+- When Bot-MArley holds one of our PRs for a device the bench lacks, the draft reply becomes a question
+  asking the user to verify the fix. Use Marvin's "devaddon" saved reply. The gh token cannot read saved replies,
   so copy the text from his most recent test ask comment; the canonical copy is his comment on
   support#6481. Keep the `[!NOTE]` header, keep both the HAOS and the Docker sections unless the issue
   states the install type, replace `pr-NNNN` in both places with the server PR number, leave
@@ -286,8 +358,10 @@ Stop early when:
 
 ## GitHub writes
 
-The run does the writes this spec asks for on its own: pushing fix branches, opening draft PRs,
-posting `@Bot-MArley review` and `recheck` comments, babysitting, assigning Marvin and the merged PR bookkeeping above.
+The run does the writes this spec asks for on its own: assigning Marvin and the merged PR bookkeeping
+above. Its sessions push fix branches, open draft PRs, post `@Bot-MArley review` and `recheck` comments,
+answer and resolve the bot's review threads and post a bench run on their PR. Marking a PR ready,
+`@Bot-MArley approve` and the merge happen only after Marvin's `merge <n>`.
 
 The run posts only one kind of comment on its own: an info ask, under the rules in "Autonomous info asks"
 below. Every other reply to a reporter, every discussion comment and every reply on a PR review thread is
@@ -415,27 +489,50 @@ The full board:
 - The release table from `release_table`, the design calls for Marvin and the follow-ups spotted.
 
 Badges are `[tone, label, kind]` with tone one of `bad`, `warn`, `info`, `ok`, `muted`. They are facts on the
-card (test asked, tested, still broken, booked, local fix, auto held, backport?); they never decide whether
+card (test asked, tested, still broken, booked, auto held, backport?); they never decide whether
 a card needs Marvin, `ask` does. `backport?` is muted information.
 
 No badges like "draft reply"; Marvin expects those to be there when he opens the issue. Set `action` on
 every card with an `ask`; it is the text of the highlighted pane.
 
-End the turn with a chat summary of this run's changes only. Say what changed in a few sentences. If the
-run posted info asks on its own, list them next under "Posted on your behalf", one line each with the issue,
-what was asked and the comment link. Then paste the attention build's output as it printed it: the `+`
-lines, if any, and the `attention:` line. The attention page holds the list of what needs Marvin, so the
-summary doesn't list asks. Write every issue number as a link to its card on the board,
+End the turn with a chat summary, and keep it to these parts so this thread stays an overview:
+
+1. What changed this run, in a few sentences. Nothing changed: one line.
+2. "Posted on your behalf", when the run posted info asks: one line each with the issue, what was asked
+   and the comment link.
+3. The sessions table, pasted as printed:
+
+   ```
+   python3 ~/git/dotfiles/routines/issue-triage/build.py ~/git/dotfiles/routines/state/issue-triage.json --sessions
+   ```
+
+4. "Waiting on you", on the first run of the day and whenever the set of asks or questions changed since
+   it was last shown (keep the shown ids and the date in `waiting_shown`). One line per card with an
+   `ask` and per entry in `questions`, grouped by kind in the board's order, each with the command that
+   settles it:
+   - Merge: `merge <n>`, and `merge <n> admin` with the bot's reason when it holds
+   - Test ask: `reply <n>`, phrased as "Can I post the test ask for PR <pr>?"
+   - Replies: `reply <n>` or `edit <n> <what to change>`
+   - Input and design calls: the options in a few words, answered in plain text or with `fix <n>`,
+     `retry <n>`, `discuss <n>`
+   - Questions: `answer <qid> <option>`
+   The same items are on the attention page, and an answer in either place settles both.
+5. The attention build's output as it printed it: the `+` lines, if any, and the `attention:` line.
+
+Write every issue number as a link to its card on the board,
 filtered and opened: `[#6823](http://127.0.0.1:8765/issue-triage.html?q=6823#c-6823)`; a core card uses
 `?q=<n>#c-core-<n>`.
+
+A turn that only handles a session's result ends with one line: the issue, the verdict and the PR link,
+plus the "Waiting on you" line of that card when it now has an `ask`.
 
 ## Replies
 
 Every session launched from this thread or the board (fix, repro, discussion) runs on Marvin's main Claude
 account: pass `modelSelection` `{"instanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}` to
-`t3_thread_launch`. Never let it inherit this routine's `claudeAgent_claude_2` instance. The repro
-sessions a run starts on its own use `delegate_task` with the same account and model, see "Reproduction
-rules".
+`t3_thread_launch`. Never let it inherit this routine's `claudeAgent_claude_2` instance or its model. The
+issue and follow-up sessions a run starts on its own use `delegate_task` with the same account and
+model, see "Issue sessions".
 
 Marvin acts on cards by replying in this thread. Handle the reply right away, outside the scheduled run.
 The attention thread forwards the commands Marvin gives there to this thread as plain messages in the same
@@ -472,13 +569,23 @@ that repo.
   card's summary, area, fix, checked, plan and newest notes, the PRs, the branch and worktree named on the
   card, and the card's `diff` in a fenced block when it has one. Tell it the diff is from triage time and
   the branch is the source of truth. Store the launched thread in `fix_thread` with `at` (local
-  `YYYY-MM-DD HH:MM`, like `since`), clear a `fix` ask, and link the thread in your reply as
+  `YYYY-MM-DD HH:MM`, like `since`), clear an `input` ask that was about starting the fix, and link the thread in your reply as
   `[Fix: <title>](t3-thread://v1/<threadId>)`.
 - `repro <n>` and `discuss <n>` (each with optional extra instructions): start a repro or a discussion
   session the same way as `fix`, with title `Repro: <short title>` or `Discuss: <short title>` and the same
   card context. A repro session tries to reproduce first and asks Marvin before it fixes anything; a
   discussion session changes no code and posts nothing. Store it in `fix_thread` with `kind`; set `done`
   when the session reports back.
+- `retry <n>` or `retry <n> <extra instructions>`: start an issue session for the card now, also over the
+  cap and also when `repro_try` says `needs:` or the retries ran out. Clear `repro_try`.
+- `merge <n>`: Marvin's go for the card's merge row. For each open PR of ours on the card (models first,
+  then server, then frontend): check that the head is still `pr_gate.reviewed_head`, CI is green and no
+  thread is open; if not, say what moved and do nothing. Then `gh pr ready <pr> -R <repo>`, comment
+  `@Bot-MArley approve` on it, set `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}`
+  and clear the `merge` ask. The merge itself follows in "Review and merge path", step 5.
+- `merge <n> admin`: the same checks, then post one comment on the PR with the evidence (the lab gate
+  run, the bench run or the reporter's confirmation, and why the bot's hold does not apply), mark it
+  ready and merge with `gh pr merge <pr> -R <repo> --squash --admin --match-head-commit <sha>`.
 - `clear <n> [reason]`, `block <n> [reason]` on a `catalog-hold` card and `change <n> [what]` on a
   `catalog-report` card: prepare the listing change in a worktree of
   `~/git/music-assistant/community-catalog` (clone it once) on a branch off `origin/main`, with the
@@ -507,10 +614,12 @@ the side panel, so the Post button carries the new draft; otherwise the next run
 the attention build as the last step of every handled reply (after a forwarded command add `--handled`, which clears its "sent" marker on the attention page) and answer with one
 confirmation line, the link to what was posted and the build's output.
 
-Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
-`questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
-sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and say in the chat
-summary that it waits on the attention page. On a forwarded `answered <qid>: <answer>`, act on the answer,
+Questions: never open a question dialog in this thread and never end a turn on a bare question in chat.
+A pending dialog holds every later run and every session result. Put the question in the state file's
+top-level `questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
+sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and list it under
+"Waiting on you" in the chat summary. On `answer <qid> <answer>` from Marvin here, or a forwarded
+`answered <qid>: <answer>`, act on the answer,
 remove that question and run the attention build with `--source issue-triage --handled`.
 
 ## State file shape
@@ -537,10 +646,12 @@ board embedded, so earlier run notes still match.
       "gh": { "login": "davidfi01", "team": false, "at": "2026-10-21T02:08:04Z", "pr_open": false, "pr_draft": false },
       "summary": "",
       "action": "one or two sentences for the attention pane",
-      "ask": "reply-test | reply-info | reply-answer | close-dup | fix | input | design | merge | nudge | catalog-hold | catalog-report",
+      "ask": "reply-test | reply-info | reply-answer | close-dup | input | design | merge | nudge | catalog-hold | catalog-report",
+      "verdict": "PR_OPENED",
+      "confidence": "certain | likely | unsure",
       "effort": 10,
       "repro": "hw | code",
-      "repro_try": "queued | blocked: <what is missing>",
+      "repro_try": "queued | needs: <capability tag> | retry: <n>, <reason>",
       "fix_size": "S | M | L",
       "fix_owner": "ours | other | contributor",
       "regression": false,
@@ -556,7 +667,9 @@ board embedded, so earlier run notes still match.
       "diff": "",
       "bookkeeping": [{ "id": "6836-milestone", "text": "", "labels": ["Fix to be Confirmed"], "milestone": "2.10.8" }],
       "review_replies": [{ "repo": "music-assistant/server", "pr": 7131, "comment_id": 0, "thread_id": "PRRT_...", "body": "" }],
-      "fix_thread": { "id": "<threadId>", "title": "Fix: ...", "kind": "fix", "at": "2026-10-21 09:15", "done": false },
+      "fix_thread": { "id": "<threadId>", "task": "<taskId>", "title": "Issue: ...", "kind": "issue | followup | fix | repro | discuss", "at": "2026-10-21 09:15", "done": false },
+      "pr_gate": { "reviewed_head": "<sha>", "lab": { "result": "green | red | skipped | dev-red | unreachable", "run": "<run id>", "head": "<sha>" } },
+      "merge_requested": { "mode": "marley | admin", "head": "<sha>", "at": "<UTC ISO>" },
       "waiting_on": "team",
       "milestone": "2.10.8",
       "sync": { "written by sync.py each run, read only": true },
@@ -570,12 +683,16 @@ board embedded, so earlier run notes still match.
   "auto_post": { "enabled": true },
   "release_table": { "2.10.8": [{ "n": 6833, "title": "", "prs": ["server#7131"], "on_stable": true }] },
   "actions_applied_at": "2026-10-21T09:12:00Z",
+  "waiting_shown": { "date": "2026-10-21", "ids": ["support#6836", "q:<qid>"] },
   "gone": "Closed and dropped issues with dates and reasons, never shown on the board."
 }
 ```
 
-- `repo` defaults to `music-assistant/support`; `discussion`, `bookkeeping`, `review_replies` and
-  `fix_thread` are optional.
+- `repo` defaults to `music-assistant/support`; `discussion`, `bookkeeping`, `review_replies`,
+  `fix_thread`, `pr_gate` and `merge_requested` are optional.
+- `sync.own_prs` holds the facts of our open fix PRs (head, draft, CI, threads, merge state, Bot-MArley's
+  review on the head). A card from before this spec may still say `repro_try` `blocked: ...`, `ask` `fix`
+  or carry a `local fix` badge: give it an issue session, oldest first, and drop the old value.
 - `gh` is refreshed every run from the issue's last comment: `team` is true when Marvin or a teammate wrote
   it, `pr_open` and `pr_draft` describe the issue's linked PR.
 - `notes` are oldest first; prefix each with the run time.

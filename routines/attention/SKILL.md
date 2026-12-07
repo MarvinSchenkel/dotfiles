@@ -40,7 +40,7 @@ python3 ~/git/dotfiles/routines/attention/build.py --rows
 ```
 
 - `id` is the short id Marvin types: `server#7498`, `support#6731`, the second block of an advisory
-  id, `lab:<test>`, `log:<fingerprint>`, `release:2.10.10`, `batch:approve`, `batch:fix`, `batch:fix-queue`,
+  id, `lab:<test>`, `log:<fingerprint>`, `release:2.10.10`, `batch:approve`,
   `q:<routine>:<qid>`. `full_id` is the canonical id that `attention.json` keys on. `members` lists the
   items on the row as `{"id": <short id>, "source": <source>}`, act-on item first; a row can merge several
   (an advisory and its fix PR, a PR and the issue it resolves).
@@ -52,7 +52,10 @@ python3 ~/git/dotfiles/routines/attention/build.py --rows
   one (support and server numbers overlap): popup with one option per match, naming its short id and
   title. No match: see "Forwarded commands".
 - A batch row stands for its members. A command on a batch row applies to each member and goes to each
-  member's own source. `fix batch:fix` forwards `fix <n>` per member to issue-triage.
+  member's own source. `approve batch:approve` forwards `approve <pr>` per member to pr-review.
+- `merge` on a row with an issue-triage member goes to issue-triage as `merge <issue number>` (or
+  `merge <issue number> admin`), also when Marvin names the row by its PR: the triage routine merges
+  the fix PRs of its own cards.
 
 ## Commands handled here
 
@@ -102,7 +105,7 @@ Command words per routine, from their "Replies" sections:
 | routine | words |
 |---|---|
 | pr-review | `post`, `fix`, `approve`, `chip`, `discuss`, `prompt`, `show`, `review`, `skip`, `unskip`, `render` |
-| issue-triage | `reply`, `edit`, `book`, `answer`, `fix`, `repro`, `discuss`, `clear`, `block`, `change`, `release`, `done`, `drop` |
+| issue-triage | `reply`, `edit`, `book`, `answer`, `fix`, `repro`, `retry`, `merge`, `discuss`, `clear`, `block`, `change`, `release`, `done`, `drop` |
 | security-inbox | `close`, `dismiss`, `fix`, `draft` |
 | lab-deep | `investigate`, `known` |
 | triage-ma-nightly | `fix`, `mute` |
