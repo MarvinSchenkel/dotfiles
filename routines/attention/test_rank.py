@@ -461,5 +461,7 @@ def test_own_pr_bot_marley_cleared_without_approving_is_a_merge_row() -> None:
     [row] = rank.rank([pull(pr=cleared, who_waits=None)], NOW)
     assert (row.tier, row.action, row.reason) == (
         Tier.LAND, "Merge server#90002", "CI green, Bot-MArley cleared the head without approving")
+    [held] = rank.rank([pull(pr=replace(cleared, marley_hold=True), who_waits=None)], NOW)
+    assert held.reason == "CI green, Bot-MArley holds it for a device test or a maintainer"
     for held in (cleared, facts(author=rank.ME, merge_state="BLOCKED", other_last_at=None)):
         assert rank.rank([pull(pr=replace(held, ci="pending"), who_waits=None)], NOW) == []

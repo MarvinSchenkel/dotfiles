@@ -220,11 +220,27 @@ def issue_ask(card: dict) -> Ask:
 
 
 def merge_asked(asks: list[Ask], state: dict) -> list[Ask]:
-    """Asks with each own PR an issue card's `merge` ask links marked as merge-asked, with the card's lab result."""
-    labs = {id: ((card.get("pr_gate") or {}).get("lab") or {}).get("result")
-            for card in state.get("cards", []) if card.get("ask") == "merge" for id in _own_open_prs(card)}
-    return [replace(ask, merge_asked=True, lab=labs[ask.id]) if ask.id in labs and ask.pr and ask.pr.own else ask
-            for ask in asks]
+    """Asks with the own PR in a card's merge gate marked: merge-asked with the lab result, or waiting on the bot.
+
+    A card's `merge` ask is about the PR in `pr_gate.pr`, or about every own open PR when it names none. After
+    Marvin's `merge <n>` the PR waits on Bot-MArley's approval, so it is not his turn.
+    """
+    labs, requested = {}, set()
+    for card in state.get("cards", []):
+        gate = card.get("pr_gate") or {}
+        ids = [id for id in _own_open_prs(card) if gate.get("pr") in (None, id)]
+        if card.get("merge_requested"):
+            requested.update(ids)
+        elif card.get("ask") == "merge":
+            labs.update(dict.fromkeys(ids, (gate.get("lab") or {}).get("result")))
+    out = []
+    for ask in asks:
+        if ask.pr and ask.pr.own and ask.id in requested:
+            ask = replace(ask, waiting_on="bot")
+        elif ask.pr and ask.pr.own and ask.id in labs:
+            ask = replace(ask, merge_asked=True, lab=labs[ask.id])
+        out.append(ask)
+    return out
 
 
 def issue_pr_asks(state: dict, cache: dict, covered: set[str]) -> list[Ask]:
@@ -432,7 +448,7 @@ def _pr_facts(facts: dict, needs: dict) -> PRFacts:
         other_last_at=_time((facts.get("other_last") or {}).get("at")),
         my_said_at=my_said, author_last_at=_time((facts.get("author_last") or {}).get("at")),
         question_for_me=facts.get("mention_after_mine", False) or _after(_time(needs.get("at")), my_said),
-        marley_clean_head=facts.get("marley_clean_head", False),
+        marley_clean_head=facts.get("marley_clean_head", False), marley_hold=facts.get("marley_hold", False),
     )
 
 

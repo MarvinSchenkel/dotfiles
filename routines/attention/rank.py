@@ -119,6 +119,7 @@ class PRFacts:
     author_last_at: datetime | None  # the PR author's newest comment, review, push or ready event
     question_for_me: bool  # a human @-mentioned Marvin after my_said_at
     marley_clean_head: bool = False  # Bot-MArley's review on the head approves it or requests no changes
+    marley_hold: bool = False  # Bot-MArley leaves the head to a device test or a maintainer
 
     @property
     def own(self) -> bool:
@@ -143,7 +144,7 @@ class Ask:
     last_speaker: str | None = None  # issues: login of the newest human comment
     last_activity: datetime | None = None  # newest human event by anyone
     open: bool = True
-    waiting_on: str | None = None  # reporter | team | release: not his turn
+    waiting_on: str | None = None  # reporter | team | release | bot: not his turn
     step_owner: str | None = None  # advisories: "marvin" or a login
     pr: PRFacts | None = None
     flagged: bool | None = None  # pr-review card: the routine marks it for Marvin; None without a card
@@ -371,7 +372,8 @@ def reason(row: Row, now: datetime) -> str:
             if act.merge_asked:
                 return _gate_facts(act)
             if act.pr and act.pr.merge_state == "BLOCKED":
-                return "CI green, Bot-MArley cleared the head without approving"
+                held = "holds it for a device test or a maintainer" if act.pr.marley_hold else "cleared the head without approving"
+                return f"CI green, Bot-MArley {held}"
             return "approved, CI green, clean" if act.pr else "ready to merge"
         case "flip":
             return "CI green, Bot-MArley approved the head"
@@ -683,6 +685,7 @@ def _reaches(deps: dict[str, list[str]], start: str, goal: str) -> bool:
 def _gate_facts(ask: Ask) -> str:
     """Draft or ready, CI, Bot-MArley and lab facts of a merge-asked PR."""
     pr = ask.pr
-    bot = ("Bot-MArley approved the head" if pr.marley_approved_head else "Bot-MArley clean on the head"
-           if pr.marley_clean_head else "no clean Bot-MArley review on the head")
+    bot = ("Bot-MArley approved the head" if pr.marley_approved_head
+           else "Bot-MArley holds it for a device test or a maintainer" if pr.marley_hold
+           else "Bot-MArley clean on the head" if pr.marley_clean_head else "no clean Bot-MArley review on the head")
     return f"{'draft' if pr.draft else 'ready'}, CI {pr.ci}, {bot}, lab {ask.lab or 'not run'}"

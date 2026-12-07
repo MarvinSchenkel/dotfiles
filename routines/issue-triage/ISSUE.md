@@ -80,7 +80,8 @@ code plus the reporter's logs, and whose fix is clear, small and isolated. Then:
 - A player provider fix whose device type is on the bench also runs on that bench device. Bot-MArley
   holds player provider PRs for a real-device test, and this run is that test: post its run id and result
   as a comment on the PR, with the NOTE header below.
-- Open a DRAFT PR against `dev` with the repo's template filled in fully: a user-friendly title, a short
+- Open a DRAFT PR against the branch you started from (`dev` for server, `main` for frontend and
+  models) with the repo's template filled in fully: a user-friendly title, a short
   what and why, a bullet list of changes, exactly one type box, the lab areas you ran with their result,
   and the issue as `related issue <URL>`, never "Fixes" or "Closes". A frontend PR carries before and
   after screenshots. Commit as `Marvin Schenkel <marvinschenkel@gmail.com>`, with no AI attribution.
@@ -93,7 +94,9 @@ your recommendation first.
 
 Never write anything the Usage Policy in the repo's `CLAUDE.md` forbids.
 
-An open PR already targets the issue: review it instead (does it fix the reported case, tests, style) and
+Your task names a branch and a PR of ours from an earlier session: continue there, in its worktree, and
+report `PR_OPENED` again with the new head. Someone else's open PR already targets the issue: review it
+instead (does it fix the reported case, tests, style) and
 report `PR_REVIEWED` or `FIXED_BY_OPEN_PR`. On a maintainer's branch you may push small fix-up commits
 (merge `origin/dev`, never force-push) and leave one short comment saying what you pushed.
 
@@ -110,7 +113,9 @@ report `PR_REVIEWED` or `FIXED_BY_OPEN_PR`. On a maintainer's branch you may pus
   ```
 
 - Do not touch `~/git/dotfiles` or the triage state.
-- Start no sub-agents and no other sessions, and open no question dialog.
+- Start no other sessions, and sub-agents only where the `gogogo` and `self_review` skills call for
+  them. Open no question dialog: where `gogogo` would ask Marvin or present a plan first, stop and
+  report `NEEDS_DECISION`.
 - Release every lab run you kept (`lab release <run id>`) and stop every server you started before you
   finish. Leave the worktree of an open PR in place.
 - There is no time limit, an honest ladder takes what it takes. Without a verdict after about two hours,

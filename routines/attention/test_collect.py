@@ -513,6 +513,18 @@ def test_a_merge_ask_on_an_own_draft_is_a_land_merge_row_with_both_commands(tmp_
     assert (act.tier, act.rule, act.action) == (Tier.ACT, "regression", "Merge server#90003, it resolves support#90001")
 
 
+def test_a_requested_merge_waits_on_the_bot_and_the_gate_names_one_pr(tmp_path: Path) -> None:
+    ready = pr_facts(author=ME, review_decision="REVIEW_REQUIRED", merge_state="BLOCKED", marley_clean_head=True,
+                     other_last=None)
+    requested = _merge_card(ask=None, merge_requested={"mode": "marley", "head": "h1", "at": "2026-11-10T08:00:00Z"})
+    (tmp_path / "issue-triage.json").write_text(json.dumps({"cards": [requested]}))
+    assert rank.rank(collect.collect(tmp_path, {"prs": {FIX: ready}}, {}, NOW), NOW) == []
+    other = _merge_card(pr_gate={"pr": "music-assistant/models#1", "lab": {"result": "green"}})
+    (tmp_path / "issue-triage.json").write_text(json.dumps({"cards": [other]}))
+    [ask] = [a for a in collect.collect(tmp_path, {"prs": {FIX: ready | {"draft": True}}}, {}, NOW) if a.id == FIX]
+    assert ask.merge_asked is False
+
+
 def test_a_test_ask_on_a_card_with_an_own_pr_is_an_unblock_question() -> None:
     sync = _merge_card()["sync"] | {"test_ask": None}
     asks = collect.issue_asks({"cards": [issue_card(ask="reply-test", reply="Can you test?", sync=sync)]})

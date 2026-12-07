@@ -224,13 +224,15 @@ Starting one:
   title `Issue: <short issue title>`. The child sees none of this thread, so the task tells it to read
   `~/git/dotfiles/routines/issue-triage/ISSUE.md` first and carries the URL and title of the issue or
   discussion and the card's summary, area, domains, checked and plan. A rerun also carries the path of
-  the previous report and what changed since. Marvin's extra instructions go on top.
+  the previous report, what changed since, and our open PR with its branch and worktree when the card
+  has one. Marvin's extra instructions go on top.
 - Store the session on the card as `fix_thread` with `kind` `issue`, `title`, `at`, the child thread as
   `id` and the `taskId` as `task`, and clear `repro_try`.
 - Until the session reports back, the card keeps the `col` the code gave it and carries no `ask` for the
   question whether the bug is real, so it sits in In progress.
 
-When a session reports back, its completion wakes this thread. Handle it like a reply:
+When an issue session reports back, its completion wakes this thread. Handle it like a reply. A
+follow-up session reports back differently, see "Review and merge path", step 2.
 - When the card's `fix_thread` still carries that `task`, set `done` on it.
 - Save the session's final message verbatim to `~/.claude-teamB/routine-reports/repros/<repo>-<n>.md`
   (repo without owner, like `support-6972.md`), overwriting an older one. The attention page links it
@@ -285,14 +287,18 @@ for Marvin once it is clean, and he answers with `merge <n>` or `merge <n> admin
 
 Every run, work through `own_prs` in the sync report. sync gives the facts; you read Bot-MArley's text in
 `marley.body` and `marley.comment`:
-- findings: a "**Requested changes**" list, a "Still open" line, or an unresolved thread;
+- findings: `marley.findings` is true (a "**Requested changes**" list or a "Still open" line anywhere
+  in the review; `body` is cut at 600 characters, read the review on GitHub for the list), or a thread
+  is unresolved;
 - device hold: the review is clean but it asks for a run on real hardware before merging;
 - maintainer hold: clean, with "merged by a maintainer" and no approval (AirPlay, Sonos and the like);
 - clean: "Requested changes: none", or `approved_head`.
 
 1. Review. On the first look and after every push, read the diff (`gh pr diff`) against the session's
    report: it fixes the reported case, the test fails without the fix, the diff is minimal, it changes no
-   stored data and nothing the Usage Policy forbids. Record the head in `pr_gate.reviewed_head`.
+   stored data and nothing the Usage Policy forbids. Record the PR in `pr_gate.pr` and the head in
+   `pr_gate.reviewed_head`. The gate holds one PR at a time: on a card with several, a models PR goes
+   first, then server, then frontend, each through steps 1 to 5 before the next.
 2. Follow-up. Findings, red CI, a red lab gate, a conflict or a branch behind dev, or a problem from your
    own review go to a follow-up session: `delegate_task` with the same target, `role` `implementation`,
    title `Follow-up: <pr id>`, stored as `fix_thread` with `kind` `followup`. Its task carries the PR URL,
@@ -301,6 +307,9 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
    resolve the thread; merge `origin/dev`, never rebase or force-push; rerun the lab gate when code
    changed; comment `@Bot-MArley recheck` after the push; report the new head, what changed and the lab
    result. A finding that needs a core change in a provider PR is a scope question for Marvin, not a fix.
+   When it reports back, set `done` on the card's `fix_thread`, keep the card's verdict and its report
+   file as they are, add one line to `notes`, and start again at step 1 on the new head. A follow-up
+   that failed or reports no new head gets one more try; after that, `ask` `input` with what blocks.
 3. Holds.
    - A device hold on a provider the bench covers: the session's bench run is the device test. When its
      comment is on the PR, the hold is answered; say so in the merge row.
@@ -320,14 +329,16 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
    - `approved_head` with green CI and no open thread:
      `gh pr merge <pr> -R <repo> --squash --match-head-commit <sha>`. Server PRs go through the merge
      queue;
-   - the bot answers with findings or a hold instead of an approval: clear `merge_requested` and put the
-     merge row back with its reason and the admin option;
+   - the bot answers with findings: clear `merge_requested` and go to step 2, a finding is never
+     merged over;
+   - the bot answers with a hold instead of an approval: clear `merge_requested` and put the merge row
+     back with its reason and the admin option;
    - nothing yet: the approval comes from the bot's hourly pass, so wait. After three hours without a
      review on the head, put the row back and say the bot stalled.
 6. Other repos. A frontend PR gets no approving review from the bot: after `merge <n>`, once its review
-   is clean, squash-merge as admin. A models PR merges first; its server PR waits for the nightly models
-   bump on dev (`waiting_on` `team`), then a follow-up session merges `origin/dev` into it and the path
-   continues at step 1.
+   is clean, squash-merge as admin. After a models PR merged, the card's server PR waits for the nightly
+   models bump on dev (`waiting_on` `team`); then a follow-up session merges `origin/dev` into it and it
+   enters the gate at step 1.
 7. After the merge, sync reports it in `prs_merged_since`: do the bookkeeping below, remove the PR's
    worktree and local branch, and clear `pr_gate` and `merge_requested`.
 
@@ -364,8 +375,8 @@ answer and resolve the bot's review threads and post a bench run on their PR. Ma
 `@Bot-MArley approve` and the merge happen only after Marvin's `merge <n>`.
 
 The run posts only one kind of comment on its own: an info ask, under the rules in "Autonomous info asks"
-below. Every other reply to a reporter, every discussion comment and every reply on a PR review thread is
-drafted on the card and only goes out when Marvin posts it from the board or answers in this thread with
+below. Every other reply to a reporter, every discussion comment and every reply to a person on a PR
+review thread is drafted on the card and only goes out when Marvin posts it from the board or answers in this thread with
 one of the replies below. Every comment starts with:
 
 ```
@@ -510,12 +521,14 @@ End the turn with a chat summary, and keep it to these parts so this thread stay
    it was last shown (keep the shown ids and the date in `waiting_shown`). One line per card with an
    `ask` and per entry in `questions`, grouped by kind in the board's order, each with the command that
    settles it:
-   - Merge: `merge <n>`, and `merge <n> admin` with the bot's reason when it holds
+   - Merge: `merge <n>`, and `merge <n> admin` with the bot's reason when it holds; a `merge` ask
+     without an open PR of ours waits on a release or a pin, so name that instead of a command
    - Test ask: `reply <n>`, phrased as "Can I post the test ask for PR <pr>?"
    - Replies: `reply <n>` or `edit <n> <what to change>`
    - Input and design calls: the options in a few words, answered in plain text or with `fix <n>`,
      `retry <n>`, `discuss <n>`
-   - Questions: `answer <qid> <option>`
+   - Questions: `answer <qid> <option>`; a `<qid>` is a slug and never a number, `answer <number>`
+     stays the review replies of that PR
    The same items are on the attention page, and an answer in either place settles both.
 5. The attention build's output as it printed it: the `+` lines, if any, and the `attention:` line.
 
@@ -578,11 +591,12 @@ that repo.
   when the session reports back.
 - `retry <n>` or `retry <n> <extra instructions>`: start an issue session for the card now, also over the
   cap and also when `repro_try` says `needs:` or the retries ran out. Clear `repro_try`.
-- `merge <n>`: Marvin's go for the card's merge row. For each open PR of ours on the card (models first,
-  then server, then frontend): check that the head is still `pr_gate.reviewed_head`, CI is green and no
-  thread is open; if not, say what moved and do nothing. Then `gh pr ready <pr> -R <repo>`, comment
-  `@Bot-MArley approve` on it, set `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}`
-  and clear the `merge` ask. The merge itself follows in "Review and merge path", step 5.
+- `merge <n>`: Marvin's go for the card's merge row, which is about the PR in `pr_gate.pr`. Check that
+  its head is still `pr_gate.reviewed_head`, CI is green and no thread is open; if not, say what moved
+  and do nothing. Then `gh pr ready <pr> -R <repo>`, comment `@Bot-MArley approve` on it, set
+  `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}` and clear the `merge` ask. The
+  merge itself follows in "Review and merge path", step 5. On a card whose `merge` ask has no open PR of
+  ours (a merged library PR that waits for its release and pin), say what it waits for and do nothing.
 - `merge <n> admin`: the same checks, then post one comment on the PR with the evidence (the lab gate
   run, the bench run or the reporter's confirmation, and why the bot's hold does not apply), mark it
   ready and merge with `gh pr merge <pr> -R <repo> --squash --admin --match-head-commit <sha>`.
@@ -668,7 +682,7 @@ board embedded, so earlier run notes still match.
       "bookkeeping": [{ "id": "6836-milestone", "text": "", "labels": ["Fix to be Confirmed"], "milestone": "2.10.8" }],
       "review_replies": [{ "repo": "music-assistant/server", "pr": 7131, "comment_id": 0, "thread_id": "PRRT_...", "body": "" }],
       "fix_thread": { "id": "<threadId>", "task": "<taskId>", "title": "Issue: ...", "kind": "issue | followup | fix | repro | discuss", "at": "2026-10-21 09:15", "done": false },
-      "pr_gate": { "reviewed_head": "<sha>", "lab": { "result": "green | red | skipped | dev-red | unreachable", "run": "<run id>", "head": "<sha>" } },
+      "pr_gate": { "pr": "music-assistant/server#7131", "reviewed_head": "<sha>", "lab": { "result": "green | red | skipped | dev-red | unreachable", "run": "<run id>", "head": "<sha>" } },
       "merge_requested": { "mode": "marley | admin", "head": "<sha>", "at": "<UTC ISO>" },
       "waiting_on": "team",
       "milestone": "2.10.8",

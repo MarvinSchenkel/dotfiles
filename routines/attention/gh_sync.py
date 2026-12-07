@@ -51,6 +51,8 @@ PICK = re.compile(r"\(#(\d+)\)")
 # Bot-MArley's clean review on a PR it does not approve itself, and the markers of one with findings.
 MARLEY_CLEAN = re.compile(r"looks good|no (?:new )?(?:requested changes|changes requested)|requested changes\W*none", re.I)
 MARLEY_FINDINGS = re.compile(r"\*\*Requested changes:?\*\*:?\s*\n\s*(?:\d+\.|[-*])\s|Still open")
+# Bot-MArley leaves hardware and maintainer-only changes to a person, in the review or in a comment after it.
+MARLEY_HOLD = re.compile(r"real (?:hardware|device)|merged by a maintainer", re.I)
 
 ACTOR = "login __typename"
 PR_FIELDS = f"""
@@ -353,11 +355,15 @@ def _marley(node: dict, commit: dict) -> dict:
     comments = [i for i in node["timelineItems"]["nodes"] if i["__typename"] == "IssueComment"
                 and _login(i.get("author")) == MARLEY and i["createdAt"] > pushed]
     state = on_head["state"] if on_head else None
+    comment = (comments[-1].get("body") or "") if comments else None
+    findings = bool(MARLEY_FINDINGS.search(body))
     return {
-        "marley": {"state": state, "approved_head": state == "APPROVED", "body": body[:MARLEY_TEXT],
-                   "comment": (comments[-1].get("body") or "")[:MARLEY_TEXT] if comments else None},
+        # The texts are cut, so findings is judged on the whole review.
+        "marley": {"state": state, "approved_head": state == "APPROVED", "findings": findings,
+                   "body": body[:MARLEY_TEXT], "comment": comment[:MARLEY_TEXT] if comment is not None else None},
         "marley_clean_head": state == "APPROVED" or (
-            state == "COMMENTED" and bool(MARLEY_CLEAN.search(body)) and not MARLEY_FINDINGS.search(body)),
+            state == "COMMENTED" and bool(MARLEY_CLEAN.search(body)) and not findings),
+        "marley_hold": state != "APPROVED" and bool(MARLEY_HOLD.search(f"{body}\n{comment or ''}")),
     }
 
 

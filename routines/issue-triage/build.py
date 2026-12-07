@@ -369,16 +369,17 @@ def stage(c: dict) -> tuple[str, datetime | None] | None:
     """In-flight stage of a card and since when it is in it, or None when nothing is in flight."""
     thread = c.get("fix_thread") or {}
     if thread and not thread.get("done") and (thread.get("kind") or "fix") in SESSION_KINDS:
-        return SESSION_KINDS[thread.get("kind") or "fix"], _local_time(thread.get("at"))
+        return SESSION_KINDS[thread.get("kind") or "fix"], _time(thread.get("at"))
     if c.get("merge_requested"):
-        return "merging", _utc_time(c["merge_requested"].get("at"))
-    if c.get("ask") == "merge":
-        return "waits on your merge", None
+        return "merging", _time(c["merge_requested"].get("at"))
     own = (c.get("sync") or {}).get("own_prs") or []
+    # A merge ask without a PR of ours waits on a release or a pin bump, which is no session.
+    if c.get("ask") == "merge" and (own or _own_pr_open(c)):
+        return "waits on your merge", None
     if c.get("ask") == "reply-test" and (own or _own_pr_open(c)):
         return "held: test ask", None
     if own:
-        return ("bot review" if own[0]["ci"] == "green" else "CI"), _utc_time(own[0].get("pushed_at"))
+        return ("bot review" if own[0]["ci"] == "green" else "CI"), _time(own[0].get("pushed_at"))
     return None
 
 
@@ -506,8 +507,6 @@ def _tags(c: dict, col_name: str) -> str:
     tags = [("", col_name)]
     if c["col"] == "pr" and _gh(c, "pr_open"):
         tags.append(("ok", "draft PR" if _gh(c, "pr_draft") else "PR open"))
-        if not _test_asked(c) and not any(_kind(b) == "tested" for b in c["badges"]):
-            tags.append(("", "no test ask"))
     tags += [(KEEP_TONE.get(_kind(b), b[0]), _kind(b)) for b in c["badges"] if _kind(b) in KEEP]
     return "".join(_badge(t, x) for t, x in tags)
 
@@ -778,14 +777,12 @@ def _age(delta: timedelta) -> str:
     return f"{minutes // 1440}d {minutes % 1440 // 60}h"
 
 
-def _local_time(value: str | None) -> datetime | None:
-    """Aware datetime of a local 'YYYY-MM-DD HH:MM' stamp."""
-    return datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=LOCAL) if value else None
-
-
-def _utc_time(value: str | None) -> datetime | None:
-    """Aware datetime of an ISO time."""
-    return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
+def _time(value: str | None) -> datetime | None:
+    """Aware datetime of an ISO time or a local stamp; a time without an offset is local."""
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=LOCAL)
 
 
 if __name__ == "__main__":

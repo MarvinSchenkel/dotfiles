@@ -115,9 +115,19 @@ def test_marley_facts_need_the_review_on_the_head_and_a_comment_after_the_push()
     timeline = {"nodes": [_comment("Bot-MArley", "2026-11-01T09:00:00Z", "old"),
                           _comment("Bot-MArley", "2026-11-01T11:00:00Z", "x" * 700)]}
     facts = gh_sync.pr_facts(_node(timelineItems=timeline, **_marley_review("APPROVED", "Looks good", oid="h0")))
-    assert facts["marley"] == {"state": None, "approved_head": False, "body": "", "comment": "x" * 600}
+    assert facts["marley"] == {"state": None, "approved_head": False, "findings": False, "body": "",
+                               "comment": "x" * 600}
     assert facts["marley_clean_head"] is False
     assert facts["pushed_at"] == "2026-11-01T10:00:00Z"
+
+
+def test_marley_findings_past_the_cut_and_a_hold_in_a_later_comment() -> None:
+    long = "Thanks. " + "x" * 700 + "\n\n**Requested changes**\n\n1. [PROBLEM] The marker stays set."
+    assert gh_sync.pr_facts(_node(**_marley_review("COMMENTED", long)))["marley"]["findings"] is True
+    timeline = {"nodes": [_comment("Bot-MArley", "2026-11-01T11:00:00Z", "DLNA changes need a run on real hardware first.")]}
+    held = gh_sync.pr_facts(_node(timelineItems=timeline, **_marley_review("COMMENTED", "Requested changes: none.")))
+    assert (held["marley_clean_head"], held["marley_hold"]) == (True, True)
+    assert gh_sync.pr_facts(_node(**_marley_review("COMMENTED", "Requested changes: none.")))["marley_hold"] is False
 
 
 def test_last_events_skip_bots_and_flag_a_later_mention() -> None:

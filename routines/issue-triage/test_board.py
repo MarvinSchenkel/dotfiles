@@ -31,6 +31,13 @@ def test_stage_first_match_wins() -> None:
     assert build.stage(_card(7)) == ("bot review", datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc))
     assert build.stage(red)[0] == "CI"
     assert build.stage(_card(8, sync={}, fix_thread={"id": "t8", "kind": "discuss"})) is None
+    assert build.stage(_card(9, sync={}, ask="merge")) is None  # waits on a release, not on a PR of ours
+
+
+def test_stage_reads_local_stamps_with_and_without_a_t() -> None:
+    for at in ("2026-12-07 12:30", "2026-12-07T12:30"):
+        running = _card(1, fix_thread={"id": "t1", "kind": "issue", "at": at})
+        assert build.stage(running)[1] == datetime(2026, 12, 7, 11, 30, tzinfo=timezone.utc)
 
 
 def test_sessions_markdown() -> None:
@@ -44,6 +51,6 @@ def test_sessions_markdown() -> None:
         "| [#6823](http://127.0.0.1:8765/issue-triage.html?q=6823#c-6823) | bot review | 3h 0m |  "
         "| [server#8485](https://github.com/music-assistant/server/pull/8485) |",
     ])
-    core = _card(160000, repo="home-assistant/core", ask="merge", sync={})
+    core = _card(160000, repo="home-assistant/core", ask="merge")
     assert "[core#160000](http://127.0.0.1:8765/issue-triage.html?q=160000#c-core-160000)" in build.sessions_markdown([core], NOW)
     assert build.sessions_markdown([_card(1, sync={})], NOW) == "No sessions in flight."

@@ -119,7 +119,8 @@ def test_own_pr_entry_reads_the_gate_facts() -> None:
     assert sync.own_pr_entry(_pr_node()) == {
         "repo": REPO, "n": 5, "url": f"https://github.com/{REPO}/pull/5", "head": "h1", "draft": True,
         "pushed_at": "2026-11-10T10:00:00Z", "ci": "green", "threads": 1, "merge_state": "BLOCKED",
-        "marley": {"state": "COMMENTED", "approved_head": False, "body": "Looks good to me, no requested changes.",
+        "marley": {"state": "COMMENTED", "approved_head": False, "findings": False,
+                       "body": "Looks good to me, no requested changes.",
                    "comment": "Holding: needs a run on a real device."},
     }
 
