@@ -1,6 +1,6 @@
 ---
 name: security-inbox
-description: Twice-weekly review of open security advisories and code scanning alerts on music-assistant/server, reported inline in this thread
+description: Twice-weekly review of open security advisories, code scanning alerts and base image CVEs on music-assistant/server, reported inline in this thread
 ---
 
 # Security inbox
@@ -10,10 +10,12 @@ Read `~/git/dotfiles/routines/state/security-inbox.json` first, then do the run 
 state back. The state file is gitignored on purpose so advisory details stay local: never commit it.
 
 The routine is Marvin's first line of support and secretary for security reports. It acts on every open
-security advisory and every open code scanning alert on music-assistant/server:
+security advisory and every open code scanning alert on music-assistant/server, and on every CVE in a
+binary that `Dockerfile.base` pins:
 
 - Advisories: https://github.com/music-assistant/server/security/advisories
 - Code scanning: https://github.com/music-assistant/server/security/code-scanning
+- Base image: `ghcr.io/music-assistant/base`, see "Base image"
 
 ## Inputs
 
@@ -72,7 +74,79 @@ security advisory and every open code scanning alert on music-assistant/server:
   thread per bundle. The cards sit in Not picked up until the PR exists, then in PR with fixes in draft.
 - Unsure: a card in the Unsure column with your assessment and a suggested dismiss comment, for Marvin to
   look at before it gets dismissed or fixed.
-- An alert card leaves the report when the alert is no longer open on GitHub.
+- An alert card leaves the report when the alert is no longer open on GitHub. `img-` cards follow
+  "Base image".
+
+## Base image
+
+Renovate only offers new releases of the binaries `Dockerfile.base` builds or downloads (FFmpeg,
+shairport-sync, Snapcast, go-librespot) and never says one has a CVE. FFmpeg 9.0.1 shipped for two weeks
+after its CVEs were published. This section closes that gap.
+
+- Scan the base image versions users run: the unique `BASE_IMAGE_VERSION_STABLE`, `_BETA` and `_NIGHTLY`
+  values in `.github/workflows/release.yml` on `origin/dev` and `origin/stable`. Never scan `:latest`, a
+  Renovate test build can overwrite it.
+- Per version, with Syft and Grype (`brew install syft grype` when missing; Grype refreshes its database
+  itself, and `grype db status -o json` gives the build date for `base_image.scanned.grype_db`). The SBOM
+  is pulled once and also tells which package versions the image holds:
+
+  ```
+  syft registry:ghcr.io/music-assistant/base:<version> --platform linux/amd64 -o syft-json > /tmp/sbom-<version>.json
+  grype sbom:/tmp/sbom-<version>.json --only-fixed -o json > /tmp/base-<version>.json
+  jq '[.matches[] | select(any(.artifact.locations[]; .path | startswith("/usr/local/")) or (.artifact.name | test("^snap(server|client)$")))
+      | {cve: .vulnerability.id, package: .artifact.name, version: .artifact.version, severity: .vulnerability.severity,
+         fix: .vulnerability.fix.versions, path: .artifact.locations[0].path, source: .vulnerability.dataSource}]
+      | unique_by(.package + .version + .cve)' /tmp/base-<version>.json
+  ```
+
+  The filter keeps what we pin or build: FFmpeg (the `/usr/local/lib` libraries), go-librespot's Go
+  stdlib and modules, the image's Python and pip, and the Snapcast packages. Debian packages stay out: a
+  base rebuild fixes them. A match outside these four binaries only goes in the chat summary. Trivy cannot
+  see the source-built FFmpeg and neither tool sees shairport-sync, so Renovate's monthly bump stays its
+  only signal.
+- Grype only matches FFmpeg once NVD added a version range, which can take weeks. So also read
+  https://ffmpeg.org/security.html each run: a CVE listed for a newer release on the pinned branch, or
+  for git master but not yet for the pinned release, is new too (package `ffmpeg`, pinned version).
+- Each finding is a pair `<package>@<version>/<CVE>`, for example `ffmpeg@9.0.1/CVE-2026-135736` or
+  `stdlib@go1.25.5/CVE-…`. `base_image.known` holds every pair already assessed, with its verdict and its
+  card. Only pairs not in it are new. Stable and dev can pin different versions, so each version is
+  judged on its own.
+- Assess each new pair before it reaches Marvin:
+  - Grype matches FFmpeg on NVD version ranges and does not see backports. NVD often says `< 9.1` for a
+    CVE a 9.0.x point release fixed. Find the fix commit in the NVD references or on the security page.
+    Release branches carry fixes as cherry-picks with a new SHA, so search the pinned tag's history for
+    `(cherry picked from commit <fix sha>)` or the fix's subject line, not for the SHA itself. The
+    security page also lists the CVEs each release fixed.
+  - Is the affected code built and reachable? `Dockerfile.base`'s configure flags show what FFmpeg
+    builds. MA feeds FFmpeg remote streams and user files, so a demuxer or decoder bug counts as reachable.
+  - Go stdlib and module CVEs only go away with a go-librespot release built with a newer toolchain or
+    module version. Check whether upstream has one.
+  - Python and pip CVEs go away with a base image rebuild on the newer Python patch release.
+  - Only the stable image affected while dev already has the fix: the action is the backport of dev's
+    base image to stable, not a new bump.
+- Verdicts, each recorded in `known` with the reason:
+  - `fixed` (the pinned version has the fix) or `not_built`: no card. Name it in the chat summary.
+  - `card`, `unsure` or `waiting_upstream` (the fix needs an upstream release that doesn't exist yet):
+    the pair goes on its binary's card and `known` records that card id.
+- One card per binary in `code_scanning`: `img-ffmpeg`, `img-go-librespot` (Go stdlib and modules),
+  `img-python` or `img-snapcast`, picked by the artifact path. Fields: `title` (for example "FFmpeg
+  9.0.1: 3 CVEs fixed upstream"), the highest severity in lowercase (`negligible` and `unknown` count as
+  `low`), `rule` "grype", `path` the artifact path, `url` the Dockerfile.base blob on the affected branch,
+  `checked`, the CVE ids with verdict, severity, image versions and fix version in `facts`, and in
+  `action` what to do: the release to bump to (the point release on the current branch first), a base
+  image rebuild for Python, or the backport. Column and badge follow its pairs: any `card` pair puts it in
+  `new` with `needs_attention`; else any `unsure` pair puts it in `unsure`; else it sits in `new` without
+  the badge and a status line names the upstream release it waits for. Check upstream every run and turn
+  `waiting_upstream` into `card` once the release is out.
+- Bumps are planned work, FFmpeg most of all. Never launch a fix thread for an `img-` card without
+  Marvin's `fix` reply. On that reply the card drops the badge, and it moves to `pr` once the PR exists.
+  It keeps scanning hits until the new base image reaches the `release.yml` of every channel, so don't
+  re-raise the badge for pairs already on it.
+- Prune only after every version scanned without an error: a pair whose `<package>@<version>` is in no
+  scanned image's SBOM leaves `known`, and a card left without pairs leaves the report. Skip pruning when
+  a scan failed and say so in the chat summary. `img-` cards have no GitHub alert, so the "no longer open
+  on GitHub" rule doesn't apply to them.
+- Record the scanned versions, the date and the Grype DB date in `base_image.scanned`.
 
 ## Fix threads
 
@@ -89,7 +163,13 @@ A fix thread replaces the old chip session. Call `t3_thread_launch` with:
   whether stable is affected. Keep the PR title and description neutral: no advisory id, no exploit
   detail, no reporter. Marvin decides the backport.
 
-Use `<ghsa first block>-<topic>` or `cs-<numbers>-<topic>` as the slug, for example `abcd-example-topic`.
+For an `img-` card the fix is a bump of that binary in `Dockerfile.base`: tell the thread the target
+release, the CVEs it fixes, and that the PR stays a draft until the **Build base image** workflow ran, as
+in the `prBodyNotes` of `.github/renovate.json5`. `img-python` needs no `Dockerfile.base` change: the
+PR only sets `BASE_IMAGE_VERSION_*` in `release.yml` to a fresh base image build.
+
+Use `<ghsa first block>-<topic>`, `cs-<numbers>-<topic>` or `img-<binary>-<version>` as the slug, for
+example `abcd-example-topic`.
 Store the returned thread id in the card's `fix_thread` and link it as `[title](t3-thread://v1/<threadId>)`.
 
 ## What happens without a reply
@@ -97,15 +177,15 @@ Store the returned thread id in the card's `fix_thread` and link it as `[title](
 The runtime is full access: nothing in the harness gates GitHub writes, so this list is the only gate.
 
 - Allowed in a run: reading GitHub, throwaway reproductions, dismissing code scanning false positives,
-  launching fix threads for accepted advisories and for alert bundles worth fixing, writing and committing
-  the state file.
+  launching fix threads for accepted advisories and for alert bundles worth fixing (not `img-` cards), scanning the base
+  image and recording base image verdicts, writing and committing the state file.
 - Only on Marvin's reply: any advisory write, dismissing an alert that sits in Unsure, posting comments
   anywhere, pushing branches from this thread, removing worktrees or branches.
 
 ## Cards
 
 - Cards carry over from run to run. A card leaves only when its advisory is published or closed on
-  GitHub, or its alert is no longer open. If nothing changed, the card stays as it is. One exception: an
+  GitHub, or its alert is no longer open (`img-` cards: see "Base image"). If nothing changed, the card stays as it is. One exception: an
   advisory closed as a duplicate keeps its card while it has a deadline, until its canonical advisory is
   published, because a coordinator's clock keeps running on a closed duplicate.
 - Each run puts one dated line at the top of `status`, for example "10-21: no change on GitHub", keeps the
@@ -204,7 +284,8 @@ cards that need Marvin; the attention page does that.
 
 ## Replies
 
-Ids: a full GHSA id or its first block after `GHSA-`, such as `abcd`; `cs-<n>` or `#<n>` for alerts.
+Ids: a full GHSA id or its first block after `GHSA-`, such as `abcd`; `cs-<n>` or `#<n>` for alerts;
+`img-<binary>` for base image cards.
 After any reply that changes a card, write the state, rebuild the board and refresh the side panel. The
 last step of every handled reply is the attention build with `--source security-inbox`; after a forwarded command add `--handled`, which clears its "sent" marker on the attention page.
 Paste its output in the answer.
@@ -225,6 +306,8 @@ names an advisory by its attention id, the first block after `GHSA-`, which is t
 - `dismiss cs-<n> [reason] [comment]`: reason is `false positive` by default, or `won't fix` or `used in
   tests`. The comment defaults to the card's `dismiss.comment`, trimmed to 280 characters. Run the code
   scanning PATCH from "Code scanning" and drop the card.
+- `dismiss img-<binary> [reason]`: no GitHub write. Record the card's pairs in `base_image.known` with
+  verdict `dismissed` and the reason, then drop the card.
 - `fix <id> [<id> ...]`: launch a fix thread as in "Fix threads". Several alert ids form one bundle.
   Marvin's reply is enough, even for an advisory that is still a draft on GitHub.
 - `draft <id>`: post the card's draft reply in a fenced block for copying.
@@ -274,7 +357,13 @@ names an advisory by its attention id, the first block after `GHSA-`, which is t
       "dismiss": { "reason": "false positive", "comment": "" },
       "pr": null, "fix_thread": null
     }
-  ]
+  ],
+  "base_image": {
+    "scanned": { "date": "2026-12-09", "versions": ["1.7.4"], "grype_db": "2026-12-09T06:29Z" },
+    "known": {
+      "ffmpeg@9.0.1/CVE-2026-135736": { "verdict": "fixed | not_built | dismissed | card | unsure | waiting_upstream", "reason": "", "card": "img-ffmpeg", "since": "2026-12-09" }
+    }
+  }
 }
 ```
 
