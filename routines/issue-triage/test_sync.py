@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+import pytest
+
 import sync
 
 REPO = "example/repo"
@@ -86,3 +88,57 @@ def test_only_music_assistant_issues_assigned_to_someone_else_leave_the_board() 
     assert sync._other_assignee(support, node("pierosavi", "MarvinSchenkel")) is None
     assert sync._other_assignee(support, node()) is None
     assert sync._other_assignee(core, node("arturpragacz")) is None
+
+
+def _run(at: str, conclusion: str) -> dict:
+    return {"__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": conclusion, "startedAt": at}
+
+
+def _pr_node(n: int = 5, draft: bool = True) -> dict:
+    actor = {"login": "MarvinSchenkel", "__typename": "User"}
+    bot = {"login": "Bot-MArley", "__typename": "User"}
+    commit = {"committedDate": "2026-11-10T10:00:00Z", "author": {"name": "m", "user": {"login": "MarvinSchenkel"}},
+              "committer": {"name": "m", "user": {"login": "MarvinSchenkel"}},
+              "statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": [
+                  _run("2026-11-10T10:01:00Z", "FAILURE"), _run("2026-11-10T11:00:00Z", "SUCCESS")]}}}
+    return {
+        "number": n, "state": "OPEN", "isDraft": draft, "title": "Fix", "url": f"https://github.com/{REPO}/pull/{n}",
+        "body": "", "additions": 1, "deletions": 1, "headRefOid": "h1", "baseRefName": "dev", "author": actor,
+        "repository": {"nameWithOwner": REPO, "defaultBranchRef": {"name": "dev"}}, "baseRef": None,
+        "reviewDecision": "REVIEW_REQUIRED", "mergeStateStatus": "BLOCKED", "commits": {"nodes": [{"commit": commit}]},
+        "reviewThreads": {"nodes": [{"isResolved": False}]}, "reviewRequests": {"nodes": []},
+        "latestReviews": {"nodes": [{"author": bot, "state": "COMMENTED", "submittedAt": "2026-11-10T12:00:00Z",
+                                     "body": "Looks good to me, no requested changes.", "commit": {"oid": "h1"}}]},
+        "labels": {"nodes": []}, "closingIssuesReferences": {"nodes": []},
+        "timelineItems": {"nodes": [{"__typename": "IssueComment", "author": bot, "createdAt": "2026-11-10T12:05:00Z",
+                                     "body": "Holding: needs a run on a real device."}]},
+    }
+
+
+def test_own_pr_entry_reads_the_gate_facts() -> None:
+    assert sync.own_pr_entry(_pr_node()) == {
+        "repo": REPO, "n": 5, "url": f"https://github.com/{REPO}/pull/5", "head": "h1", "draft": True,
+        "pushed_at": "2026-11-10T10:00:00Z", "ci": "green", "threads": 1, "merge_state": "BLOCKED",
+        "marley": {"state": "COMMENTED", "approved_head": False, "body": "Looks good to me, no requested changes.",
+                   "comment": "Holding: needs a run on a real device."},
+    }
+
+
+def test_attach_own_prs_fills_cards_and_the_report_from_one_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    queries = []
+
+    def graphql(query: str, errors: list[str]) -> dict:
+        queries.append(query)
+        return {"p0": {"pullRequest": _pr_node(5)}}
+
+    monkeypatch.setattr(sync, "_graphql", graphql)
+    pr = {"repo": REPO, "n": 5, "state": "OPEN", "own": True}
+    cards = [{"n": 1, "repo": "music-assistant/support", "sync": {}}, {"n": 2, "sync": {}}]
+    facts = {("music-assistant/support", 1): {"prs": [pr, {**pr, "n": 6, "own": False}]},
+             ("music-assistant/support", 2): {"prs": [pr | {"n": 7}]}}
+    errors: list[str] = []
+    report = sync.attach_own_prs(cards, facts, errors)
+    assert len(queries) == 1 and "pullRequest(number:7)" in queries[0] and "number:6" not in queries[0]
+    assert [e["n"] for e in cards[0]["sync"]["own_prs"]] == [5] and cards[1]["sync"]["own_prs"] == []
+    assert errors == [f"{REPO}#7: own PR not readable, no own_prs entry"]
+    assert [(e["n"], e["repo"], e["pr"], e["ci"]) for e in report] == [(1, "music-assistant/support", f"{REPO}#5", "green")]

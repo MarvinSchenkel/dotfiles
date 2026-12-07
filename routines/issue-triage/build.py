@@ -1,6 +1,7 @@
 """Render the issue triage board from the routine's state file.
 
 Usage: python3 build.py <state.json> --full <board.html>
+       python3 build.py <state.json> --sessions
 """
 import argparse
 import hashlib
@@ -8,12 +9,19 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from html import escape
+from zoneinfo import ZoneInfo
 
 FULL_MAX = 2_000_000
 REPLY_ROWS = 14
 REPLY_WRAP = 96
 SUPPORT = "music-assistant/support"
+BOARD_URL = "http://127.0.0.1:8765/issue-triage.html"
+LOCAL = ZoneInfo("Europe/Amsterdam")
+SESSION_KINDS = {"issue": "session running", "repro": "session running", "fix": "session running",
+                 "followup": "follow-up running"}
+STAGES = ("session running", "follow-up running", "merging", "waits on your merge", "held: test ask", "CI", "bot review")
 COL_COLOR = {
     "info": "--info",
     "user": "--muted-foreground",
@@ -31,8 +39,8 @@ KEEP_TONE = {"auto held": "warn", "still broken": "bad"}
 # Board lanes from CONTRACT.md, in order: key, name, description, colour.
 LANES = (
     ("reply", "Needs reply", "A reply to the reporter waits for you.", "--warning"),
-    ("decision", "Needs decision", "A duplicate to close, a fix to start, input, a design call, a merge, a nudge or a catalog call only you can give.", "--info"),
-    ("progress", "In progress", "A fix thread, our own open PR or a local fix is moving.", "--success"),
+    ("decision", "Needs decision", "A duplicate to close, input, a design call, a merge, a nudge or a catalog call only you can give.", "--info"),
+    ("progress", "In progress", "An issue session, a follow-up or our own open PR is moving.", "--success"),
     ("team", "Waiting on teammate or release", "Fix merged or on dev, or a teammate has the move.", "--muted-foreground"),
     ("reporter", "Waiting on reporter", "We spoke last: a test or info ask is out.", "--muted-foreground"),
 )
@@ -42,7 +50,6 @@ ASKS = (
     ("reply-info", "Info ask"),
     ("reply-answer", "Answer"),
     ("close-dup", "Close duplicate"),
-    ("fix", "Start the fix"),
     ("input", "Input"),
     ("design", "Design"),
     ("merge", "Merge and release"),
@@ -150,6 +157,7 @@ tr.ms td { font-weight: 600; background: var(--muted); }
 .lower { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
 .note { font-size: 12.5px; color: var(--muted-foreground); border-top: 1px solid var(--border); padding-top: 10px; margin: 0; }
 .note code { color: var(--foreground); }
+.sessions td:nth-child(3) { white-space: nowrap; font-family: var(--font-mono); font-size: 12.5px; }
 .hide { display: none !important; }
 @media (max-width: 1180px) { .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lower { grid-template-columns: 1fr; } }
@@ -287,10 +295,16 @@ JS = """
 def main() -> None:
     parser = argparse.ArgumentParser(description="Render the issue triage board.")
     parser.add_argument("state")
-    parser.add_argument("--full", required=True, help="write the complete board here")
+    parser.add_argument("--full", help="write the complete board here")
+    parser.add_argument("--sessions", action="store_true", help="print the in-flight sessions as a Markdown table")
     args = parser.parse_args()
+    if not (args.full or args.sessions):
+        parser.error("give --full or --sessions")
     with open(args.state) as f:
         state = json.load(f)
+    if args.sessions:
+        print(sessions_markdown(state["cards"], datetime.now(timezone.utc)))
+        return
     _write(args.full, render_full(state), FULL_MAX)
 
 
@@ -322,6 +336,7 @@ def render_full(state: dict) -> str:
         f'<p class="sub">Last run {escape(state.get("last_run") or "never")}</p></header>',
         '<div class="tools"><input id="q" type="search" placeholder="Filter by issue number, title or area" '
         'aria-label="Filter issues"><label><input type="checkbox" id="act"> Only cards that need attention</label></div>',
+        _sessions(cards, datetime.now(timezone.utc)),
         '<div class="cols">' + "".join(lanes) + "</div>",
         _release(state, {c["n"] for c in cards if _repo(c) == SUPPORT}),
         '<div class="lower"><section><h2>Design calls for you</h2><div class="tbl"><table><thead><tr><th>Issue</th>'
@@ -333,6 +348,7 @@ def render_full(state: dict) -> str:
         '<p class="note">Reply in this thread to act on a card: <code>reply &lt;n&gt;</code> posts the draft, '
         "<code>edit &lt;n&gt; &lt;what to change&gt;</code> redrafts it, <code>book &lt;n&gt;</code> applies the "
         "pending labels and milestone, <code>answer &lt;pr&gt;</code> posts the drafted review replies, "
+        "<code>merge &lt;n&gt;</code> or <code>merge &lt;n&gt; admin</code> merges the fix PR, "
         "<code>fix &lt;n&gt;</code> starts a fix thread, <code>done &lt;n&gt;</code> clears the action, "
         "<code>drop &lt;n&gt;</code> takes the card off the board.</p>",
     ]
@@ -347,6 +363,37 @@ def render_full(state: dict) -> str:
         + JS
         + "</script></body></html>"
     )
+
+
+def stage(c: dict) -> tuple[str, datetime | None] | None:
+    """In-flight stage of a card and since when it is in it, or None when nothing is in flight."""
+    thread = c.get("fix_thread") or {}
+    if thread and not thread.get("done") and (thread.get("kind") or "fix") in SESSION_KINDS:
+        return SESSION_KINDS[thread.get("kind") or "fix"], _local_time(thread.get("at"))
+    if c.get("merge_requested"):
+        return "merging", _utc_time(c["merge_requested"].get("at"))
+    if c.get("ask") == "merge":
+        return "waits on your merge", None
+    own = (c.get("sync") or {}).get("own_prs") or []
+    if c.get("ask") == "reply-test" and (own or _own_pr_open(c)):
+        return "held: test ask", None
+    if own:
+        return ("bot review" if own[0]["ci"] == "green" else "CI"), _utc_time(own[0].get("pushed_at"))
+    return None
+
+
+def sessions_markdown(cards: list[dict], now: datetime) -> str:
+    """The in-flight sessions as a GitHub-flavoured Markdown table, or one line when there are none."""
+    rows = _session_rows(cards, now)
+    if not rows:
+        return "No sessions in flight."
+    lines = ["| Issue | Stage | For | Session | PR |", "|---|---|---|---|---|"]
+    for c, name, age, thread, pr in rows:
+        issue = f"[{_ref(c)}]({BOARD_URL}?q={c['n']}#{_anchor(c)})"
+        session = f"[session]({thread})" if thread else ""
+        pr_link = f"[{pr[0]}]({pr[1]})" if pr else ""
+        lines.append(f"| {issue} | {name} | {age} | {session} | {pr_link} |")
+    return "\n".join(lines)
 
 
 def _write(path: str, html: str, limit: int) -> None:
@@ -380,7 +427,7 @@ def _lane(c: dict) -> str:
     if ask:
         return "reply" if ask.startswith("reply-") else "decision"
     thread = c.get("fix_thread")
-    if (thread and not thread.get("done")) or (_own_pr_open(c) and not _test_asked(c)) or _local_fix(c):
+    if (thread and not thread.get("done")) or (_own_pr_open(c) and not _test_asked(c)):
         return "progress"
     if c.get("waiting_on") == "reporter":
         return "reporter"
@@ -402,13 +449,6 @@ def _own_pr_open(c: dict) -> bool:
     if prs is not None:
         return any(p.get("own") and p.get("state") == "OPEN" for p in prs)
     return c["col"] == "pr" and _gh(c, "pr_open")
-
-
-def _local_fix(c: dict) -> bool:
-    """Whether a fix sits on a local branch that isn't pushed yet."""
-    if any(_kind(b).startswith("local fix") for b in c["badges"]):
-        return True
-    return c["col"] == "pr" and not _gh(c, "pr_open") and not c.get("prs")
 
 
 def _test_asked(c: dict) -> bool:
@@ -468,8 +508,6 @@ def _tags(c: dict, col_name: str) -> str:
         tags.append(("ok", "draft PR" if _gh(c, "pr_draft") else "PR open"))
         if not _test_asked(c) and not any(_kind(b) == "tested" for b in c["badges"]):
             tags.append(("", "no test ask"))
-    if _local_fix(c):
-        tags.append(("warn", "local fix"))
     tags += [(KEEP_TONE.get(_kind(b), b[0]), _kind(b)) for b in c["badges"] if _kind(b) in KEEP]
     return "".join(_badge(t, x) for t, x in tags)
 
@@ -522,6 +560,10 @@ def _card(c: dict, names: dict, lane: str) -> str:
         kv.append(("Branch", f"<code>{escape(c['branch'], quote=False)}</code>"))
     if c.get("fix_thread"):
         kv.append(("Fix thread", escape(c["fix_thread"].get("title") or c["fix_thread"].get("id", ""), quote=False)))
+    if c.get("verdict") or c.get("confidence"):
+        kv.append(("Verdict", escape(", ".join(x for x in (c.get("verdict"), c.get("confidence")) if x), quote=False)))
+    for pr in (c.get("sync") or {}).get("own_prs") or []:
+        kv.append((f"Gate {escape(_pr_label(pr))}", escape(_gate_line(c, pr), quote=False)))
     if c.get("last"):
         kv.append(("Last comment", escape(c["last"], quote=False)))
     kv.append(("First seen", escape(c.get("since", ""), quote=False)))
@@ -669,6 +711,81 @@ def _rich(text: str) -> str:
 def _bold(text: str) -> str:
     """Turn **x** into bold."""
     return BOLD.sub(r"<b>\1</b>", text)
+
+
+def _sessions(cards: list[dict], now: datetime) -> str:
+    """The Sessions strip above the lanes: one row per in-flight card."""
+    rows = _session_rows(cards, now)
+    if not rows:
+        return '<section><h2>Sessions</h2><p class="empty">No sessions in flight.</p></section>'
+    body = ""
+    for c, name, age, thread, pr in rows:
+        session = f'<a href="{escape(thread)}">session</a>' if thread else ""
+        pr_link = f'<a href="{escape(pr[1])}">{escape(pr[0])}</a>' if pr else ""
+        body += (f'<tr><td><a class="mono" href="#{_anchor(c)}" target="_self">{escape(_ref(c))}</a> '
+                 f'{escape(c["title"], quote=False)}</td><td>{escape(name)}</td><td>{age}</td>'
+                 f"<td>{session}</td><td>{pr_link}</td></tr>")
+    return ('<section class="sessions"><h2>Sessions</h2><div class="tbl"><table><thead><tr><th>Issue</th><th>Stage</th>'
+            f"<th>For</th><th>Session</th><th>PR</th></tr></thead><tbody>{body}</tbody></table></div></section>")
+
+
+def _session_rows(cards: list[dict], now: datetime) -> list[tuple]:
+    """(card, stage, time in stage, session link, (PR label, PR url)) per in-flight card, by stage then number."""
+    rows = []
+    for c in cards:
+        found = stage(c)
+        if found is None:
+            continue
+        thread_id = (c.get("fix_thread") or {}).get("id")
+        rows.append((c, found[0], _age(now - found[1]) if found[1] else "",
+                     f"t3-thread://v1/{thread_id}" if thread_id else None, _session_pr(c)))
+    return sorted(rows, key=lambda r: (STAGES.index(r[1]), r[0]["n"]))
+
+
+def _session_pr(c: dict) -> tuple[str, str] | None:
+    """Label and URL of the card's own open PR."""
+    own = (c.get("sync") or {}).get("own_prs") or []
+    if own:
+        return _pr_label(own[0]), own[0]["url"]
+    pr = next((p for p in (c.get("sync") or {}).get("pr") or [] if p.get("own") and p.get("state") == "OPEN"), None)
+    return (_pr_label(pr), f"https://github.com/{pr['repo']}/pull/{pr['n']}") if pr else None
+
+
+def _pr_label(pr: dict) -> str:
+    """Short PR reference like server#8485."""
+    return f"{pr['repo'].removeprefix('music-assistant/')}#{pr['n']}"
+
+
+def _gate_line(c: dict, pr: dict) -> str:
+    """One line of merge gate facts for an own open PR."""
+    marley = pr.get("marley") or {}
+    bot = f"bot {marley['state'].lower()} on head" if marley.get("state") else "no bot review on head"
+    lab = ((c.get("pr_gate") or {}).get("lab") or {}).get("result")
+    parts = ["draft" if pr["draft"] else "ready", f"CI {pr['ci']}", bot, f"{pr['threads']} open threads",
+             f"lab {lab}" if lab else "no lab run"]
+    if c.get("merge_requested"):
+        parts.append(f"merge requested ({c['merge_requested'].get('mode')})")
+    return ", ".join(parts)
+
+
+def _age(delta: timedelta) -> str:
+    """Compact duration like 45m, 3h 10m or 2d 4h."""
+    minutes = max(0, int(delta.total_seconds() // 60))
+    if minutes < 60:
+        return f"{minutes}m"
+    if minutes < 24 * 60:
+        return f"{minutes // 60}h {minutes % 60}m"
+    return f"{minutes // 1440}d {minutes % 1440 // 60}h"
+
+
+def _local_time(value: str | None) -> datetime | None:
+    """Aware datetime of a local 'YYYY-MM-DD HH:MM' stamp."""
+    return datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=LOCAL) if value else None
+
+
+def _utc_time(value: str | None) -> datetime | None:
+    """Aware datetime of an ISO time."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00")) if value else None
 
 
 if __name__ == "__main__":

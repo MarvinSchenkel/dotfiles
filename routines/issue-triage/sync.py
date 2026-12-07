@@ -2,7 +2,7 @@
 
 Usage: python3 sync.py <state.json> [--since <ISO>] [--report <path>] [--actions-log <path>] [--dry-run]
 
-Writes card["sync"] (impact signals included), refreshes gh, last, milestone and the test-asked badge, drops closed
+Writes card["sync"] (impact signals and own PR gate facts included), refreshes gh, last, milestone and the test-asked badge, drops closed
 cards and cards assigned to a teammate, prunes design rows and follow-ups, rebuilds release_table and emits a JSON delta report for the model.
 """
 import argparse
@@ -14,6 +14,10 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+# The PR query and its fact extraction live with the attention queue.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "attention"))
+import gh_sync  # noqa: E402
 
 MARVIN = "MarvinSchenkel"
 SUPPORT = "music-assistant/support"
@@ -146,6 +150,7 @@ def sync(state: dict, now: datetime, since: datetime, actions_log: str) -> dict:
     report["assigned_dropped"] = [_hand_off(state, c, who, now) for c, who in handed]
     report["pruned"] = _prune(state, {c["n"] for c, _ in closed + handed})
     state["release_table"] = _release_table(state, facts, stable_oids, stable_prs)
+    report["own_prs"] = attach_own_prs([c for c in state["cards"] if _key(c) in facts], facts, errors)
 
     on_board = {_key(c) for c in state["cards"]}
     report["reporter_new"] = [_new_entry(c, facts, False) for c in state["cards"] if _key(c) in facts and facts[_key(c)]["reporter_new"]]
@@ -293,6 +298,27 @@ def impact(node: dict, repo: str, codeowners: set[str], now: datetime) -> dict:
     thumbs = sum(g["reactors"]["totalCount"] for g in node.get("reactionGroups") or [] if g["content"] == "THUMBS_UP")
     channel, version = _version(node.get("body") or "")
     return {"affected": len(people) + thumbs, "idle_days": (now - last).days, "channel": channel, "version": version}
+
+
+def attach_own_prs(cards: list[dict], facts: dict, errors: list[str]) -> list[dict]:
+    """Write sync.own_prs, the merge gate facts of Marvin's open fix PRs, on each card and return them as report entries."""
+    own = {_key(c): [(p["repo"], p["n"]) for p in facts[_key(c)]["prs"] if p["own"] and p["state"] == "OPEN"]
+           for c in cards}
+    found = _fetch_own_prs(list(dict.fromkeys(k for keys in own.values() for k in keys)), errors)
+    report = []
+    for c in cards:
+        c["sync"]["own_prs"] = [found[k] for k in own[_key(c)] if k in found]
+        report += [{"n": c["n"], "repo": _key(c)[0], "pr": f"{_short(e['repo'])}#{e['n']}",
+                    **{k: v for k, v in e.items() if k not in ("repo", "n")}} for e in c["sync"]["own_prs"]]
+    return report
+
+
+def own_pr_entry(node: dict) -> dict:
+    """sync.own_prs entry of a PR node of gh_sync's PR_FIELDS shape."""
+    f = gh_sync.pr_facts(node)
+    return {"repo": node["repository"]["nameWithOwner"], "n": node["number"], "url": f["url"], "head": f["head"],
+            "draft": f["draft"], "pushed_at": f["pushed_at"], "ci": f["ci"], "threads": f["unresolved_threads"],
+            "merge_state": f["merge_state"], "marley": f["marley"]}
 
 
 def _checklist(body: str) -> dict | None:
@@ -508,6 +534,32 @@ def _fetch_pr_details(cards: list[dict], nodes: dict, pool: ThreadPoolExecutor, 
     for part in pool.map(run, batches):
         details.update({k: v for k, v in part.items() if v})
     return details
+
+
+def _fetch_own_prs(keys: list[tuple[str, int]], errors: list[str]) -> dict[tuple[str, int], dict]:
+    """Read own open PRs with gh_sync's PR query in batched, aliased GraphQL queries."""
+
+    def run(batch: list[tuple[str, int]]) -> dict:
+        parts = []
+        for i, (repo, n) in enumerate(batch):
+            owner, name = repo.split("/")
+            parts.append(f'p{i}: repository(owner:"{owner}", name:"{name}"){{ pullRequest(number:{n}){{{gh_sync.PR_FIELDS}}} }}')
+        data = _graphql("{" + "\n".join(parts) + "}", errors)
+        out = {}
+        for i, k in enumerate(batch):
+            node = (data.get(f"p{i}") or {}).get("pullRequest")
+            if node is None:
+                errors.append(f"{k[0]}#{k[1]}: own PR not readable, no own_prs entry")
+            else:
+                out[k] = own_pr_entry(node)
+        return out
+
+    batches = [keys[i:i + gh_sync.BATCH] for i in range(0, len(keys), gh_sync.BATCH)]
+    found: dict[tuple[str, int], dict] = {}
+    with ThreadPoolExecutor(WORKERS) as pool:
+        for part in pool.map(run, batches):
+            found.update(part)
+    return found
 
 
 def _server_facts(errors: list[str]) -> tuple[set[str], set[str] | None, set[int]]:
