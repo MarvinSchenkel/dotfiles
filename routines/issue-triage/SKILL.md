@@ -214,7 +214,7 @@ Who gets a session:
 
 Starting one:
 - At most three sessions run at once, follow-up sessions included: the lab has four slots and the PR
-  gates need one. Count the cards with a `fix_thread` that is not `done`. Order: issues triaged this run,
+  gates need one. Count the cards with a `fix_thread` that is not `done`, discussion sessions aside. Order: issues triaged this run,
   then new reporter evidence, then the queue, oldest first. An issue over the cap gets `repro_try`
   `queued`. A card holds one session at a time.
 - Assign Marvin to a Music Assistant issue before its session starts, so nobody else picks it up:
@@ -248,7 +248,7 @@ follow-up session reports back differently, see "Review and merge path", step 2.
 | `ALREADY_FIXED` | `dev` | the release that has it: `git merge-base --is-ancestor <sha> <latest tag>` means that release, only on `origin/dev` means the next one |
 | `FIXED_BY_OPEN_PR`, `PR_REVIEWED` | `dev` | the PR linked as `fixes`, `waiting_on` `team`, the review in `checked` |
 | `PR_OPENED` | `pr` | the PR in `prs` and linked as `fixes`, `branch` with the worktree, `pr_gate.lab` from the report; then "Review and merge path" |
-| `NEEDS_DECISION` | `cantfix` | `ask` `input` or `design`, and the session's question in `questions` |
+| `NEEDS_DECISION` | `cantfix` | `ask` `input` or `design`, with the session's question and options in `action`; no entry in `questions`, the card is the row |
 | `NEEDS_REPORTER_INFO` | `info` | the proposed reply as draft with `ask` `reply-info`; "Autonomous info asks" applies |
 | `NEEDS_HARDWARE_TEST` | unchanged | `repro_try` `needs: <tag>`, the rungs tried in `checked`, the device steps in `plan`, and `ask` `input`: test it yourself, ask the reporter, or park |
 | `NOT_A_BUG`, `FEATURE_REQUEST` | `user` | the proposed reply as draft with `ask` `reply-answer` |
@@ -391,7 +391,8 @@ whole section when `auto_post.enabled` in the state file is false.
 
 - The card is in `info` with `ask` `reply-info`, in `music-assistant/support`, not a discussion and not
   assigned to someone else. Test asks, answers, design replies, HA core issues and discussions always wait
-  for Marvin. A card with a `fix_thread` (fix, repro or discussion session) waits for that session.
+  for Marvin. A card with a `fix_thread` that is not `done` (issue, fix, repro or discussion session) waits for
+  that session.
 - The last comment sweep ran this run, the issue is open, and the reporter (or another user, not Marvin,
   a teammate or a bot) wrote the newest comment. Nothing from Marvin or a teammate since the reporter's
   last comment, and no earlier ask of ours that the reporter hasn't answered yet: never two asks in a row.
@@ -430,7 +431,7 @@ improved ask for `revise`. Weigh each verdict yourself:
 
 Held asks. Whenever a card with an `info` draft (`ask` `reply-info`) does not go out on its own, give it the
 badge `["warn", "Auto-post held: <short reason>", "auto held"]` and start its `action` with
-`Auto-post held: <reason>.` Reasons: GPT disagreement after the recheck, a `fix_thread` session on the card,
+`Auto-post held: <reason>.` Reasons: GPT disagreement after the recheck, a running `fix_thread` session on the card,
 an earlier ask of ours still unanswered, a repeat of something already asked, a discussion, an HA core issue,
 assigned to someone else, or `auto_post.enabled` false. A card without a draft, or where Marvin or a
 teammate spoke last, gets no badge: there is nothing to post. Drop the badge when the ask goes out, when the
@@ -593,13 +594,15 @@ that repo.
   cap and also when `repro_try` says `needs:` or the retries ran out. Clear `repro_try`.
 - `merge <n>`: Marvin's go for the card's merge row, which is about the PR in `pr_gate.pr`. Check that
   its head is still `pr_gate.reviewed_head`, CI is green and no thread is open; if not, say what moved
-  and do nothing. Then `gh pr ready <pr> -R <repo>`, comment `@Bot-MArley approve` on it, set
+  and do nothing. A frontend PR is marked ready and squash-merged as admin right away, since the bot
+  gives no approval there. Otherwise `gh pr ready <pr> -R <repo>`, comment `@Bot-MArley approve` on it, set
   `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}` and clear the `merge` ask. The
   merge itself follows in "Review and merge path", step 5. On a card whose `merge` ask has no open PR of
   ours (a merged library PR that waits for its release and pin), say what it waits for and do nothing.
 - `merge <n> admin`: the same checks, then post one comment on the PR with the evidence (the lab gate
   run, the bench run or the reporter's confirmation, and why the bot's hold does not apply), mark it
   ready and merge with `gh pr merge <pr> -R <repo> --squash --admin --match-head-commit <sha>`.
+  Clear the `merge` ask; the bookkeeping follows when sync reports the merge.
 - `clear <n> [reason]`, `block <n> [reason]` on a `catalog-hold` card and `change <n> [what]` on a
   `catalog-report` card: prepare the listing change in a worktree of
   `~/git/music-assistant/community-catalog` (clone it once) on a branch off `origin/main`, with the
@@ -683,7 +686,7 @@ board embedded, so earlier run notes still match.
       "review_replies": [{ "repo": "music-assistant/server", "pr": 7131, "comment_id": 0, "thread_id": "PRRT_...", "body": "" }],
       "fix_thread": { "id": "<threadId>", "task": "<taskId>", "title": "Issue: ...", "kind": "issue | followup | fix | repro | discuss", "at": "2026-10-21 09:15", "done": false },
       "pr_gate": { "pr": "music-assistant/server#7131", "reviewed_head": "<sha>", "lab": { "result": "green | red | skipped | dev-red | unreachable", "run": "<run id>", "head": "<sha>" } },
-      "merge_requested": { "mode": "marley | admin", "head": "<sha>", "at": "<UTC ISO>" },
+      "merge_requested": { "mode": "marley", "head": "<sha>", "at": "<UTC ISO>" },
       "waiting_on": "team",
       "milestone": "2.10.8",
       "sync": { "written by sync.py each run, read only": true },

@@ -85,7 +85,8 @@ code plus the reporter's logs, and whose fix is clear, small and isolated. Then:
   what and why, a bullet list of changes, exactly one type box, the lab areas you ran with their result,
   and the issue as `related issue <URL>`, never "Fixes" or "Closes". A frontend PR carries before and
   after screenshots. Commit as `Marvin Schenkel <marvinschenkel@gmail.com>`, with no AI attribution.
-- Comment `@Bot-MArley review` on the draft, then finish. Do not wait for the review.
+- Comment `@Bot-MArley review` on the draft, run the lab gate on the PR as `gogogo` describes, put its
+  result in the PR description, then finish. Do not wait for the bot's review.
 
 Stop and report `NEEDS_DECISION` instead of fixing when the fix changes stored data (config keys,
 database rows: that needs a migration decision), when it needs a design choice, a release of another
@@ -104,7 +105,7 @@ report `PR_REVIEWED` or `FIXED_BY_OPEN_PR`. On a maintainer's branch you may pus
 
 - Do not mark a PR ready, merge, label, close, or comment on a support issue or discussion. The
   coordinator does that. Your GitHub writes are: your own branch and draft PR, `@Bot-MArley review`, the
-  bench run comment, and the fix-up comment above.
+  bench run comment, and fix-up commits with their one comment on a maintainer's branch.
 - Every comment starts with:
 
   ```
@@ -136,7 +137,7 @@ shows_on: <per ref you tried, whether the bug showed: "stable 2.10.9 yes, dev no
 rungs: <per rung of the ladder: tried and what it showed, or skipped and why>
 stack: <lab run ids and refs, local server, players, bench devices or browser>
 evidence: <PRs and commits (sha), code refs (path:line on origin/dev), log lines, test and A/B results>
-pr: <URL, head sha, worktree path, lab gate areas and result, bench run id>
+pr: <URL, head sha, worktree path, lab gate areas, result and run id, bench run id>
 fix_size: S | M | L
 needs: <NEEDS_HARDWARE_TEST only: the capability tag and the exact device steps>
 question: <NEEDS_DECISION only: the question, 2 to 3 options, recommendation first>

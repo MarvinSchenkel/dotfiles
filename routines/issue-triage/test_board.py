@@ -28,6 +28,7 @@ def test_stage_first_match_wins() -> None:
     assert build.stage(merging) == ("merging", datetime(2026, 12, 7, 11, 0, tzinfo=timezone.utc))
     assert build.stage(_card(4, ask="merge")) == ("waits on your merge", None)
     assert build.stage(held) == ("held: test ask", None)
+    assert build.stage(_card(10, badges=[["info", "Test asked 12-07", "test asked"]])) == ("held: test ask", None)
     assert build.stage(_card(7)) == ("bot review", datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc))
     assert build.stage(red)[0] == "CI"
     assert build.stage(_card(8, sync={}, fix_thread={"id": "t8", "kind": "discuss"})) is None

@@ -330,8 +330,9 @@ def _ci(rollup: dict | None) -> str:
     if not contexts:
         return CI.get((rollup or {}).get("state"), "none")
     newest: dict[str, dict] = {}
-    # A queued run has no start time yet and is the newest of its name.
-    for c in sorted(contexts, key=lambda c: c.get("startedAt") or c.get("createdAt") or "~"):
+    # A run that has not started yet is the newest of its name; one cancelled before it started is the oldest.
+    for c in sorted(contexts, key=lambda c: c.get("startedAt") or c.get("createdAt")
+                    or ("" if c.get("status") == "COMPLETED" else "~")):
         newest[c.get("name") or c.get("context")] = c
     results = {_check_result(c) for c in newest.values()}
     return "red" if "red" in results else "pending" if "pending" in results else "green"

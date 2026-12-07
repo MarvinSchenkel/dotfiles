@@ -376,7 +376,7 @@ def stage(c: dict) -> tuple[str, datetime | None] | None:
     # A merge ask without a PR of ours waits on a release or a pin bump, which is no session.
     if c.get("ask") == "merge" and (own or _own_pr_open(c)):
         return "waits on your merge", None
-    if c.get("ask") == "reply-test" and (own or _own_pr_open(c)):
+    if (c.get("ask") == "reply-test" or _test_asked(c)) and (own or _own_pr_open(c)):
         return "held: test ask", None
     if own:
         return ("bot review" if own[0]["ci"] == "green" else "CI"), _time(own[0].get("pushed_at"))
@@ -428,7 +428,7 @@ def _lane(c: dict) -> str:
     if ask:
         return "reply" if ask.startswith("reply-") else "decision"
     thread = c.get("fix_thread")
-    if (thread and not thread.get("done")) or (_own_pr_open(c) and not _test_asked(c)):
+    if (thread and not thread.get("done")) or c.get("merge_requested") or (_own_pr_open(c) and not _test_asked(c)):
         return "progress"
     if c.get("waiting_on") == "reporter":
         return "reporter"
