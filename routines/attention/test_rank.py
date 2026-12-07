@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -278,18 +279,8 @@ def test_act_entry_conditions(ask: rank.Ask, expected: Tier) -> None:
     assert rank.tier([ask], NOW)[0] is expected
 
 
-def test_fix_ask_is_unblock_when_marvin_spoke_last_and_nobody_waits() -> None:
-    [row] = rank.rank([issue(action="fix", last_speaker=rank.ME, who_waits=None, waiting_since=None)], NOW)
-    assert (row.tier, row.action, row.effort, row.reason) == (
-        Tier.UNBLOCK, "Start the fix for support#90001", 2, "reproduced on hardware, small fix")
 
 
-def test_stable_regression_with_a_fix_ask_stays_in_act_and_out_of_the_batch() -> None:
-    asks = [issue(f"music-assistant/support#9004{n}", "fix") for n in range(3)]
-    asks.append(issue(action="fix", regression_stable=True))
-    rows = rows_by_id(asks)
-    assert (rows[ISSUE].tier, rows[ISSUE].rule) == (Tier.ACT, "regression")
-    assert ISSUE not in {m.id for m in rows["batch:fix"].members}
 
 
 # order
@@ -464,17 +455,11 @@ def test_reason_names_the_rule_that_fired() -> None:
     assert rows[ISSUE].reason == "due 11-16"
 
 
-def test_fix_asks_beyond_the_daily_cap_wait_in_keep_warm() -> None:
-    def fix(n: int, **kw: object) -> rank.Ask:
-        return issue(f"music-assistant/support#9006{n}", "fix", **kw)
-
-    asks = [fix(0, waiting_since=ago(1)), fix(1, waiting_since=ago(9)), fix(2, waiting_since=ago(5)),
-            fix(3, waiting_since=ago(2), impact_high=True), fix(4, waiting_since=ago(3))]
-    rows = {row.id: row for row in rank.rank(asks, NOW, fixes_started_today=1)}
-    offered, queued = rows["batch:fix"], rows["batch:fix-queue"]
-    assert (offered.tier, offered.action, offered.reason) == (
-        Tier.UNBLOCK, "Start 2 small fixes", "reproduced on hardware, small fix")
-    assert [m.id[-1] for m in offered.members] == ["3", "1"]
-    assert (queued.tier, queued.action) == (Tier.KEEP_WARM, "3 more small fixes wait their turn")
-    assert sorted(m.id[-1] for m in queued.members) == ["0", "2", "4"]
-    assert len(rows) == 2
+def test_own_pr_bot_marley_cleared_without_approving_is_a_merge_row() -> None:
+    cleared = facts(author=rank.ME, review_decision="REVIEW_REQUIRED", merge_state="BLOCKED", marley_clean_head=True,
+                    other_last_at=None)
+    [row] = rank.rank([pull(pr=cleared, who_waits=None)], NOW)
+    assert (row.tier, row.action, row.reason) == (
+        Tier.LAND, "Merge server#90002", "CI green, Bot-MArley cleared the head without approving")
+    for held in (cleared, facts(author=rank.ME, merge_state="BLOCKED", other_last_at=None)):
+        assert rank.rank([pull(pr=replace(held, ci="pending"), who_waits=None)], NOW) == []

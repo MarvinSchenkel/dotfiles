@@ -27,7 +27,6 @@ DUPLICATE_ASK = "close-dup"  # issue ask to close the card as a duplicate of the
 ISSUE_ACTIONS = {"reply-test": "reply", "reply-info": "reply", "reply-answer": "reply", DUPLICATE_ASK: "close_duplicate",
                  "catalog-hold": "catalog_hold", "catalog-report": "catalog_report"}
 ASKS_REPORTER = frozenset({"reply-info", "reply-test"})  # issue asks where Marvin asks the reporter something
-SMALL_FIX_ASKS = frozenset({"fix", "input"})  # issue asks about starting a fix or about who fixes it
 INFO_LABEL = "waiting-for-user"  # on while the reporter owes an answer; the triage bot drops it on the reporter's reply
 BUG_UNKNOWN = frozenset({"info", "norepro"})  # triage outcomes that could not establish the bug
 FIX_PLAN_KEYS = ("area", "action", "plan", "checked")
@@ -56,6 +55,7 @@ def collect(
     asks += lab_asks(states["lab-deep"]) + nightly_asks(states["triage-ma-nightly"])
     asks += release_asks(cache, states["security-inbox"])
     asks += github_asks(cache, carded | skipped)
+    asks = merge_asked(asks, states["issue-triage"])
     asks += question_asks(states, {rank.short_id(ask.id): ask.id for ask in asks})
     return apply_overrides(_first_per_id(asks), attention, handled or {}, now)
 
@@ -186,17 +186,21 @@ def issue_ask(card: dict) -> Ask:
     sync = card.get("sync") or {}
     last = sync.get("last_human") or {}
     draft = card.get("reply") or None
-    ask = card.get("ask")
+    # Old state may still hold a `fix` ask from before issue sessions; it reads as an input ask.
+    ask = "input" if card.get("ask") == "fix" else card.get("ask")
     # An info or test ask is Marvin's question to the reporter, so nobody waits on him there.
     reporter_spoke = last.get("login") not in (None, ME, *rank.BOTS) and not last.get("team") and ask not in ASKS_REPORTER
     action = "post" if draft and (not ask or ISSUE_ACTIONS.get(ask) == "reply") else ISSUE_ACTIONS.get(ask, ask)
+    test_pr = next(iter(_own_open_prs(card)), None) if ask == "reply-test" else None
+    if test_pr:
+        action = "test_ask"
     stable = (card.get("regression") or {}).get("on") == "stable"
     affected = (sync.get("impact") or {}).get("affected", 0)
     kind = "discussion" if card.get("discussion") else "issue"
     # A merge ask means merging its linked PR, so the PR joins the row and its facts set the action.
     rel = "fixes" if ask == "merge" else "related"
     related = [{"id": id, "rel": rel, "src": "sync"} for id in _open_prs(card)]
-    small_fix = ask in SMALL_FIX_ASKS and card.get("repro") == "hw" and card.get("fix_size") == "S"
+    small_fix = ask == "input" and card.get("repro") == "hw" and card.get("fix_size") == "S"
     return Ask(
         id=f"{repo}#{card['n']}", kind=kind, src="issue-triage", title=card.get("title", ""),
         url=f"https://github.com/{repo}/{'discussions' if kind == 'discussion' else 'issues'}/{card['n']}",
@@ -211,14 +215,16 @@ def issue_ask(card: dict) -> Ask:
         links=list(card.get("links") or []) + related,
         small_fix=small_fix,
         fix_plan={k: card[k] for k in FIX_PLAN_KEYS if card.get(k)} if small_fix else None,
+        test_pr=test_pr,
     )
 
 
-def fixes_started_today(state: dict, now: datetime) -> int:
-    """Triage cards whose fix session was launched on today's local date; a card without `at` does not count."""
-    today = now.astimezone(LOCAL).date().isoformat()
-    threads = [card.get("fix_thread") or {} for card in state.get("cards", [])]
-    return sum(1 for t in threads if (t.get("kind") or "fix") == "fix" and (t.get("at") or "")[:10] == today)
+def merge_asked(asks: list[Ask], state: dict) -> list[Ask]:
+    """Asks with each own PR an issue card's `merge` ask links marked as merge-asked, with the card's lab result."""
+    labs = {id: ((card.get("pr_gate") or {}).get("lab") or {}).get("result")
+            for card in state.get("cards", []) if card.get("ask") == "merge" for id in _own_open_prs(card)}
+    return [replace(ask, merge_asked=True, lab=labs[ask.id]) if ask.id in labs and ask.pr and ask.pr.own else ask
+            for ask in asks]
 
 
 def issue_pr_asks(state: dict, cache: dict, covered: set[str]) -> list[Ask]:
@@ -408,6 +414,12 @@ def _open_prs(card: dict) -> list[str]:
     return [f"{p['repo']}#{p['n']}" for p in (card.get("sync") or {}).get("pr") or [] if p.get("state") == "OPEN"]
 
 
+def _own_open_prs(card: dict) -> list[str]:
+    """Ids of Marvin's own open fix PRs sync.py linked to a triage card."""
+    return [f"{p['repo']}#{p['n']}" for p in (card.get("sync") or {}).get("pr") or []
+            if p.get("own") and p.get("state") == "OPEN"]
+
+
 def _pr_facts(facts: dict, needs: dict) -> PRFacts:
     """rank.PRFacts from a cache entry and the card's needs_reply."""
     my_said = _time((facts.get("my_said") or {}).get("at"))
@@ -420,6 +432,7 @@ def _pr_facts(facts: dict, needs: dict) -> PRFacts:
         other_last_at=_time((facts.get("other_last") or {}).get("at")),
         my_said_at=my_said, author_last_at=_time((facts.get("author_last") or {}).get("at")),
         question_for_me=facts.get("mention_after_mine", False) or _after(_time(needs.get("at")), my_said),
+        marley_clean_head=facts.get("marley_clean_head", False),
     )
 
 
@@ -476,9 +489,9 @@ def _needs_backport(adv: dict, pending: set[str]) -> bool:
 
 
 def _test_pending(sync: dict, draft: str | None, action: str) -> str | None:
-    """`reporter` while a test ask is out that the reporter has not answered; a nudge or a fix does not wait for it."""
+    """`reporter` while a test ask is out that the reporter has not answered; a nudge does not wait for it."""
     unanswered = sync.get("test_ask") and not sync.get("after_test_ask_reporter")
-    if unanswered and not draft and action not in ("nudge", "fix"):
+    if unanswered and not draft and action != "nudge":
         return "reporter"
     return None
 

@@ -158,19 +158,13 @@ def test_issue_ask_fields() -> None:
     assert ask.detail_url == "http://127.0.0.1:8765/issue-triage.html?q=90001#c-frontend-90001"
 
 
-def test_small_fix_card_and_fixes_started_today() -> None:
-    ask = collect.issue_ask(issue_card(col="pr", ask="fix", repro="hw", fix_size="S", fix_owner="ours"))
-    assert (ask.action, ask.small_fix) == ("fix", True)
+def test_small_fix_input_card_and_an_old_fix_ask_reads_as_input() -> None:
+    ask = collect.issue_ask(issue_card(col="pr", ask="input", repro="hw", fix_size="S", fix_owner="ours"))
+    assert (ask.action, ask.small_fix) == ("input", True)
     assert not collect.issue_ask(issue_card(ask="input", repro="code", fix_size="S")).small_fix
     assert not collect.issue_ask(issue_card(ask="design", repro="hw", fix_size="S")).small_fix
-    test_out = issue_card()["sync"] | {"test_ask": {"at": "2026-11-09T00:00:00Z"}, "after_test_ask_reporter": False}
-    assert collect.issue_ask(issue_card(ask="fix", sync=test_out)).waiting_on is None
-    threads = [
-        {"kind": "fix", "at": "2026-11-11 08:00"}, {"at": "2026-11-11 10:30"}, {"kind": "repro", "at": "2026-11-11 09:00"},
-        {"kind": "fix", "at": "2026-11-10 23:00"}, {"kind": "fix"},
-    ]
-    state = {"cards": [issue_card(n=n, fix_thread=t) for n, t in enumerate(threads)] + [issue_card()]}
-    assert collect.fixes_started_today(state, NOW) == 2
+    old = collect.issue_ask(issue_card(col="pr", ask="fix", repro="hw", fix_size="S"))
+    assert (old.action, old.small_fix) == ("input", True)
 
 
 def test_unanswered_test_ask_is_the_reporters_turn() -> None:
@@ -496,3 +490,35 @@ def test_only_a_small_fix_carries_its_planned_fix() -> None:
     card = issue_card(ask="fix", repro="hw", fix_size="S", area="a.py:1", plan="p", checked="")
     assert collect.issue_ask(card).fix_plan == {"area": "a.py:1", "plan": "p"}
     assert collect.issue_ask({**card, "fix_size": "M"}).fix_plan is None
+
+
+def _merge_card(**over: object) -> dict:
+    sync = issue_card()["sync"] | {"pr": [{"repo": "music-assistant/server", "n": 90003, "state": "OPEN", "own": True}]}
+    return issue_card(col="pr", ask="merge", sync=sync, pr_gate={"lab": {"result": "green", "run": "r1", "head": "h1"}}) | over
+
+
+def test_a_merge_ask_on_an_own_draft_is_a_land_merge_row_with_both_commands(tmp_path: Path) -> None:
+    (tmp_path / "issue-triage.json").write_text(json.dumps({"cards": [_merge_card()]}))
+    draft = pr_facts(author=ME, draft=True, review_decision="REVIEW_REQUIRED", merge_state="BLOCKED",
+                     marley_clean_head=True, other_last=None)
+    asks = collect.collect(tmp_path, {"prs": {FIX: draft}}, {}, NOW)
+    [row] = rank.rank(asks, NOW)
+    assert (row.tier, row.action) == (Tier.LAND, "Merge server#90003, it resolves support#90001")
+    assert row.reason == "draft, CI green, Bot-MArley clean on the head, lab green"
+    html = build.render([row], {"build_id": "b1", "now": NOW, "budget_used": 0, "budget": 240, "ages": {}, "stale": False})
+    assert 'data-cmd="merge support#90001"' in html and 'data-cmd="merge support#90001 admin"' in html
+    stable = _merge_card(regression={"on": "stable"})
+    (tmp_path / "issue-triage.json").write_text(json.dumps({"cards": [stable]}))
+    [act] = rank.rank(collect.collect(tmp_path, {"prs": {FIX: draft | {"ci": "red"}}}, {}, NOW), NOW)
+    assert (act.tier, act.rule, act.action) == (Tier.ACT, "regression", "Merge server#90003, it resolves support#90001")
+
+
+def test_a_test_ask_on_a_card_with_an_own_pr_is_an_unblock_question() -> None:
+    sync = _merge_card()["sync"] | {"test_ask": None}
+    asks = collect.issue_asks({"cards": [issue_card(ask="reply-test", reply="Can you test?", sync=sync)]})
+    [row] = rank.rank(asks, NOW)
+    assert (row.tier, row.action) == (Tier.UNBLOCK, "Can I post the test ask for PR server#90003?")
+    html = build.render([row], {"build_id": "b1", "now": NOW, "budget_used": 0, "budget": 240, "ages": {}, "stale": False})
+    assert 'data-cmd="reply support#90001"' in html
+    plain = collect.issue_ask(issue_card(ask="reply-test", reply="Can you test?"))
+    assert (plain.action, plain.test_pr) == ("post", None)

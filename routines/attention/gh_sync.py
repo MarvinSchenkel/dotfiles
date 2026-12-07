@@ -30,6 +30,9 @@ WORKERS = 8
 TIMELINE = 50
 SEARCHES = {"review_requested": f"review-requested:{ME}", "mentions": f"mentions:{ME}"}
 CI = {"SUCCESS": "green", "FAILURE": "red", "ERROR": "red", "PENDING": "pending", "EXPECTED": "pending"}
+CHECK_GREEN = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})  # check run conclusions that do not fail CI
+MARLEY = "Bot-MArley"
+MARLEY_TEXT = 600  # characters of a Bot-MArley review or comment kept in the facts
 
 MENTION = re.compile(rf"@{ME}\b", re.I)
 # A comment that only commands the review bot is no answer from anyone.
@@ -45,6 +48,9 @@ HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 # Words people put before "#N" that are not repo names.
 NOT_REPOS = {"pr", "prs", "issue", "issues", "pull", "fix", "fixes", "see", "and", "or", "ref"}
 PICK = re.compile(r"\(#(\d+)\)")
+# Bot-MArley's clean review on a PR it does not approve itself, and the markers of one with findings.
+MARLEY_CLEAN = re.compile(r"looks good|no (?:new )?(?:requested changes|changes requested)|requested changes\W*none", re.I)
+MARLEY_FINDINGS = re.compile(r"\*\*Requested changes:?\*\*:?\s*\n\s*(?:\d+\.|[-*])\s|Still open")
 
 ACTOR = "login __typename"
 PR_FIELDS = f"""
@@ -53,10 +59,12 @@ PR_FIELDS = f"""
   baseRef{{associatedPullRequests(first:1, states:OPEN){{nodes{{number}}}}}}
   reviewDecision mergeStateStatus
   commits(last:1){{nodes{{commit{{committedDate author{{name user{{login}}}} committer{{name user{{login}}}}
-                                 statusCheckRollup{{state}}}}}}}}
+                                 statusCheckRollup{{state contexts(first:100){{nodes{{__typename
+                                   ... on CheckRun{{name status conclusion startedAt}}
+                                   ... on StatusContext{{context state createdAt}}}}}}}}}}}}}}
   reviewThreads(first:100){{nodes{{isResolved}}}}
   reviewRequests(first:20){{nodes{{requestedReviewer{{... on User{{login}} ... on Team{{slug}}}}}}}}
-  latestReviews(first:30){{nodes{{author{{{ACTOR}}} state submittedAt commit{{oid}}}}}}
+  latestReviews(first:30){{nodes{{author{{{ACTOR}}} state submittedAt body commit{{oid}}}}}}
   labels(first:30){{nodes{{name}}}}
   closingIssuesReferences(first:20){{nodes{{number repository{{nameWithOwner}}}}}}
   timelineItems(last:{TIMELINE}, itemTypes:[ISSUE_COMMENT, PULL_REQUEST_REVIEW, HEAD_REF_FORCE_PUSHED_EVENT,
@@ -117,19 +125,19 @@ def pr_facts(node: dict) -> dict:
     repo = node["repository"]["nameWithOwner"]
     default = (node["repository"].get("defaultBranchRef") or {}).get("name")
     commit = node["commits"]["nodes"][0]["commit"] if node["commits"]["nodes"] else {}
-    rollup = (commit.get("statusCheckRollup") or {}).get("state")
     return {
         "state": node["state"], "draft": node["isDraft"], "author": _login(node.get("author")),
         "title": node["title"], "url": node["url"], "head": node["headRefOid"],
         "base": node["baseRefName"], "default_base": node["baseRefName"] == default,
         "review_decision": node.get("reviewDecision"), "merge_state": node.get("mergeStateStatus"),
-        "ci": CI.get(rollup, "none"),
+        "ci": _ci(commit.get("statusCheckRollup")), "pushed_at": commit.get("committedDate"),
         "unresolved_threads": sum(not t["isResolved"] for t in node["reviewThreads"]["nodes"]),
         "review_requests": [r["requestedReviewer"].get("login") or r["requestedReviewer"].get("slug")
                             for r in node["reviewRequests"]["nodes"] if r.get("requestedReviewer")],
         "reviews": {_login(r["author"]): {"state": r["state"], "commit": (r.get("commit") or {}).get("oid"),
                                           "at": r["submittedAt"]}
                     for r in node["latestReviews"]["nodes"] if r.get("author")},
+        **_marley(node, commit),
         **_pr_turn(_events(node, commit), _login(node.get("author"))),
         "additions": node["additions"], "deletions": node["deletions"],
         "labels": [lb["name"] for lb in node["labels"]["nodes"]],
@@ -311,6 +319,45 @@ def _pr_turn(events: list[dict], author: str | None) -> dict:
     return _turn(events) | {
         "my_said": _brief(_newest(events, ME, SAID)),
         "author_last": _brief(_newest(events, author)),
+    }
+
+
+def _ci(rollup: dict | None) -> str:
+    """green, red, pending or none from the newest run of each check; a rollup without contexts by its state."""
+    contexts = ((rollup or {}).get("contexts") or {}).get("nodes")
+    if not contexts:
+        return CI.get((rollup or {}).get("state"), "none")
+    newest: dict[str, dict] = {}
+    # A queued run has no start time yet and is the newest of its name.
+    for c in sorted(contexts, key=lambda c: c.get("startedAt") or c.get("createdAt") or "~"):
+        newest[c.get("name") or c.get("context")] = c
+    results = {_check_result(c) for c in newest.values()}
+    return "red" if "red" in results else "pending" if "pending" in results else "green"
+
+
+def _check_result(context: dict) -> str:
+    """green, red or pending of one check run or commit status."""
+    if context["__typename"] == "StatusContext":
+        return CI.get(context["state"], "pending")
+    if context["status"] != "COMPLETED":
+        return "pending"
+    return "green" if context["conclusion"] in CHECK_GREEN else "red"
+
+
+def _marley(node: dict, commit: dict) -> dict:
+    """Bot-MArley's newest review on the head, its newest comment after the head commit and whether it cleared the head."""
+    review = next((r for r in node["latestReviews"]["nodes"] if _login(r.get("author")) == MARLEY), None)
+    on_head = review if review and (review.get("commit") or {}).get("oid") == node["headRefOid"] else None
+    body = (on_head or {}).get("body") or ""
+    pushed = commit.get("committedDate") or ""
+    comments = [i for i in node["timelineItems"]["nodes"] if i["__typename"] == "IssueComment"
+                and _login(i.get("author")) == MARLEY and i["createdAt"] > pushed]
+    state = on_head["state"] if on_head else None
+    return {
+        "marley": {"state": state, "approved_head": state == "APPROVED", "body": body[:MARLEY_TEXT],
+                   "comment": (comments[-1].get("body") or "")[:MARLEY_TEXT] if comments else None},
+        "marley_clean_head": state == "APPROVED" or (
+            state == "COMMENTED" and bool(MARLEY_CLEAN.search(body)) and not MARLEY_FINDINGS.search(body)),
     }
 
 

@@ -40,7 +40,7 @@ CATEGORIES = {
 }
 KIND_CATEGORY = {"pr": "prs", "issue": "issues", "discussion": "issues", "question": "questions",
                  "lab": "lab", "log": "lab", "release": "releases"}
-REPLY_ACTIONS = frozenset({"reply", "post", "nudge", "close_duplicate"})  # a design call with a draft is not one
+REPLY_ACTIONS = frozenset({"reply", "post", "nudge", "close_duplicate", "test_ask"})  # a design call with a draft is not one
 FIX_PLAN_LABELS = {"area": "Where", "action": "Change", "plan": "Plan", "checked": "Checked"}
 TIER_NOTES = {
     Tier.ACT: "Security steps, deadlines and regressions on stable",
@@ -61,6 +61,8 @@ ACTION_COMMANDS = {
     ("pr-review", "admit"): ("approve {r}", "show {r}", "discuss {r}"),
     ("issue-triage", "catalog_hold"): ("clear {r}", "block {r}", "discuss {r}"),
     ("issue-triage", "catalog_report"): ("change {r}", "discuss {r}", "done {r}"),
+    ("issue-triage", "merge"): ("merge {r}", "merge {r} admin", "discuss {r}"),
+    ("issue-triage", "test_ask"): ("reply {r}", "discuss {r}"),
     **{(source, "question"): ("{r}",) for source in collect.SOURCES},  # the row id opens the answer popup
 }
 
@@ -339,8 +341,7 @@ class _Page:
 def _rank(state_dir: Path, cache_path: Path, now: datetime, handled: dict[str, datetime]) -> list[Row]:
     """Ranked rows from the states, the cache and attention.json."""
     attention = collect.load_attention(state_dir / "attention.json")
-    started = collect.fixes_started_today(collect.read_json(state_dir / "issue-triage.json"), now)
-    return rank.rank(collect.collect(state_dir, collect.read_json(cache_path), attention, now, handled), now, started)
+    return rank.rank(collect.collect(state_dir, collect.read_json(cache_path), attention, now, handled), now)
 
 
 def _build_file(out: Path) -> Path:

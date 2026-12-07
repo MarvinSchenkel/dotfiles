@@ -22,13 +22,12 @@ PARK_DAYS = 14
 DUE_DAYS = 14  # a deadline this close (after lead time) promotes into Act
 UNBLOCK_MAX_MIN = 10
 BATCH_MAX_MIN = 30  # cap of the small approvals batch
-FIX_PER_DAY = 3  # small fixes offered per day, counting the ones started today
 HIGH_AFFECTED = 3  # collectors: distinct affected users that make impact high
 SWEEP_ROWS = 5  # attention thread: parked rows per weekly sweep
 DEFER_HORIZON_DAYS = 60  # a deferred advisory comes back this long before its deadline
 SSVC_LEAD_DAYS = {"decide_fix": 45, "review_fix": 21, "merge_fix": 21, "publish": 0}
 DEFAULT_EFFORT = {"reply": 10, "input": 20, "design": 30, "merge": 10, "nudge": 10, "review": 20, "post": 5,
-                  "log_finding": 5, "fix": 2}
+                  "log_finding": 5, "test_ask": 5}
 APPROVE_EFFORT = {"S": 5, "M": 10, "L": 20, "XL": 40}
 OTHER_EFFORT = 15  # any action without a default above
 CATALOG_ACTIONS = frozenset({"catalog_hold", "catalog_report"})  # community catalog calls only a registry maintainer makes
@@ -75,7 +74,7 @@ ACTION_TEXT = {
     "backport_decision": "Decide the backport of {id}", "review_backport": "Review the backport of {id}",
     "set_ranges": "Set the affected versions on {id}", "cve": "Request a CVE for {id}",
     "credit": "Credit the reporter on {id}", "publish": "Publish {id}",
-    "close_duplicate": "Close {id} as a duplicate of {of}", "fix": "Start the fix for {id}",
+    "close_duplicate": "Close {id} as a duplicate of {of}", "test_ask": "Can I post the test ask for PR {pr}?",
     "admit": "Check {id} against the catalog rules and merge it",
     "catalog_hold": "Read the held release on {id} and clear or block it",
     "catalog_report": "Change the catalog listing {id} asks for",
@@ -88,8 +87,6 @@ BATCH_TEXT = {
     "batch:publish-later": ("Finish publishing {n} advisories when {release} ships", "after {release} ships"),
     "batch:lab-errors": ("Fix {n} lab errors", "reds read as lab errors"),
     "batch:log-findings": ("Look at {n} log findings", "seen in the last nightly"),
-    "batch:fix": ("Start {n} small fixes", "reproduced on hardware, small fix"),
-    "batch:fix-queue": ("{n} more small fixes wait their turn", f"{FIX_PER_DAY} fixes a day"),
 }
 
 
@@ -121,6 +118,7 @@ class PRFacts:
     my_said_at: datetime | None  # Marvin's newest comment or review
     author_last_at: datetime | None  # the PR author's newest comment, review, push or ready event
     question_for_me: bool  # a human @-mentioned Marvin after my_said_at
+    marley_clean_head: bool = False  # Bot-MArley's review on the head approves it or requests no changes
 
     @property
     def own(self) -> bool:
@@ -166,6 +164,9 @@ class Ask:
     pending: str | None = None  # forwarded command not yet handled
     small_fix: bool = False  # issues: reproduced on hardware, the fix is small, and the ask is about that fix
     fix_plan: dict[str, str] | None = None  # small fixes: the card's area, action, plan and checked text
+    merge_asked: bool = False  # own PRs: an issue card asks Marvin to merge it
+    lab: str | None = None  # merge-asked PRs: the card's lab gate result
+    test_pr: str | None = None  # test asks: Marvin's open PR the drafted test ask is about
 
 
 @dataclass
@@ -188,11 +189,10 @@ class Row:
     cut: bool = False  # live and below the CUT_MIN line
 
 
-def rank(asks: list[Ask], now: datetime, fixes_started_today: int = 0) -> list[Row]:
+def rank(asks: list[Ask], now: datetime) -> list[Row]:
     """Every row that passed the gate, in final order, with state, reason and cut set.
 
     `now` is aware and in Marvin's local time zone, since snooze and due dates are local dates.
-    `fixes_started_today` counts the small fixes already started today, which use up FIX_PER_DAY.
     """
     asks = [replace(ask, action=_checked_action(ask)) for ask in asks]
     on = {ask.id for ask in asks if gate(ask, now)}
@@ -200,7 +200,7 @@ def rank(asks: list[Ask], now: datetime, fixes_started_today: int = 0) -> list[R
     rows = [_row(cluster, now) for cluster in collapse(asks, on)]
     for row in rows:
         row.state = _state(row, open_ids, now)
-    rows = order(batch(rows, fixes_started_today))
+    rows = order(batch(rows))
     for row in rows:
         row.reason = reason(row, now)
     return cut(rows)
@@ -223,16 +223,16 @@ def gate(ask: Ask, now: datetime) -> bool:
     """True when it is Marvin's turn on the ask. Snoozes are not checked here."""
     if not ask.open or ask.waiting_on is not None:
         return False
-    if ask.confirmed:
-        return True  # a reporter-confirmed fix is his to merge, draft or not
+    if ask.confirmed or ask.merge_asked:
+        return True  # a reporter-confirmed or card-requested fix is his to merge, draft or not
     if ask.pr is not None:
         return _pr_turn(ask)
     if ask.kind == "advisory":
         return ask.step_owner == "marvin" and not _deferred(ask, now)
     if ask.kind in ISSUE_KINDS:
-        # A nudge exists because Marvin spoke last and nobody answered; a fix, a close or a catalog call is his
+        # A nudge exists because Marvin spoke last and nobody answered; a close or a catalog call is his
         # move whoever spoke (the catalog pipeline's bot opens those issues).
-        own_move = ask.action in ("nudge", "fix", "close_duplicate") or ask.action in CATALOG_ACTIONS
+        own_move = ask.action in ("nudge", "close_duplicate") or ask.action in CATALOG_ACTIONS
         return ask.draft_reply is not None or own_move or _other_human(ask.last_speaker)
     return True
 
@@ -281,8 +281,8 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
         return Tier.UNBLOCK, "admission"  # the catalog checks passed, his terms of service read is the last step
     if act.action in CATALOG_ACTIONS:
         return Tier.UNBLOCK, act.action
-    if act.action == "fix":
-        return Tier.UNBLOCK, "small_fix"
+    if act.action == "test_ask":
+        return Tier.UNBLOCK, "test_ask"
     if _quick_answer(act):
         return Tier.UNBLOCK, "quick_answer"
     if act.action == "pick":
@@ -305,18 +305,9 @@ def park(row: Row, now: datetime) -> bool:
     )
 
 
-def batch(rows: list[Row], fixes_started_today: int = 0) -> list[Row]:
-    """Rows with small approvals, small fixes and Keep warm chores folded into batch rows.
-
-    Small fixes beyond what is left of FIX_PER_DAY today move to Keep warm until their turn.
-    """
+def batch(rows: list[Row]) -> list[Row]:
+    """Rows with small approvals and Keep warm chores folded into batch rows."""
     rows = _fold(rows, "batch:approve", _approval_batch(rows))
-    fixes = sorted((row for row in rows if _small_fix_row(row)), key=lambda row: (not _impact(row), _since(row)))
-    offered = max(0, FIX_PER_DAY - fixes_started_today)
-    for row in fixes[offered:]:
-        row.tier, row.rule = Tier.KEEP_WARM, "fix_queue"
-    rows = _fold(rows, "batch:fix", fixes[:offered])
-    rows = _fold(rows, "batch:fix-queue", fixes[offered:])
     groups: dict[str, list[Row]] = {}
     for row in rows:
         batch_id = _chore_batch(row)
@@ -372,13 +363,15 @@ def reason(row: Row, now: datetime) -> str:
             return "only a registry maintainer can change the listing"
         case "quick_answer":
             return f"{waits}, quick answer"
-        case "small_fix":
-            return f"{waits}, {BATCH_TEXT['batch:fix'][1]}" if waits else BATCH_TEXT["batch:fix"][1]
-        case "fix_queue":
-            return f"waits its turn, {BATCH_TEXT['batch:fix-queue'][1]}"
+        case "test_ask":
+            return "drafted test ask for the reporter, it posts on your go"
         case "merge":
             if act.kind == "release":
                 return "release PR"
+            if act.merge_asked:
+                return _gate_facts(act)
+            if act.pr and act.pr.merge_state == "BLOCKED":
+                return "CI green, Bot-MArley cleared the head without approving"
             return "approved, CI green, clean" if act.pr else "ready to merge"
         case "flip":
             return "CI green, Bot-MArley approved the head"
@@ -413,6 +406,8 @@ def _checked_action(ask: Ask) -> str:
     pr = ask.pr
     if ask.confirmed and (pr is None or (pr.ci != "red" and not pr.unresolved_threads and pr.merge_state != "DIRTY")):
         return "merge"  # pr-review flips a confirmed draft and asks Bot-MArley, so what is left is the merge
+    if ask.merge_asked:
+        return "merge"  # the triage routine checked the gate, marking ready is part of the merge
     if pr is None:
         return ask.action
     if pr.own:
@@ -439,10 +434,13 @@ def _pr_turn(ask: Ask) -> bool:
 
 
 def _ready_to_merge(pr: PRFacts) -> bool:
-    """Approved, CI green, clean merge state and no open threads."""
+    """Approved, CI green, clean merge state and no open threads; an own PR Bot-MArley cleared needs no approval yet."""
     approved = pr.review_decision == "APPROVED" or (pr.own and pr.marley_approved_head)
+    # Bot-MArley clears core and hardware PRs without approving them, so only the missing approval blocks them.
+    cleared = pr.own and pr.marley_clean_head and pr.merge_state == "BLOCKED"
     return (
-        not pr.draft and approved and pr.ci == "green" and pr.merge_state == "CLEAN" and pr.unresolved_threads == 0
+        not pr.draft and pr.ci == "green" and pr.unresolved_threads == 0
+        and ((approved and pr.merge_state == "CLEAN") or cleared)
     )
 
 
@@ -513,7 +511,7 @@ def _sentence(cluster: list[Ask]) -> str:
         return act.title
     template = (act.who_waits and WHO_TEXT.get(act.action)) or ACTION_TEXT[act.action]
     of = next((short_id(i) for i in _link_ids(act, {"duplicate_of"})), "")
-    text = template.format(id=short_id(act.id), who=act.who_waits, of=of)
+    text = template.format(id=short_id(act.id), who=act.who_waits, of=of, pr=short_id(act.test_pr or ""))
     resolves = [short_id(ask.id) for ask in cluster[1:] if ask.kind != "pr"]
     if act.kind == "pr" and resolves:
         text += f", it resolves {', '.join(resolves)}"
@@ -591,11 +589,6 @@ def _small_approval(row: Row) -> bool:
         and not (act.pr and act.pr.own)
         and not _impact(row)
     )
-
-
-def _small_fix_row(row: Row) -> bool:
-    """Live single-item row that the small fix rule put in Unblock."""
-    return row.state == "live" and len(row.members) == 1 and row.rule == "small_fix"
 
 
 def _chore_batch(row: Row) -> str | None:
@@ -686,3 +679,10 @@ def _reaches(deps: dict[str, list[str]], start: str, goal: str) -> bool:
             stack.extend(deps.get(node, ()))
     return False
 
+
+def _gate_facts(ask: Ask) -> str:
+    """Draft or ready, CI, Bot-MArley and lab facts of a merge-asked PR."""
+    pr = ask.pr
+    bot = ("Bot-MArley approved the head" if pr.marley_approved_head else "Bot-MArley clean on the head"
+           if pr.marley_clean_head else "no clean Bot-MArley review on the head")
+    return f"{'draft' if pr.draft else 'ready'}, CI {pr.ci}, {bot}, lab {ask.lab or 'not run'}"

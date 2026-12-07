@@ -71,6 +71,55 @@ def test_pr_facts_plain_fields() -> None:
     assert facts["labels"] == ["backport-to-stable"]
 
 
+def _rollup(*contexts: dict) -> dict:
+    commit = {"committedDate": "2026-11-01T10:00:00Z", "statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": list(contexts)}},
+              "author": {"name": "alice", "user": {"login": "alice"}}, "committer": {"name": "alice", "user": {"login": "alice"}}}
+    return {"nodes": [{"commit": commit}]}
+
+
+def _run(name: str, at: str | None, conclusion: str | None, status: str = "COMPLETED") -> dict:
+    return {"__typename": "CheckRun", "name": name, "status": status, "conclusion": conclusion, "startedAt": at}
+
+
+def test_ci_reads_the_newest_run_of_each_check() -> None:
+    rerun = [_run("test", "2026-11-01T10:05:00Z", "FAILURE"), _run("test", "2026-11-01T11:00:00Z", "SUCCESS"),
+             _run("lint", "2026-11-01T10:05:00Z", "SKIPPED"),
+             {"__typename": "StatusContext", "context": "codecov", "state": "SUCCESS", "createdAt": "2026-11-01T10:06:00Z"}]
+    assert gh_sync.pr_facts(_node(commits=_rollup(*rerun)))["ci"] == "green"
+    queued = [_run("test", "2026-11-01T10:05:00Z", "FAILURE"), _run("test", None, None, status="QUEUED")]
+    assert gh_sync.pr_facts(_node(commits=_rollup(*queued)))["ci"] == "pending"
+    assert gh_sync.pr_facts(_node(commits=_rollup(_run("lint", "2026-11-01T10:05:00Z", "TIMED_OUT"))))["ci"] == "red"
+
+
+def _marley_review(state: str, body: str, oid: str = "h1") -> dict:
+    return {"latestReviews": {"nodes": [{"author": _user("Bot-MArley"), "state": state, "body": body,
+                                         "submittedAt": "2026-11-02T00:00:00Z", "commit": {"oid": oid}}]}}
+
+
+@pytest.mark.parametrize(("state", "body", "clean"), [
+    ("APPROVED", "Thanks, looks good to me :raised_hands:", True),
+    ("COMMENTED", "Looks good to me, no requested changes. AirPlay changes are merged by a maintainer.", True),
+    ("COMMENTED", "No requested changes. A maintainer can merge it once checks are green.", True),
+    ("COMMENTED", "**Requested changes:** none, this looks good.", True),
+    ("COMMENTED", "**Requested changes**\nNone. This looks good, and a maintainer will take it from here.", True),
+    ("COMMENTED", "The check looks good.\n\n**Requested changes**\n\n1. [PROBLEM] The marker stays set.", False),
+    ("COMMENTED", "Looks good overall. Still open: the device test from the last review.", False),
+    ("COMMENTED", "Thanks! This bumps FFmpeg.", False),
+    ("CHANGES_REQUESTED", "Looks good apart from one thing.", False),
+])
+def test_marley_clean_head_by_state_and_body(state: str, body: str, clean: bool) -> None:
+    assert gh_sync.pr_facts(_node(**_marley_review(state, body)))["marley_clean_head"] is clean
+
+
+def test_marley_facts_need_the_review_on_the_head_and_a_comment_after_the_push() -> None:
+    timeline = {"nodes": [_comment("Bot-MArley", "2026-11-01T09:00:00Z", "old"),
+                          _comment("Bot-MArley", "2026-11-01T11:00:00Z", "x" * 700)]}
+    facts = gh_sync.pr_facts(_node(timelineItems=timeline, **_marley_review("APPROVED", "Looks good", oid="h0")))
+    assert facts["marley"] == {"state": None, "approved_head": False, "body": "", "comment": "x" * 600}
+    assert facts["marley_clean_head"] is False
+    assert facts["pushed_at"] == "2026-11-01T10:00:00Z"
+
+
 def test_last_events_skip_bots_and_flag_a_later_mention() -> None:
     node = _node(timelineItems={"nodes": [
         _comment(ME, "2026-11-03T00:00:00Z"),
