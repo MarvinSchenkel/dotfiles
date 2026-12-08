@@ -113,7 +113,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:17:48Z",
@@ -253,7 +253,7 @@
       "ask": null,
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:12:45Z",
@@ -386,7 +386,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:12:46Z",
@@ -440,7 +440,7 @@
     {
       "n": 6776,
       "title": "Playlist migration picks Qobuz over matching local Emby tracks",
-      "col": "merged",
+      "col": "cantfix",
       "area": "server / controllers/music/media/playlists.py, tracks.py",
       "since": "2026-10-19 07:38",
       "last": "dentedbread 2026-12-08 12:11",
@@ -453,8 +453,8 @@
       },
       "summary": "After switching from filesystem to Emby (DB reset, same FLAC files), migrating an old MA playlist to MA picks Qobuz tracks or skips tracks instead of using the Emby copies; Exact/Same recording/Best effort give different results. 2.11.0b5, Docker.",
       "fix": "",
-      "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run. | Repro (hw, 11-19, lab dev + qobuz-a + throwaway Emby 4.10.2 container, 6 real-catalogue FLACs): Exact migrates 1 of 6 (5 'No acceptable match': the Emby library row is found but can't reach Exact without ISRC/MBID); a track whose source album differs ('Thriller 25' vs Emby 'Thriller') ends Qobuz-only on every policy because get_library_match misses and Emby (non-streaming, unmapped) is never searched; Same recording/Best effort give Emby+Qobuz for most tracks, and playback prefers Qobuz 96/24, so it looks like 'Qobuz chosen'. Side finding (untraced): Exact also skipped Qobuz copies with matching ISRCs.",
-      "plan": "Two parts: (1) pass search_non_streaming_without_mapping=True for builtin migration (like M3U import) so local/media-server providers are searched; (2) decide whether a library/local match may count as Exact without ISRC/MBID. Check why Exact also rejected ISRC-matching Qobuz tracks. Unit test on _resolve_migration_track with an ID-less non-streaming library track next to a streaming candidate.",
+      "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run. | Repro (hw, 11-19, lab dev + qobuz-a + throwaway Emby 4.10.2 container, 6 real-catalogue FLACs): Exact migrates 1 of 6 (5 'No acceptable match': the Emby library row is found but can't reach Exact without ISRC/MBID); a track whose source album differs ('Thriller 25' vs Emby 'Thriller') ends Qobuz-only on every policy because get_library_match misses and Emby (non-streaming, unmapped) is never searched; Same recording/Best effort give Emby+Qobuz for most tracks, and playback prefers Qobuz 96/24, so it looks like 'Qobuz chosen'. Side finding (untraced): Exact also skipped Qobuz copies with matching ISRCs. | 12-08 13:42 issue session (80 min, hw: lab run 20261208-123457-15d9 on dev 41f45b756a, throwaway Emby 4.10.2, no Qobuz): 'Unit 7' skipped on Same recording and Best effort because the filesystem provider kept 'Wes Montgomery/Wynton Kelly Trio' as one artist (helpers/tags.py split_items splits artists on ';' only) while Emby returns two artists, so get_library_match fails on compare_artists; Emby is then never searched (search_non_streaming_without_mapping is only passed by the M3U import, providers/builtin/__init__.py:1196) and would score NO_MATCH anyway. Exact needs MB_TRACK or release-level album ids (compare.py, _album_has_authoritative_release_evidence), which ID-less Emby rows lack: by design. Year: the migrated entry is a copy of the source entry, so album_year only exists when the source had it (server#8702). I checked the three code refs on origin/dev; the Qobuz NO_MATCH is from a function check, not a live search.",
+      "plan": "Options for Marcel: (1, recommended by the session) treat '/' as a credit separator in the track identity comparisons on both sides, after 2.11.0; (2) also pass search_non_streaming_without_mapping=True in the builtin migration, which alone does not fix this track; (3) leave it and document ';' or the ARTISTS tag. Separate: keep ID-less local copies out of Exact, but say so in the job report. Unit-testable: enrich_provider_mappings with a source artist 'A/B' against a library track with artists A and B.",
       "branch": "",
       "diff": "",
       "prs": [
@@ -475,7 +475,7 @@
           "still broken"
         ]
       ],
-      "reply": null,
+      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, the job reports and logs made this traceable. We reproduced it with an Emby server on today's dev build.\n\n- **\"Unit 7\" skipped.** Its artist tag is \"Wes Montgomery/Wynton Kelly Trio\". Emby splits that into two artists, while the old playlist entry holds it as one, so the two don't count as the same track. Whether a \"/\" credit should match is still to be decided on our side. Until then, adding this track to the migrated playlist by hand is the way around it.\n- **\"Exact Release\" at 19 of 36.** This is intended. A file without MusicBrainz IDs can't prove the exact release, so \"Same Release\" is the strategy to use for a local library.\n- **Release year on only some tracks.** The migration copies the year from the old playlist entry and doesn't read it from the matched album. Entries made before the fix for #7365 hold no year, so the migrated ones have none either.",
       "bookkeeping": [],
       "notes": [
         "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
@@ -486,13 +486,14 @@
         "11-25 07:30 run: dentedbread: even fully migrated playlists picked Qobuz over the local copy (earlier beta); on the latest nightly with Exact Release only 2/25 tracks migrated though the releases match; their Qobuz is Red Book only, same as local, so local should win playback.",
         "12-07 07:30 run: server#8612 merged; Fix to be confirmed (set by Marcel) + milestone 2.11.0. Draft/ask cleared.",
         "12-07 07:30 run: dentedbread: migration better but problems remain; Marcel asked for the job report (12-06 18:03). Waiting on the reporter.",
-        "12-08 13:32 run: dentedbread answered Marcel's ask (dev 2026120803, Prefer local): Exact release 19 of 36, Same release and Best effort 35 of 36, all Qobuz tracks migrated, one Emby track ('Unit 7') skipped; logs, diagnostics and job report screenshots attached. New evidence, issue session started. It also checks the year column question from support#7365."
+        "12-08 13:32 run: dentedbread answered Marcel's ask (dev 2026120803, Prefer local): Exact release 19 of 36, Same release and Best effort 35 of 36, all Qobuz tracks migrated, one Emby track ('Unit 7') skipped; logs, diagnostics and job report screenshots attached. New evidence, issue session started. It also checks the year column question from support#7365.",
+        "12-08 13:42: issue session reported NEEDS_DECISION (likely, hw): 'A/B' artist tags don't match Emby's split artists; Exact is by design; the year gap is in the migration path. Evidence checked. Input ask with the findings drafted, retag tip removed."
       ],
-      "action": null,
-      "ask": null,
+      "action": "Issue session, reproduced on the lab with Emby: still broken for one case after Marcel's server#8612. A track whose file tag reads 'A/B' as one artist no longer matches the same track in Emby, which splits it into two artists, so the migration skips it. The fix touches the shared artist matching in compare.py, which is Marcel's and not for the RC. Exact release at 19 of 36 is by design. `reply 6776` posts the findings for the reporter and Marcel; `done 6776` leaves the thread to Marcel without a reply. I dropped the session's retag tip from the draft: retagging the file doesn't change the old playlist entry, so the migration would still skip it. The draft promises no fix.",
+      "ask": "input",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "dentedbread",
           "at": "2026-12-08T12:11:28Z",
@@ -531,18 +532,21 @@
         "own_prs": []
       },
       "regression": false,
-      "domains": [],
-      "effort": 30,
+      "domains": [
+        "emby",
+        "builtin"
+      ],
+      "effort": 10,
       "repro": "hw",
       "fix_size": "M",
-      "fix_owner": "ours",
+      "fix_owner": "other",
       "fix_thread": {
         "id": "thread:delegated-task:command%3Amcp%3Aeb5be8e4-0e25-4ae7-8a94-9ef2e8830c25%3Adelegate-task%3Aissue-triage-6776-issue-20261208-1330",
         "task": "node:delegated-task:command%3Amcp%3Aeb5be8e4-0e25-4ae7-8a94-9ef2e8830c25%3Adelegate-task%3Aissue-triage-6776-issue-20261208-1330",
         "title": "Issue: playlist migration retest, Emby track skipped and Exact release 19 of 36 (support#6776)",
         "kind": "issue",
         "at": "2026-12-08 13:32",
-        "done": false
+        "done": true
       },
       "links": [
         {
@@ -550,7 +554,9 @@
           "rel": "fixes",
           "src": "model"
         }
-      ]
+      ],
+      "verdict": "NEEDS_DECISION",
+      "confidence": "likely"
     },
     {
       "n": 6827,
@@ -583,7 +589,7 @@
         "11-23 09:15: discuss 6827 from you: Fable 5.2 session (main account) checks robertlagrant's / pfrenssen's backup-command proposal against the code and HA add-on backups, with two alternatives and a draft reply. Design ask cleared while it runs."
       ],
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-10-25T13:20:55Z",
@@ -672,7 +678,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T10:25:01Z",
@@ -785,7 +791,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T08:17:51Z",
@@ -920,7 +926,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:13:44Z",
@@ -1026,7 +1032,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-19T09:09:43Z",
@@ -1127,7 +1133,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-23T08:10:33Z",
@@ -1236,7 +1242,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "mattyh78",
           "at": "2026-12-07T04:54:59Z",
@@ -1314,7 +1320,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "Jadanja",
           "at": "2026-11-18T14:13:56Z",
@@ -1434,7 +1440,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T13:42:30Z",
@@ -1538,7 +1544,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:31:34Z",
@@ -1644,7 +1650,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T07:55:22Z",
@@ -1726,7 +1732,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-24T14:34:23Z",
@@ -1813,7 +1819,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T01:46:33Z",
@@ -1913,7 +1919,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T11:21:26Z",
@@ -2007,7 +2013,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T10:57:53Z",
@@ -2101,7 +2107,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T09:03:50Z",
@@ -2212,7 +2218,7 @@
       "fix_owner": "ours",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T02:22:43Z",
@@ -2292,7 +2298,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:17:50Z",
@@ -2412,7 +2418,7 @@
       "diff": "Sketch only, not applied or tested. Against origin/dev music_assistant/providers/squeezelite/player.py.\naioslimproto keeps client.current_media on the flushed stream until STMs, so report the media\njust sent to play_media until the client's current stream is that URL.\n\n--- a/music_assistant/providers/squeezelite/player.py\n+++ b/music_assistant/providers/squeezelite/player.py\n@@ play_media\n         stream_url = await self.provider.mass.streams.resolve_stream_url(self.protocol_id, media)\n+        # the client keeps reporting the flushed stream until the new one starts (STMs)\n+        self._loading = (stream_url, media)\n         await self._handle_play_url_for_slimplayer(\n@@ update_attributes\n-        if self.client.current_media and (metadata := self.client.current_media.metadata):\n+        client_media = self.client.current_media\n+        if self._loading and client_media and client_media.url == self._loading[0]:\n+            self._loading = None\n+        if self._loading and self.client.state != PlayerState.STOPPED:\n+            self._attr_current_media = self._loading[1]\n+        elif client_media and (metadata := client_media.metadata):\n             self._attr_current_media = PlayerMedia(\n(+ `self._loading: tuple[str, PlayerMedia] | None = None` in __init__, cleared on stop)\n\nAlternative (generic, larger): carry the stream session in PlayerMedia/slim metadata and skip a\nreported queue_item_id of a superseded session in PlaybackTrackerMixin._parse_player_current_item_id\n(controllers/player_queues/playback_tracker.py:509-519 on dev), like the stream-URL branch at :541-543.\n",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T11:20:30Z",
@@ -2523,7 +2529,7 @@
       "reply": "",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-12-01T08:27:57Z",
@@ -2647,7 +2653,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T10:47:16Z",
@@ -2743,7 +2749,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T10:25:02Z",
@@ -2830,7 +2836,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "pc2daynl-hue",
           "at": "2026-12-07T20:46:47Z",
@@ -2921,7 +2927,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T11:21:23Z",
@@ -3018,7 +3024,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-30T13:43:48Z",
@@ -3112,7 +3118,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T17:31:42Z",
@@ -3210,7 +3216,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:39:20Z",
@@ -3297,7 +3303,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T09:06:07Z",
@@ -3413,7 +3419,7 @@
       "fix_owner": "ours",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T18:48:27Z",
@@ -3495,7 +3501,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "inventor7777",
           "at": "2026-12-04T01:15:02Z",
@@ -3592,7 +3598,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:11:29Z",
@@ -3692,7 +3698,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:30:32Z",
@@ -3801,7 +3807,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:45:00Z",
@@ -3887,7 +3893,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "dai80027",
           "at": "2026-12-03T15:16:40Z",
@@ -3976,7 +3982,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "jacksaturn",
           "at": "2026-12-04T15:42:15Z",
@@ -4080,7 +4086,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "patrick131",
           "at": "2026-12-05T22:06:19Z",
@@ -4174,7 +4180,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T16:10:25Z",
@@ -4276,7 +4282,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T10:57:50Z",
@@ -4360,7 +4366,7 @@
       ],
       "branch": "",
       "fix": "",
-      "checked": "Fixed by Marcel before triage; Fix to be confirmed set by him.",
+      "checked": "Fixed by Marcel before triage; Fix to be confirmed set by him. 12-08 13:42, from the 6776 session (lab A/B): the migration writes a copy of the source playlist entry, so a migrated track only has album_year when the source entry had it; it never reads the year from the matched album. Unit-testable.",
       "plan": "",
       "diff": "",
       "notes": [
@@ -4368,7 +4374,8 @@
         "12-07 12:30 run: dentedbread asks whether Refresh item / Update metadata, or a one-off migration on startup, could backfill the year for tracks already in playlists (server#8702 only covers newly added tracks). Question is for Marcel (his fix); waiting on him.",
         "12-08 12:33 run: dentedbread tested the fix (works for newly added tracks) and repeated the backfill request; also reports the year column hiding on a narrower window. Tested badge set, input ask.",
         "12-08 13:32 run: dentedbread adds that a migrated playlist shows the year for only some tracks. Handed to the 6776 issue session as a side question; the input ask on the backfill stays.",
-        "12-08 13:40: input ask cleared under the new rule: the backfill request is a question about Marcel's fix (server#8702), so it waits on him. The year column on migrated playlists stays with the 6776 session."
+        "12-08 13:40: input ask cleared under the new rule: the backfill request is a question about Marcel's fix (server#8702), so it waits on him. The year column on migrated playlists stays with the 6776 session.",
+        "12-08 13:42: the 6776 session found why migrated playlists show the year for only some tracks (the migration copies the old entry). It's in the 6776 draft for Marcel; this card keeps waiting on him."
       ],
       "gh": {
         "login": "dentedbread",
@@ -4378,7 +4385,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "dentedbread",
           "at": "2026-12-08T12:12:39Z",
@@ -4469,7 +4476,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T18:03:35Z",
@@ -4579,7 +4586,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-07T03:29:49Z",
@@ -4685,7 +4692,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "darrenfreeman",
           "at": "2026-12-06T13:14:19Z",
@@ -4774,7 +4781,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "ferrypuntfm",
           "at": "2026-12-06T20:15:28Z",
@@ -4858,7 +4865,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-12-06T00:57:13Z",
@@ -4922,7 +4929,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "shsorbom",
           "at": "2026-12-07T07:08:55Z",
@@ -5003,7 +5010,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T02:33:55Z",
@@ -5081,7 +5088,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T16:10:59Z",
@@ -5178,7 +5185,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "leiri",
           "at": "2026-12-05T00:24:52Z",
@@ -5272,7 +5279,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:13:09Z",
@@ -5356,7 +5363,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "Nikklau",
           "at": "2026-12-06T18:16:47Z",
@@ -5429,7 +5436,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T18:03:36Z",
@@ -5504,7 +5511,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "kirashogun",
           "at": "2026-12-06T06:05:05Z",
@@ -5607,7 +5614,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "ItsumoSeito",
           "at": "2026-12-07T14:13:05Z",
@@ -5712,7 +5719,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T07:03:03Z",
@@ -5822,7 +5829,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T11:11:23Z",
@@ -5908,7 +5915,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T07:48:16Z",
@@ -5990,7 +5997,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T12:30:39Z",
@@ -6081,7 +6088,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T12:39:57Z",
+        "at": "2026-12-08T12:42:35Z",
         "last_human": {
           "login": "jmbrenot",
           "at": "2026-12-08T12:16:12Z",
@@ -6307,7 +6314,8 @@
     "lab: an AirPlay version of mixed_group_plays_in_sync on the bridge, on both routes, would catch a bridge regression (from the 7183 session).",
     "support#7001: every Apple Music sync run logs 'Track is missing artist(s)' for library-only i.* tracks (25 logged per run, the cap); with a mostly uploaded/matched library that could drop many tracks once the listing completes. Not investigated.",
     "support#7001 after 2.11.0: page the rest of an Apple Music listing at 25 once a page needed slicing (about 5 h -> 2 h for a 64k library where most pages time out); a 25-song slice that gets 504, 504, 429 still aborts in _get_slice.",
-    "support#7387: yt-dlp still upgrades under a running server (server#8137, since 2.10.14), so YouTube Music setup and stream lookups fail after each yt-dlp release until Music Assistant restarts. Marvin chose no code change on 12-08; the fix (upgrade only when yt_dlp isn't loaded, about 10 lines, removes two tests) is planned on the card."
+    "support#7387: yt-dlp still upgrades under a running server (server#8137, since 2.10.14), so YouTube Music setup and stream lookups fail after each yt-dlp release until Music Assistant restarts. Marvin chose no code change on 12-08; the fix (upgrade only when yt_dlp isn't loaded, about 10 lines, removes two tests) is planned on the card.",
+    "lab: the 6776 issue session ran `docker volume prune -f` on the lab VM to drop its Emby volume, which removes every unused anonymous volume there. ISSUE.md could tell sessions to remove their own volumes by name."
   ],
   "milestones": {
     "2.10.5": 34,
@@ -6729,6 +6737,7 @@
     "ids": [
       "home-assistant/core#179255",
       "home-assistant/core#193285",
+      "support#6776",
       "support#7265",
       "support#7272",
       "support#7372",
