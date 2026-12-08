@@ -63,7 +63,7 @@ Then work through its report; these are the judgement calls left to you:
 - `reporter_new`: read it and act on it like a fresh update. After a test ask, record the result as
   `["ok", "Tested <MM-DD>", "tested"]`, or `still broken` when it failed.
 - `prs_merged_since`: do the merged PR bookkeeping below, set `col` to `merged` and clear `ask` unless
-  something besides the release is open. A merged library PR (airplay-cli and the like) gets `ask` `merge`
+  one of the two cases in "Issue bookkeeping" holds. A merged library PR (airplay-cli and the like) gets `ask` `merge`
   until it is released and pinned.
 - `prs_opened_since`: someone else's fix moves the card to `dev`; our own PR is linked on the card.
 - `own_prs`: our open fix PRs with their head, CI, open threads and Bot-MArley's review on the head. Work
@@ -359,8 +359,12 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
 - When a PR with a related issue gets merged, update the issue as below and draft no reply. Marvin closes
   every fixed issue himself with a closing message when the release ships, so a "fixed, ships in the next
   release" or "confirm once you're on it" reply is never drafted, and an open test ask on that card is
-  dropped. A Fix merged card only needs Marvin when something besides the release is open: the reporter
-  says it's still broken, a design call, or a question the fix doesn't answer.
+  dropped. A card whose fix is merged or already on dev (`col` `merged` or `dev`) needs Marvin in two
+  cases only: the reporter says it is still broken on a build that has the fix, or a design call that is
+  his to make. None of these set an `ask` or a draft on such a card: a workaround for the version the
+  reporter still runs, a question that would only confirm our analysis, an addition to an answer a
+  teammate already gave, a feature request next to the fix. A reporter's question about a teammate's fix
+  is that teammate's: `waiting_on` `team`, no `ask`.
   - Set the "Fix to be confirmed" label.
   - With the "backport to stable" label on the PR, set the milestone to the next patch version, for
     example 2.10.5. This holds even when the cherry-pick conflicts; put a muted `backport?` badge on the
