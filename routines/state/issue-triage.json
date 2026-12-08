@@ -113,7 +113,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:17:48Z",
@@ -253,7 +253,7 @@
       "ask": null,
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:12:45Z",
@@ -386,7 +386,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:12:46Z",
@@ -474,7 +474,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-30T07:57:17Z",
@@ -582,7 +582,7 @@
       "ask": null,
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T18:03:39Z",
@@ -674,7 +674,7 @@
         "11-23 09:15: discuss 6827 from you: Fable 5.2 session (main account) checks robertlagrant's / pfrenssen's backup-command proposal against the code and HA add-on backups, with two alternatives and a draft reply. Design ask cleared while it runs."
       ],
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-10-25T13:20:55Z",
@@ -763,7 +763,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T10:25:01Z",
@@ -811,7 +811,7 @@
       "repo": "music-assistant/support",
       "discussion": false,
       "title": "Apple Music track sync always fails: Apple 504 on me/library/songs offset 100 aborts the whole listing (64k-track library)",
-      "col": "merged",
+      "col": "cantfix",
       "area": "server providers/apple_music/api_client.py:141-147,177-186,282-303; library.py:26,100-107; controllers/music/media/genres.py:1786-1790",
       "since": "2026-11-06 07:30",
       "last": "El-Mar-K 2026-12-08 07:38",
@@ -823,8 +823,8 @@
         "pr_draft": false
       },
       "summary": "El-Mar-K, 2.10.9 HA add-on, ~64k tracks / 14k albums: since 11-03 every track sync fails ('Retries exhausted, failed after 8 attempts'); offset 0 fine, offset 100 always Apple's 504 HTML page. Artists/playlists fine, albums fail sometimes. Suggests smaller pages or skipping the page.",
-      "action": null,
-      "ask": null,
+      "action": "Still broken on rc4, cause certain from the reporter's log: the slicing from server#8746 works (44 and 57 pages sliced, no songs lost), but about 90% of their pages now time out at Apple, and when Apple's short 429 lands on the third attempt of a page, our own check at api_client.py:317 treats the page as rate limited and aborts instead of slicing. Both runs died that way after 24-30 min. Options: (a, recommended) drop the rate-limit exception at :317 so that page is sliced too; the lean limit=1 request still aborts on a sustained limit (one line plus a test, Apple Music provider only): `fix 7001 option a`. (b) retry the whole page once after the cooldown before slicing (wastes ~20 s per real 504 page). (c) after 2.11.0: once a page needed slicing, page the rest at 25, which would roughly halve the ~5 h a full run takes. A reply to the reporter is drafted: `reply 7001`.",
+      "ask": "input",
       "badges": [
         [
           "muted",
@@ -833,11 +833,11 @@
         ],
         [
           "bad",
-          "12-08 rc4: runs longer, then an error (El-Mar-K)",
+          "12-08 still broken on rc4: aborts on a 429 after two 504s",
           "still broken"
         ]
       ],
-      "reply": null,
+      "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for testing rc4 and for the log. It shows the new fallback working: the pages Apple times out on are fetched again in smaller pieces, and no songs were lost that way. But Apple now times out on almost every page of your library, and when its short rate limit lands on the last retry of such a page, the sync still stops. Both of your runs ended that way after about half an hour. We're looking at that next.",
       "prs": [
         {
           "url": "https://github.com/music-assistant/server/pull/8746",
@@ -845,8 +845,8 @@
         }
       ],
       "fix": "When a library page (me/library/songs or albums) keeps failing after its retries and it's not a rate limit, the page is fetched again in slices of 25, 5 and 1 with the same includes. Only the songs Apple can't serve are left out, each reported as a skipped sync item so the core skips deletions for that run. An outage (the lean limit=1 request fails too) or a full page with nothing servable aborts as before. Provider only (api_client.py +91 -3, library.py +5 -2). Follow-up 2e055227d5: all 25-item slices of a page are fetched before any is split further; when none of the four comes back on a full page the listing aborts at once (6 requests instead of 126). Trade-off: a full page with an unservable song in each of its four quarters aborts as it did before the PR.",
-      "checked": "504 -> ResourceTemporarilyUnavailable, 8 retries on 1-64 s backoff; iter_all_items has no fallback, so one page aborts the listing. Track pages are 100 with include=catalog,albums,artists + include[songs]=artists,albums (#6990, 2.10.7). Same page failing for hours, no 429s: Apple's gateway choking on items 100-199 with expanded includes, not throttling. No dev change in paging (#6998/#6994 unrelated). Side bug: genre mapping scanner fails with 'query contains a null character' because genres.py:1786-1790 pastes raw genre names into SQL (NUL in a genre name); also on 2.10.9; unit-testable. | Repro try (11-13, blocked): the lab's apple-a set is a small test library; the 504 is data-specific upstream. The no-fallback paging and the genre NUL bug are unit-testable. 11-28 aXCell-fl (2.10.14 add-on, storefront de, 44k tracks, 95% matched/uploaded): albums 504 at offset 700 every attempt, songs 504 at offset 0; ~5 s gateway page (daiquiri/5); deleting unavailable entries didn't move the failing offset; same on 2.10.13. 12-07 issue session (dry run from the autonomy thread): rungs 1-2 skipped (the 504 depends on the reporter's library at Apple), rung 3 real client + throttler against a local aiohttp stub answering Apple's 504 page for any window with song 137 of 250: origin/dev aborts with 'RetriesExhausted ... 3 attempts' like the reporter's log, the fix returns 249 of 250 with one skip reported; rung 5 test_iter_all_items_skips_only_the_items_apple_cannot_serve fails on dev, passes with the fix. Lab gate --providers apple_music green (run 20261207-132940-579f). My review of the diff at d4680e1fd5: fixes the reported case, tests cover one bad song, a bad song alone on the last page, an outage, a page with nothing servable and a rate limit; provider-only, no stored data, branch 2 commits behind dev without conflict. One difference from the report: a slice that comes back empty at offset > 0 isn't skipped, _get_page raises 'Incomplete paged listing' and the listing aborts as before (the conservative side; the reported 504 case goes through RetriesExhausted and is skipped).",
-      "plan": "Questions for Marvin before the merge: 1) Existing test changed in its own commit d4680e1fd5: tests/providers/apple_music/test_parsers.py::test_library_tracks_request_includes_album_relations now expects media_type=MediaType.TRACK in the pinned iter_all_items call. (a) keep it (recommended); (b) drop the commit and derive the media type from the endpoint name in the client. 2) Sync marker after a run with skipped songs: sync_library saves the change marker when the run returns, so scheduled runs skip until the library changes or 7 days pass (before the fix the run failed and was retried daily). (a) leave as is (recommended); (b) don't save the marker when songs were skipped, which needs a provider flag. Side bug, not fixed here: 'Error in genre mapping scanner: the query contains a null character' after every failed sync in El-Mar-K's log; worth its own issue.",
+      "checked": "504 -> ResourceTemporarilyUnavailable, 8 retries on 1-64 s backoff; iter_all_items has no fallback, so one page aborts the listing. Track pages are 100 with include=catalog,albums,artists + include[songs]=artists,albums (#6990, 2.10.7). Same page failing for hours, no 429s: Apple's gateway choking on items 100-199 with expanded includes, not throttling. No dev change in paging (#6998/#6994 unrelated). Side bug: genre mapping scanner fails with 'query contains a null character' because genres.py:1786-1790 pastes raw genre names into SQL (NUL in a genre name); also on 2.10.9; unit-testable. | Repro try (11-13, blocked): the lab's apple-a set is a small test library; the 504 is data-specific upstream. The no-fallback paging and the genre NUL bug are unit-testable. 11-28 aXCell-fl (2.10.14 add-on, storefront de, 44k tracks, 95% matched/uploaded): albums 504 at offset 700 every attempt, songs 504 at offset 0; ~5 s gateway page (daiquiri/5); deleting unavailable entries didn't move the failing offset; same on 2.10.13. 12-07 issue session (dry run from the autonomy thread): rungs 1-2 skipped (the 504 depends on the reporter's library at Apple), rung 3 real client + throttler against a local aiohttp stub answering Apple's 504 page for any window with song 137 of 250: origin/dev aborts with 'RetriesExhausted ... 3 attempts' like the reporter's log, the fix returns 249 of 250 with one skip reported; rung 5 test_iter_all_items_skips_only_the_items_apple_cannot_serve fails on dev, passes with the fix. Lab gate --providers apple_music green (run 20261207-132940-579f). My review of the diff at d4680e1fd5: fixes the reported case, tests cover one bad song, a bad song alone on the last page, an outage, a page with nothing servable and a rate limit; provider-only, no stored data, branch 2 commits behind dev without conflict. One difference from the report: a slice that comes back empty at offset > 0 isn't skipped, _get_page raises 'Incomplete paged listing' and the listing aborts as before (the conservative side; the reported 504 case goes through RetriesExhausted and is skipped). 12-08 issue session on the reporter's rc4 logs (30 min, logs only, certain): both runs end with two 504s and then a 429 on the third attempt of a full page ('Attempt 3/3 failed: Apple Music Rate Limiter', then 'Sync Apple Music tracks failed: Retries exhausted'); the traceback has no _get_page_in_slices frame. Run 1 reached offset 5100 (44 pages sliced), run 2 offset 6300 (57 pages sliced), ~210 tracks/min, so ~5 h for 64k. About 90% of 100-song pages time out, intermittently (not fixed bad songs). No slice ran out of retries; the only skips are 25 logged 'Track is missing artist(s)' per run (the log cap), a separate matter. I verified on origin/dev: api_client.py:317 re-raises when is_rate_limit_error(err), and throttle_retry.py puts the rate-limit key on RetriesExhausted whenever the last attempt was a 429.",
+      "plan": "Option a: remove `or is_rate_limit_error(err)` at api_client.py:317; test: 504, 504, 429 on a full page, then the listing continues. Follow-ups: option c after 2.11.0; look at 'Track is missing artist(s)' for library-only i.* tracks (could drop much of this reporter's library once the listing completes); the sync marker question only matters once a run finishes.",
       "diff": "",
       "waiting_on": null,
       "notes": [
@@ -863,18 +863,19 @@
         "12-07 14:56: merge row set: CI green, 0 threads, Bot-MArley rechecked 8af322aea9 with nothing still open, lab gate green on that head, 0 commits behind dev.",
         "12-07 15:31 run: you merged server#8746 yourself (14:23 UTC, 8b98609584). Booked: Fix to be confirmed + milestone 2.11.0. Worktree and local branch removed, merge row cleared.",
         "12-08 07:32 run: El-Mar-K updated to 2.11.0rc4 and the track sync works so far (sync log attached); they'll report when it finishes. server#8746 is in rc4.",
-        "12-08 08:44: El-Mar-K (07:38 UTC): on rc4 the sync runs longer but ends with an error, log attached. On your request an issue session investigates that log (rerun after the merged fix)."
+        "12-08 08:44: El-Mar-K (07:38 UTC): on rc4 the sync runs longer but ends with an error, log attached. On your request an issue session investigates that log (rerun after the merged fix).",
+        "12-08 08:48: issue session reported FTBC_STILL_BROKEN (certain): our rate-limit abort at api_client.py:317 fires on a short 429 after two 504s. Evidence checked. Input ask (option a recommended); reply drafted."
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "El-Mar-K",
           "at": "2026-12-08T07:38:50Z",
           "team": false,
           "url": "https://github.com/music-assistant/support/issues/7001#issuecomment-7509795394"
         },
-        "reporter_new": true,
+        "reporter_new": false,
         "team_new": false,
         "closed": false,
         "pr": [
@@ -908,9 +909,9 @@
       "domains": [
         "apple_music"
       ],
-      "effort": 5,
+      "effort": 10,
       "repro": "code",
-      "fix_size": "M",
+      "fix_size": "S",
       "fix_owner": "ours",
       "links": [
         {
@@ -925,9 +926,9 @@
         "title": "Issue: Apple Music sync on rc4 runs longer but ends in an error (support#7001)",
         "kind": "issue",
         "at": "2026-12-08 08:44",
-        "done": false
+        "done": true
       },
-      "verdict": "PR_OPENED",
+      "verdict": "FTBC_STILL_BROKEN",
       "confidence": "certain",
       "branch": ""
     },
@@ -989,7 +990,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:13:44Z",
@@ -1095,7 +1096,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-19T09:09:43Z",
@@ -1196,7 +1197,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-23T08:10:33Z",
@@ -1305,7 +1306,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "mattyh78",
           "at": "2026-12-07T04:54:59Z",
@@ -1383,7 +1384,7 @@
       ],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "Jadanja",
           "at": "2026-11-18T14:13:56Z",
@@ -1503,7 +1504,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T13:42:30Z",
@@ -1607,7 +1608,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:31:34Z",
@@ -1712,7 +1713,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "bzelch",
           "at": "2026-12-07T21:42:49Z",
@@ -1794,7 +1795,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-24T14:34:23Z",
@@ -1881,7 +1882,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T01:46:33Z",
@@ -1981,7 +1982,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T11:21:26Z",
@@ -2075,7 +2076,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T10:57:53Z",
@@ -2167,7 +2168,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "JeagerII",
           "at": "2026-12-03T16:51:27Z",
@@ -2279,7 +2280,7 @@
       "fix_owner": "ours",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T02:22:43Z",
@@ -2359,7 +2360,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:17:50Z",
@@ -2479,7 +2480,7 @@
       "diff": "Sketch only, not applied or tested. Against origin/dev music_assistant/providers/squeezelite/player.py.\naioslimproto keeps client.current_media on the flushed stream until STMs, so report the media\njust sent to play_media until the client's current stream is that URL.\n\n--- a/music_assistant/providers/squeezelite/player.py\n+++ b/music_assistant/providers/squeezelite/player.py\n@@ play_media\n         stream_url = await self.provider.mass.streams.resolve_stream_url(self.protocol_id, media)\n+        # the client keeps reporting the flushed stream until the new one starts (STMs)\n+        self._loading = (stream_url, media)\n         await self._handle_play_url_for_slimplayer(\n@@ update_attributes\n-        if self.client.current_media and (metadata := self.client.current_media.metadata):\n+        client_media = self.client.current_media\n+        if self._loading and client_media and client_media.url == self._loading[0]:\n+            self._loading = None\n+        if self._loading and self.client.state != PlayerState.STOPPED:\n+            self._attr_current_media = self._loading[1]\n+        elif client_media and (metadata := client_media.metadata):\n             self._attr_current_media = PlayerMedia(\n(+ `self._loading: tuple[str, PlayerMedia] | None = None` in __init__, cleared on stop)\n\nAlternative (generic, larger): carry the stream session in PlayerMedia/slim metadata and skip a\nreported queue_item_id of a superseded session in PlaybackTrackerMixin._parse_player_current_item_id\n(controllers/player_queues/playback_tracker.py:509-519 on dev), like the stream-URL branch at :541-543.\n",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T11:20:30Z",
@@ -2590,7 +2591,7 @@
       "reply": "",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-12-01T08:27:57Z",
@@ -2714,7 +2715,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T10:47:16Z",
@@ -2810,7 +2811,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T10:25:02Z",
@@ -2897,7 +2898,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "pc2daynl-hue",
           "at": "2026-12-07T20:46:47Z",
@@ -2988,7 +2989,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T11:21:23Z",
@@ -3085,7 +3086,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-11-30T13:43:48Z",
@@ -3179,7 +3180,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T17:31:42Z",
@@ -3277,7 +3278,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:39:20Z",
@@ -3364,7 +3365,7 @@
       "prs": [],
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-03T09:06:07Z",
@@ -3480,7 +3481,7 @@
       "fix_owner": "ours",
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T18:48:27Z",
@@ -3562,7 +3563,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "inventor7777",
           "at": "2026-12-04T01:15:02Z",
@@ -3659,7 +3660,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:11:29Z",
@@ -3759,7 +3760,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:30:32Z",
@@ -3868,7 +3869,7 @@
       "prs": [],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:45:00Z",
@@ -3954,7 +3955,7 @@
       ],
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "dai80027",
           "at": "2026-12-03T15:16:40Z",
@@ -4043,7 +4044,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "jacksaturn",
           "at": "2026-12-04T15:42:15Z",
@@ -4147,7 +4148,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "patrick131",
           "at": "2026-12-05T22:06:19Z",
@@ -4241,7 +4242,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T16:10:25Z",
@@ -4343,7 +4344,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T10:57:50Z",
@@ -4433,7 +4434,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "dentedbread",
           "at": "2026-12-07T11:04:21Z",
@@ -4524,7 +4525,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T18:03:35Z",
@@ -4634,7 +4635,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-07T03:29:49Z",
@@ -4740,7 +4741,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "darrenfreeman",
           "at": "2026-12-06T13:14:19Z",
@@ -4829,7 +4830,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "ferrypuntfm",
           "at": "2026-12-06T20:15:28Z",
@@ -4914,7 +4915,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "OzGav",
           "at": "2026-12-06T00:57:13Z",
@@ -4978,7 +4979,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "shsorbom",
           "at": "2026-12-07T07:08:55Z",
@@ -5059,7 +5060,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T02:33:55Z",
@@ -5137,7 +5138,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T16:10:59Z",
@@ -5234,7 +5235,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "leiri",
           "at": "2026-12-05T00:24:52Z",
@@ -5328,7 +5329,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-05T01:13:09Z",
@@ -5412,7 +5413,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "Nikklau",
           "at": "2026-12-06T18:16:47Z",
@@ -5485,7 +5486,7 @@
         "pr_draft": false
       },
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "marcelveldt",
           "at": "2026-12-06T18:03:36Z",
@@ -5560,7 +5561,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "kirashogun",
           "at": "2026-12-06T06:05:05Z",
@@ -5663,7 +5664,7 @@
       },
       "milestone": "2.11.0",
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "ItsumoSeito",
           "at": "2026-12-07T14:13:05Z",
@@ -5769,7 +5770,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T07:03:03Z",
@@ -5858,7 +5859,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "MarvinSchenkel",
           "at": "2026-12-08T07:32:01Z",
@@ -5944,7 +5945,7 @@
       },
       "milestone": null,
       "sync": {
-        "at": "2026-12-08T07:44:10Z",
+        "at": "2026-12-08T07:47:45Z",
         "last_human": {
           "login": "Cyberlytical-LLC",
           "at": "2026-12-08T00:17:27Z",
@@ -6164,7 +6165,8 @@
     "lab: docs/players.md says AirPlay 2 PTP to shairport plays silent, but MA used buffered PTP with clean audio on every ref after the shairport containers restarted (ap2_compat pin keyed to old protocol ids?).",
     "support#7381 follow-ups after 2.11.0: audiobooks library search: 'authors LIKE :search or narrators LIKE :search' lacks parentheses, so narrator matches skip the other filters; the appended author query ignores played_only and limit; podcasts.py:164 appends publisher matches without dedupe; frontend ItemsListing saves a stray space as the listing search (Space opens the search box).",
     "From the 7183 session: a shairport-sync AirPlay 2 receiver bridged into a Sendspin group on the automatic (buffered PTP) route is silent: the bridge feeds 44.1/16 with SSRC 0x12000000 (airplay-cli#110), which shairport drops although its /info lists the format. Would hit Raspberry Pi receivers in mixed groups; feeding bridged buffered receivers 48/24 would fix it. No support issue yet.",
-    "lab: an AirPlay version of mixed_group_plays_in_sync on the bridge, on both routes, would catch a bridge regression (from the 7183 session)."
+    "lab: an AirPlay version of mixed_group_plays_in_sync on the bridge, on both routes, would catch a bridge regression (from the 7183 session).",
+    "support#7001: every Apple Music sync run logs 'Track is missing artist(s)' for library-only i.* tracks (25 logged per run, the cap); with a mostly uploaded/matched library that could drop many tracks once the listing completes. Not investigated."
   ],
   "milestones": {
     "2.10.5": 34,
@@ -6586,6 +6588,7 @@
       "home-assistant/core#179255",
       "home-assistant/core#193285",
       "support#6787",
+      "support#7001",
       "support#7183",
       "support#7247",
       "support#7265",
