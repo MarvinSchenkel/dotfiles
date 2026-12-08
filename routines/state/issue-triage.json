@@ -6061,7 +6061,7 @@
         "pr_draft": true
       },
       "summary": "syst3x, 2.11.0rc4 Docker: two WiiM speakers set to Sendspin over Squeezelite in a sync group. A Spotify track shows 'external source' in Now Playing and stops within 10 seconds. Says rc3 was fine. Diagnostics attached.",
-      "action": "",
+      "action": "Confirmed rc4 regression, fixed in draft server#8772 (WiiM provider only, lab gate green on the bench WiiM). The merge row follows once Bot-MArley has answered on the head; nothing to merge yet. `reply 7393` posts a short confirmation for the reporter with the way around it (rc3, or AirPlay or DLNA on the WiiMs); `done 7393` skips the reply.",
       "regression": {
         "broke_in": "2.11.0rc4",
         "worked_in": "2.11.0rc3",
@@ -6186,7 +6186,9 @@
           "run": "20261208-150826-d049",
           "head": "9c593bcdc579d4567006ad02fb388b9c7544ca24"
         }
-      }
+      },
+      "ask": "reply-answer",
+      "effort": 5
     },
     {
       "n": 7394,
@@ -6205,7 +6207,7 @@
         "pr_draft": false
       },
       "summary": "luucasiser, 2.10.15 HA add-on: after a restart, GET /auth/authorize?provider_id=homeassistant returns 400 'Provider does not support OAuth or is not configured' until something calls GET /auth/providers. The web frontend always calls that first; a native client that starts OAuth directly gets the 400. Log lines and a code analysis with a suggested fix are in the issue.",
-      "action": "",
+      "action": "The reporter answered: he builds his own native iOS home app for his household and starts 'Sign in with Home Assistant' himself, with a custom return URL. The workaround (call /auth/providers first) works for him, and he offers to test a fix in a beta. So the only affected client is a third-party one with a working workaround. Decide on the 3-line core fix: (1) `fix 7394 land the guarded sync for 2.11.0`, which the session recommended; (2) hold until after 2.11.0, which fits your no-core-changes-in-an-RC rule, and `done 7394` parks it under follow-ups.",
       "regression": false,
       "domains": [],
       "links": [
@@ -6220,19 +6222,13 @@
           "src": "model"
         }
       ],
-      "badges": [
-        [
-          "info",
-          "Waiting for user",
-          "waiting"
-        ]
-      ],
+      "badges": [],
       "reply": "",
       "prs": [],
       "branch": "",
       "fix": "",
       "checked": "12-08 15:33 run, grep only, origin/dev: get_login_providers calls _sync_ha_oauth_provider (auth.py:996-999); get_authorization_url (:1180) and handle_oauth_callback (:1235) are separate entry points, as the reporter says. No commit since 2.10.15 looks like a fix. Not reproduced. The triage bot asked the reporter for sections the issue already has. 12-08 15:36 issue session (25 min, code: failing unit test on dev 7ba6f3f23a; no HA in the lab, so no running stack): get_authorization_url (auth.py:1203) reads login_providers without a sync; _sync_ha_oauth_provider is only called from get_login_providers (:999); _setup_login_providers runs in setup() (:184) before providers load. Lazy registration dates from server#2684, not from the support#5987 fix. With the guard, test_ingress_auth.py and test_webserver_auth.py pass (243 tests). I checked the three code refs on origin/dev and that Login.vue calls auth/providers before auth/authorization_url (frontend origin/main, Login.vue:1876 and :1969).",
-      "plan": "Parked until the reporter says how they hit this (own client, or an app they use). Then decide: land the guarded 3-line sync for 2.11.0 (`fix 7394 land the guarded sync for 2.11.0`) or hold until after 2.11.0. Fix (S, core): in get_authorization_url, when provider_id isn't in login_providers, await _sync_ha_oauth_provider() first; optionally the same guard above the redirect_target == 'app' check in get_auth_url (:1151). New test in tests/controllers/webserver/test_ingress_auth.py. The session's diff with the test is saved as ~/.claude-teamB/routine-reports/repros/support-7394.diff. A 2.10.x backport needs a different hunk.",
+      "plan": "Fix (S, core): in get_authorization_url, when provider_id isn't in login_providers, await _sync_ha_oauth_provider() first; optionally the same guard above the redirect_target == 'app' check in get_auth_url (:1151). New test in tests/controllers/webserver/test_ingress_auth.py. The session's diff with the test is saved as ~/.claude-teamB/routine-reports/repros/support-7394.diff. A 2.10.x backport needs a different hunk.",
       "diff": "@@ get_authorization_url, music_assistant/controllers/webserver/auth.py:1203\n+        if provider_id not in self.login_providers:\n+            # the HA provider may have loaded after setup without a providers listing since\n+            await self._sync_ha_oauth_provider()\n         provider = self.login_providers.get(provider_id)",
       "fix_thread": {
         "id": "thread:delegated-task:command%3Amcp%3A4b14e7e8-5149-4e9d-934c-4e67ae420883%3Adelegate-task%3Aissue-triage-7394-issue-20261208-1530",
@@ -6246,7 +6242,8 @@
         "12-08 15:33 run: new issue with a precise report and a suggested fix in core auth code. Issue session started; it reports before any PR because of the RC.",
         "12-08 15:36: issue session reported NEEDS_DECISION (certain, code): confirmed, 3-line core fix ready, no PR because of the RC. Evidence checked. Input ask; confirmation reply drafted.",
         "12-08 15:47: edit 7394 from you (via the attention thread): the draft now also asks how the reporter triggers this, since calling the auth endpoints directly isn't supported. Not posted.",
-        "12-08 15:48: your reply is posted (https://github.com/music-assistant/support/issues/7394#issuecomment-7520634038): confirmation, workaround and the question how the reporter runs into this. Draft and ask cleared; the fix decision waits for the answer."
+        "12-08 15:48: your reply is posted (https://github.com/music-assistant/support/issues/7394#issuecomment-7520634038): confirmation, workaround and the question how the reporter runs into this. Draft and ask cleared; the fix decision waits for the answer.",
+        "12-08 16:16: luucasiser answered: own native iOS home app, OAuth started by the app, workaround works, will test a beta. The fix decision is back as an input ask."
       ],
       "milestone": null,
       "sync": {
@@ -6279,7 +6276,9 @@
       "confidence": "certain",
       "repro": "code",
       "fix_size": "S",
-      "fix_owner": "ours"
+      "fix_owner": "ours",
+      "ask": "input",
+      "effort": 5
     }
   ],
   "design": [
@@ -6896,7 +6895,9 @@
       "home-assistant/core#193285",
       "support#6776",
       "support#7265",
-      "support#7272"
+      "support#7272",
+      "support#7393",
+      "support#7394"
     ]
   }
 }
