@@ -217,8 +217,8 @@ Starting one:
   gates need one. Count the cards with a `fix_thread` that is not `done`, discussion sessions aside. Order: issues triaged this run,
   then new reporter evidence, then the queue, oldest first. An issue over the cap gets `repro_try`
   `queued`. A card holds one session at a time.
-- Assign Marvin to a Music Assistant issue before its session starts, so nobody else picks it up:
-  `gh issue edit <n> -R <repo> --add-assignee MarvinSchenkel`.
+- Starting a session never assigns the issue. Marvin gets assigned only once a draft PR of ours is open,
+  see `PR_OPENED` below.
 - Start it with `delegate_task`: `mode` `async`, `role` `implementation`, `target`
   `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5","options":[{"id":"effort","value":"high"}]}`,
   title `Issue: <short issue title>`. The child sees none of this thread, so the task tells it to read
@@ -256,6 +256,8 @@ follow-up session reports back differently, see "Review and merge path", step 2.
 | `FTBC_CONFIRMED` | `merged` | `["ok", "Tested <MM-DD>", "tested"]`, no ask |
 | `FTBC_STILL_BROKEN` | `cantfix` | the `still broken` badge and `ask` `input` with what the session found |
 
+- On `PR_OPENED` for a Music Assistant issue, assign Marvin, since from here on the issue is ours:
+  `gh issue edit <n> -R <repo> --add-assignee MarvinSchenkel`. No other verdict assigns anyone.
 - A session that failed, was cancelled, names no verdict, or reports a lab or bench outage: set
   `repro_try` `retry: <n>, <reason>`.
 
@@ -373,8 +375,8 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
 
 ## GitHub writes
 
-The run does the writes this spec asks for on its own: assigning Marvin and the merged PR bookkeeping
-above. Its sessions push fix branches, open draft PRs, post `@Bot-MArley review` and `recheck` comments,
+The run does the writes this spec asks for on its own: assigning Marvin once our draft PR is open and the
+merged PR bookkeeping above. Its sessions push fix branches, open draft PRs, post `@Bot-MArley review` and `recheck` comments,
 answer and resolve the bot's review threads and post a bench run on their PR. Marking a PR ready,
 `@Bot-MArley approve` and the merge happen only after Marvin's `merge <n>`.
 
