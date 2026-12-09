@@ -6116,14 +6116,14 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "HomePod (OS 27.2.1): Siri and touch pause ignored, cliairplay logs '[MRP] event command body parse failed' (1076-byte binary plist)",
-   "col": "info",
+   "col": "cantfix",
    "area": "airplay-cli (cliairplay): MRP event channel, mrp_log_event_command_body; server providers/airplay handle_remote_command",
    "since": "2026-12-09 07:37",
    "last": "",
    "gh": {},
    "summary": "CabiRob, 2.10.15 HA add-on: radio over native AirPlay 2 (PTP) to a HomePod 2nd gen, two HomePod minis (all OS 27.2.1), a Bose soundbar and a Naim Mu-so. 'Hey Siri, pause' and the touch top don't pause; each attempt logs '[MRP] event command body parse failed content_type=application/x-apple-binary-plist content_length=1076' and no '[EVENT] remote command'. UI and HA pause work. Follow-up: it worked at 17:52 with the speakers in a permanent sync group player and failed at 14:59 in an ad hoc group (HA media_player.join, HomePod as leader). Offers a Verbose log or diagnostics. Written with an AI assistant.",
-   "action": "",
-   "ask": null,
+   "action": "Issue session: confirmed from the code and a unit test, on 2.10.15 and on rc5. Siri and the touch top send the pause in a form that names the command by number only, and cliairplay reads that form just for shuffle and repeat, so the pause is dropped. The fix is a small mapping in airplay-cli plus a release and a pin bump, so it is yours to schedule. Options: (A, recommended) `fix 7396 add the 0 to 5 mapping in airplay-cli`, then you release v0.5.25 and decide whether the pin bump goes into the RC or after 2.11.0; (B) wait for the reporter's Debug line from a 2.11 build first; (C) no code change, point him at the permanent sync group. The draft tells him the cause and asks for the two Debug lines on 2.11; it says 'we'll add it', so it fits A and B. `reply 7396` posts it.",
+   "ask": "input",
    "regression": false,
    "domains": [
     "airplay"
@@ -6133,19 +6133,25 @@
      "id": "music-assistant/support#7247",
      "rel": "related",
      "src": "model"
+    },
+    {
+     "id": "music-assistant/airplay-cli#155",
+     "rel": "related",
+     "src": "model"
     }
    ],
    "badges": [],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, the log was enough to find it. In this case the HomePod sends the pause in a newer form that names the command only by a number, and cliairplay only reads that form for shuffle and repeat, so the pause gets dropped. That is still the case on the 2.11 release candidate, and we'll add it.\n\nOne thing would confirm the details. Once you're on 2.11.0 (or the beta add-on now), could you set the AirPlay provider's log level to Debug (the provider's settings, \"Show advanced settings\", \"Log level\"), say \"Hey Siri, pause\" once with the ad hoc group and once with the sync group, and post the `[MRP] event command` lines from both?",
    "prs": [],
    "branch": "",
-   "fix": "",
-   "checked": "12-09 07:37 run, nothing run: the command reaches cliairplay over the MRP event channel but its body isn't decoded, so the server never sees a pause. From support#7247's card: a decoded press prints '[EVENT] remote command=pause|play_pause' -> handle_remote_command -> cmd_pause; pins are v0.5.19 on 2.10.14/2.10.15 and v0.5.20 to v0.5.23 on dev. Not checked: whether a later airplay-cli parses this body, and whether the ad hoc versus permanent group difference is real.",
-   "plan": "Issue session: find which body shapes the event command parser accepts, check airplay-cli v0.5.19..main, reproduce on the bench HomePod or with a unit test built from the hex prefix, and say whether the full body is needed from the reporter. A fix in airplay-cli needs a release and a pin bump.",
+   "fix": "In airplay-cli, map the valueless command numbers 0 to 5 (play, pause, play/pause, stop, next, previous) in mrp_parse_mode_command to the existing remote command events, with one test. The server needs no change: '[EVENT] remote command=pause' already reaches handle_remote_command. Small as code, but it needs an airplay-cli release (v0.5.25) and a pin bump in the server.",
+   "checked": "12-09 07:37 run, nothing run: the command reaches cliairplay over the MRP event channel but its body isn't decoded, so the server never sees a pause. From support#7247's card: a decoded press prints '[EVENT] remote command=pause|play_pause' -> handle_remote_command -> cmd_pause; pins are v0.5.19 on 2.10.14/2.10.15 and v0.5.20 to v0.5.23 on dev. Not checked: whether a later airplay-cli parses this body, and whether the ad hoc versus permanent group difference is real. | 12-09 07:42 issue session (35 min, code plus a throwaway unit test on airplay-cli main, no lab run): the reporter's hex prefix decodes to a 3-key plist with type, params and a 24-character key starting 'mo', which is modernMediaRemoteCommand; there is no root 'value'. v0.5.19 (2.10.14, 2.10.15) only parses commands with a 'value' and logs 'parse failed' with 32 bytes. v0.5.24 (dev, 2.11.0rc5) reads the valueless form for shuffle '26' and repeat '25' only (airplay-cli#155), so a pause sent this way is still dropped, now silently unless Debug is on. A test body with modern '0' to '3' gave no event. I verified: mrp_parse_remote_command needs 'value' at v0.5.19 src/ap2_mrp.c:1183, mrp_parse_mode_command on main handles only '26' and '25' (:1233-1258, 'Other commands named that way are not reported'), the Debug line prints 'type=… modern=…' (:1379), DESIGN.md lists Apple's command numbers (0 to 5 among them), Dockerfile pins v0.5.19 on 2.10.15 and v0.5.24 on rc5 and dev, and Debug passes --debug 5 (airplay stream.py). Not confirmed: which number the HomePod sends for pause (Apple's list says 1) and why the permanent sync group worked.",
+   "plan": "After your call: A) a session adds the 0 to 5 mapping in airplay-cli, v0.5.25 is released and the pin is bumped (in the RC or after 2.11.0); B) wait for the reporter's 'modern=<n>' line from a 2.11 build and map only that number; C) no code change.",
    "diff": "",
    "milestone": null,
    "notes": [
-    "12-09 07:37 run: new issue. The pause reaches cliairplay but can't be parsed; issue session started."
+    "12-09 07:37 run: new issue. The pause reaches cliairplay but can't be parsed; issue session started.",
+    "12-09 07:42: issue session reported NEEDS_DECISION (likely, code): a number-only pause from the HomePod is dropped by cliairplay on v0.5.19 and v0.5.24. Evidence checked in airplay-cli and the Dockerfile pins. Input ask with three options; reply drafted. fix_size is L by the rules (release plus pin bump), the code change itself is small."
    ],
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ac3b90a90-38b8-4a0a-8304-efdc5f843e27%3Adelegate-task%3Ad05e2fc3-9f6d-4f4a-8fd8-de4656e7c520",
@@ -6153,8 +6159,14 @@
     "title": "Issue: HomePod Siri/touch pause ignored, MRP event command body parse failed (support#7396)",
     "kind": "issue",
     "at": "2026-12-09 07:37",
-    "done": false
-   }
+    "done": true
+   },
+   "verdict": "NEEDS_DECISION",
+   "confidence": "likely",
+   "repro": "code",
+   "fix_size": "L",
+   "fix_owner": "ours",
+   "effort": 10
   },
   {
    "n": 7397,
@@ -6875,6 +6887,7 @@
    "support#7391",
    "support#7393",
    "support#7394",
+   "support#7396",
    "support#7398"
   ]
  }
