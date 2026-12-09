@@ -6166,26 +6166,26 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Squeezebox Radio reports PLAYING but never fetches the stream after standby or a reconnect (2.10.x; not seen on 2.11.0rc5)",
-   "col": "info",
+   "col": "cantfix",
    "area": "server providers/squeezelite/player.py (play after standby or reconnect); aioslimproto SlimClient.play_url, strm start, power",
    "since": "2026-12-09 10:31",
    "last": "",
    "gh": {},
    "summary": "PeterPablo, Docker on a Pi 5, one Squeezebox Radio (SqueezePlay 7.7.3) on an MP3 radio station: on 2.10.9 to 2.10.14 the player sometimes showed PLAYING with a title while silent; elapsed stayed 0 and tcpdump showed no GET on the stream port. A second play always started it. It happened after standby and after a reconnect. They run a local patch that re-sends play_url once when the position hasn't moved after 15 and 30 s. On 2.11.0rc5 the patch hasn't fired yet. Asks whether we want such a nudge in the server and offers a PR with tests. No log or diagnostics, template not used, AI-assisted.",
-   "action": "",
-   "ask": null,
+   "action": "Issue session: the reporter's symptom is explained, the cause on his Radio is not. A player that takes the start command and never opens the stream stays 'playing' forever on 2.10 and on dev, because nothing times it out and a failed-connect report from the player is ignored. The lab's software squeezelite never showed the fault itself (9 of 9 played on stable and on dev). 2.11 has three aioslimproto fixes in this path that 2.10 lacks, which may be why he hasn't seen it on rc5. He offers a watchdog PR. Options: (A, recommended) no code now, ask him to run 2.11 without his patch and send a Verbose log if it returns: `reply 7401` posts that; (B) once a log shows the Radio reports a failed connect, handle it in aioslimproto after 2.11.0; (C) take his watchdog PR for live streams, which hides the cause and needs design calls on players and retries.",
+   "ask": "input",
    "regression": false,
    "domains": [
     "squeezelite"
    ],
    "links": [],
    "badges": [],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the measurements and for offering the patch. On 2.11 a few things changed in exactly this path: a reconnecting Squeezebox is no longer switched off by the server, and a stall when a stream is replaced right after a slow start was fixed. So please run 2.11 without your local patch for a while.\n\nIf it happens again, set the Squeezelite provider's log level to Verbose (the provider's settings, \"Show advanced settings\", \"Log level\"), reproduce it once, and attach the file from Settings > System > Diagnostics > \"Download logfile\". I'd rather fix the cause from that log than add a re-send timer.",
    "prs": [],
    "branch": "",
    "fix": "",
-   "checked": "12-09 10:31 run, nothing run: aioslimproto is pinned at 3.2.3 on 2.10.14 and 3.6.13 on origin/dev; stable is 2.11.0rc5, cut from dev this morning. Not checked: what changed in the play, power and reconnect path between those versions.",
-   "plan": "Issue session: find from the code why a Squeezebox in standby or just reconnected would accept the play and never open the stream, check whether 2.11 / aioslimproto 3.6.13 changed that path, try it on lab-slim-1 on stable and dev (or with a fake client that never fetches), and say whether to take the reporter's PR. A generic re-send watchdog is a design question.",
+   "checked": "12-09 10:31 run, nothing run: aioslimproto is pinned at 3.2.3 on 2.10.14 and 3.6.13 on origin/dev; stable is 2.11.0rc5, cut from dev this morning. Not checked: what changed in the play, power and reconnect path between those versions. | 12-09 10:46 issue session (15 min; lab runs 20261209-093444-b55a on stable and 20261209-093445-923a on dev, lab-slim-1, 9 power-off or reconnect cycles each): the software squeezelite played every time within a second, so the firmware-side fault doesn't show in the lab. With a fake player that takes the start command and never streams, aioslimproto 3.2.3 and 3.6.13 both stay in 'buffering' with elapsed 0 forever, and the provider shows buffering as playing: what the reporter saw. I verified: STATE_MAP maps BUFFERING to PLAYING (squeezelite/constants.py:39-41 on dev), _process_dsco on 3.6.13 only acts on a normal stream end (client.py:1172-1185), and the three aioslimproto commits exist: #628 (8da2f3d, first in 3.6.9, a reconnecting player is no longer sent power off), #640 (0bbfe93, first in 3.6.13, silent player when playback changes right after a slow start), #605 (dc698ac, first in 3.4.1, resume after a stall). 2.10.x pins 3.2.3, so it has none of them; rc5 has all three. Which of them, if any, fixed the reporter's case is not proven. repro is 'code': the mechanism is shown with a fake player, the real fault only on the reporter's Radio.",
+   "plan": "A (recommended): no code during the release candidates; ask the reporter to run 2.11 without the local patch and send a Verbose log if it comes back; decline the watchdog PR for now. B: if a log shows the Radio reports a failed connect (DSCO with an error) after the start, handle that in aioslimproto (stop or retry once, as LMS does): small, needs a release and a pin bump after 2.11.0. C: take the provider watchdog as proposed, limited to live streams; it works without knowing the cause but raises design questions (which players, how many tries, slow starters) and hides the real fault.",
    "diff": "",
    "milestone": null,
    "fix_thread": {
@@ -6194,11 +6194,18 @@
     "title": "Issue: Squeezebox Radio reports PLAYING but never fetches the stream (support#7401)",
     "kind": "issue",
     "at": "2026-12-09 10:31",
-    "done": false
+    "done": true
    },
    "notes": [
-    "12-09 10:31 run: new issue. Measured on 2.10.x, not seen on rc5 so far; the reporter offers a watchdog PR. Issue session started."
-   ]
+    "12-09 10:31 run: new issue. Measured on 2.10.x, not seen on rc5 so far; the reporter offers a watchdog PR. Issue session started.",
+    "12-09 10:46: issue session reported NEEDS_DECISION (likely): not reproducible on the lab's software squeezelite; the missing recovery is shown with a fake player on 3.2.3 and 3.6.13; three aioslimproto fixes since 3.2.3 may cover the reporter's case. Evidence checked. Input ask with three options; the reply for option A is drafted."
+   ],
+   "verdict": "NEEDS_DECISION",
+   "confidence": "likely",
+   "repro": "code",
+   "fix_size": "M",
+   "fix_owner": "contributor",
+   "effort": 10
   }
  ],
  "design": [
@@ -6838,7 +6845,8 @@
    "support#7265",
    "support#7272",
    "support#7333",
-   "support#7396"
+   "support#7396",
+   "support#7401"
   ]
  }
 }
