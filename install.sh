@@ -37,6 +37,18 @@ if [ -d "$TEAMB" ]; then
   link "$HOME/.claude/agents"              "$TEAMB/agents"
 fi
 
+# Stop hook on the main account: a reply that ends with a question gets asked in a popup instead.
+# A missing script makes python3 exit with 2, which Claude Code reads as a block, hence "|| true".
+SETTINGS="$HOME/.claude/settings.json"
+if [ -f "$SETTINGS" ] && ! grep -q 'ask-popup.py' "$SETTINGS"; then
+  jq --arg cmd "python3 \"$DOTFILES/hooks/ask-popup.py\" || true" \
+    '.hooks.Stop += [{hooks: [{type: "command", command: $cmd}]}]' "$SETTINGS" > "$SETTINGS.tmp"
+  cat "$SETTINGS.tmp" > "$SETTINGS" && rm "$SETTINGS.tmp"
+  echo "hook  ask-popup.py"
+else
+  echo "ok    ask-popup.py"
+fi
+
 # OHF Sage reviewer agent (github.com/chrisuthe/ohf-sage). Its corpus path ships project relative, so point it at the install.
 SAGE="$HOME/.claude/agents"
 if [ ! -f "$SAGE/ohf-sage.md" ] || [ "${1:-}" = "--update-sage" ]; then
