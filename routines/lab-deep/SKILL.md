@@ -21,6 +21,9 @@ Marvin's replies for this routine to it. A forwarded reply may name a red by its
   run").
 - Known reds are listed in `lab/scenarios/known_red.toml` (lab repo). The lab reports them itself
   (`KNOWN` lines, xfail in JUnit); they stay in the report, marked known, and never count as a regression.
+- Lab checks assert the same user-facing contract for every player. A red on one provider is fixed in
+  that provider and listed as known red meanwhile, never a check accommodation or a lab config change
+  that stops testing the failing path.
 
 ## Run
 
@@ -123,6 +126,8 @@ of `<test>` to `lab/scenarios/known_red.toml` through a lab PR via `/gogogo`, wi
 account set, today's date and Marvin's reason. This thread itself still never creates PRs.
 A `known <test>` reply also drops the test from `reds`, commits and ends with the attention build of
 step 8; after a forwarded command add `--handled`, which clears its "sent" marker on the attention page.
+Before a PR or chip for a lab-found race, state the real-world trigger. If users can't realistically hit
+it, keep it known red and open no PR or chip for it.
 
 Questions: never end a turn on a question to Marvin in chat. Put it in the state file's top-level
 `questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one

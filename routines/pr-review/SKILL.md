@@ -91,6 +91,10 @@ is green; skip it when `lab.head` already equals the head.
 
 ## Rules learned on earlier runs
 
+- Read this whole file at the start of every run. Never act on rules recalled from a compaction summary.
+- Judge CI from the latest run per check name, sorted by startedAt. statusCheckRollup can keep an older failed
+  run next to a newer green one.
+
 Bot-MArley:
 
 - It reviews new PRs on its own; the first review needs no request.

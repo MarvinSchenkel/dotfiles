@@ -371,6 +371,9 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
     card then.
   - Without a backport label: if the PR can be backported easily, give the card a `backport?` badge in
     the Fix merged column. If it cannot, set the milestone to the next minor version, for example 2.11.0.
+- While stable is on a newer minor RC than the backport target (`git describe --tags origin/stable`),
+  this replaces the milestone and badge rules above: every merged fix gets that minor's milestone and
+  no `backport?` badge.
 - Milestone numbers live in `milestones` in the state file. Create a missing milestone in the support repo
   and record its number.
 - Missing or conflicting cherry-picks never set an `ask`. Marvin does all cherry-picks at
@@ -417,6 +420,7 @@ whole section when `auto_post.enabled` in the state file is false.
   the server on `origin/dev`. Known paths: a provider's log level is an advanced setting (provider
   settings, "Show advanced settings", "Log level"); the full log is "Download logfile" on Settings >
   System > Diagnostics.
+- An AirPlay log ask asks for log level Verbose on the AirPlay provider, never Debug.
 
 GPT Sol check. Put every candidate of this run in one file in a fresh temp dir: the rules above, then per
 card the issue number, the full thread text (body and comments, bots marked), the card's `checked` evidence

@@ -14,6 +14,7 @@ Trim overly verbose comments in the code we just changed.
 - Prefer short one-liner comments. Drop comments that just restate what the code obviously does.
 - Comments describe the current code, not what changed. No "previously" or "was X now Y" notes.
 - Docstrings explain intent for the caller, not the internal workings.
+- Before the first push, run `git diff $(git merge-base origin/<base> HEAD)...HEAD | grep '^+' | grep '#'` on committed state, also on a subagent's diff. Subagent briefs say "comments: one or two lines max".
 
 ## Scope
 

@@ -12,7 +12,8 @@ Run only the end-to-end lab areas a server PR touches and report the result. Inp
 1. Map every changed file to its areas and `--providers` entries with "Path to area" in `/Users/marvin/git/music-assistant/lab/docs/pr-gate.md`. Read it every time, the map changes. Paths there are relative to `server/music_assistant/`. Take the union of the areas and the union of the provider entries.
 2. If no file maps to an area or a provider entry (docs, tests only, frontend), skip: result `skipped`. A provider that `pr-gate.md` lists as "no lab coverage" also gives `skipped`, with that as the note.
 3. A `models/**` change maps to `--all`, the full gate (20 to 30 min). Run it only when the caller allows it; otherwise the result is `nightly`.
-4. Run the areas in the background and wait for them. One area takes about 5 min, and the lab takes 4 runs at once.
+4. A head without the av 19 bump (`git merge-base --is-ancestor 4fcfa71d41ac <head>` fails) is unreachable. Test the bare head, never merged with dev.
+5. Run the areas in the background and wait for them. One area takes about 5 min, and the lab takes 4 runs at once.
 
        /Users/marvin/git/music-assistant/lab/bin/lab run --ref pr/<n> --areas <area>[,<area>]
 

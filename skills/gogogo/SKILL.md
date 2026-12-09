@@ -7,6 +7,16 @@ please implement this enhancement/feature/bugfix - if bugfix (or maintenance), f
 
 For a bugfix, reproduce it before you change code: in the MA test lab, on a throwaway server with virtual players, or with a failing unit test built from the reporter's logs. The fix comes with a test that fails without it. A fix that changes stored data (config keys, database rows) needs a migration decision: stop and ask first.
 
+A bugfix PR holds the fix for the reported bug and its test, nothing else. Adjacent gaps go in the summary as follow-ups.
+
+For a support bug, lead the plan with the smallest one-repo fix that mirrors existing code. Offer bigger designs (setup steps, new strings, a second repo) only as alternatives.
+
+Fix bad data in the provider parser that produces it, not with normalization in shared controllers. No or-fallbacks on int fields.
+
+Providers never depend on another provider (no new depends_on). Read shared data from core controllers.
+
+Widen an existing config entry or helper before adding a near-duplicate. Keep its key so stored values carry over.
+
 Make sure to use the claude.md / copilot-instructions.md / agents.md file to be sure my preferred workflow is fresh in your memory.
 
 If the solution (or fix for an issue) is not clear, first present a plan to me so we can work out the architecture first
@@ -25,3 +35,5 @@ After the PR is pushed, run the lab-gate skill on it. A `models/**` change may r
 - List the areas you ran and the result in the PR description. Write "no lab coverage" when the skill skipped a provider for that reason, and say so when the result is `dev-red` or `unreachable`.
 
 When the linked PR is merged, first make sure to spin up any follow-up chips (when applicable), then settle the thread in T3 code.
+
+When the PR needs no more pushes, stop every server the session started (preview_list, ports 8095/8097) and remove the worktree and its local PR branch.
