@@ -12,6 +12,8 @@ Make sure to use the claude.md / copilot-instructions.md / agents.md file to be 
 If the solution (or fix for an issue) is not clear, first present a plan to me so we can work out the architecture first
 only start coding immediately if the task is crystal clear for implementation.
 
+For Music Assistant, Sendspin (except the spec), ESPHome and OHF-Voice work with a real design choice, run the approach past the `ohf-sage` subagent before presenting the plan or starting to code, and say where it disagrees.
+
 After implementation, do a self-review using the self_review skill to ensure code quality and adherence to standards. When the self-review is complete and all critical / problem issues have been fixed, submit a PR, comment `@Bot-MArley review` on it and babysit it until Bot-MArley approves the current head. For server PRs, also pass the lab gate below. Then mark the PR as 'Ready for review'.
 
 When the caller says the coordinator owns the merge path, stop after the draft PR, the `@Bot-MArley review` comment and the lab gate: no babysitting, no 'Ready for review', no auto approval. Report back instead.

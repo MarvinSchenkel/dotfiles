@@ -11,7 +11,7 @@ Review the work we have done in this session, then get second opinions from Opus
 
 1. Write the full diff under review to `<scratchpad>/self_review/review.diff` (e.g. `git diff origin/dev...HEAD` plus uncommitted changes, from the worktree). Write a short `context.md` next to it: what we changed, why, and the files in scope.
 2. Do your own review of the diff. Look for bugs, logic errors, missing edge cases, and deviations from the project standards.
-3. In parallel, start all three second opinions:
+3. In parallel, start the second opinions:
    - **Opus 5.5.** Agent tool, `subagent_type: general-purpose`, `model: opus`, `effort: high`. Give it the paths of `review.diff` and `context.md` and the worktree path. Ask for concrete findings only, each with `file:line`, a one-line problem and a one-line failure scenario.
    - **GPT Sol 6.1.** Run through the GitHub Copilot CLI (billed to Marvin's Copilot credits) with Bash `run_in_background: true`, `cwd` set to the worktree:
 
@@ -26,6 +26,7 @@ Review the work we have done in this session, then get second opinions from Opus
 
      `prompt.md` holds the same ask as the Opus prompt, with absolute paths to `review.diff` and `context.md`. Keep it read-only: never pass `--allow-all-tools`, `--allow-all` or `--yolo`. A run takes a few minutes and costs about 6.5 AI credits before the review itself.
    - **Gemini Neon.** Same Copilot CLI command and `prompt.md`, with `--model gemini-4-neon` and output to `<scratchpad>/self_review/gemini.md`. Same read-only rules and startup cost.
+   - **OHF Sage**, for Music Assistant, Sendspin (except the spec), ESPHome and OHF-Voice repos, skipping a diff of a few lines without a design choice. Agent tool, `subagent_type: ohf-sage`, in review mode with the paths of `review.diff` and `context.md`. It reports violations of the maintainers' standards, not bugs.
 4. Collect all findings. Merge overlapping points.
 
 ## Deciding

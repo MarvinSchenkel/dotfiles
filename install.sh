@@ -34,6 +34,21 @@ if [ -d "$TEAMB" ]; then
   link "$DOTFILES/copilot-instructions.md" "$TEAMB/CLAUDE.md"
   link "$HOME/.claude/output-styles"       "$TEAMB/output-styles"
   link "$HOME/.claude/projects"            "$TEAMB/projects"
+  link "$HOME/.claude/agents"              "$TEAMB/agents"
+fi
+
+# OHF Sage reviewer agent (github.com/chrisuthe/ohf-sage). Its corpus path ships project relative, so point it at the install.
+SAGE="$HOME/.claude/agents"
+if [ ! -f "$SAGE/ohf-sage.md" ] || [ "${1:-}" = "--update-sage" ]; then
+  mkdir -p "$SAGE"
+  if gh release download -R chrisuthe/ohf-sage -p 'ohf-sage*' -D "$SAGE" --clobber; then
+    sed -i '' "s#\.claude/agents/ohf-sage-corpus\.jsonl#$SAGE/ohf-sage-corpus.jsonl#g" "$SAGE/ohf-sage.md"
+    echo "sage  $SAGE/ohf-sage.md"
+  else
+    echo "skip  ohf-sage: download failed (gh auth or network)"
+  fi
+else
+  echo "ok    $SAGE/ohf-sage.md"
 fi
 
 # Serves ~/.claude-teamB/routine-reports on port 8765 for the T3 side panel, read-only to other machines.
