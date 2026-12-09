@@ -6421,7 +6421,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "AirPlay 2 group member is not re-joined after its first failed re-join attempt, although the speaker answers again (2.10.15)",
-   "col": "info",
+   "col": "dev",
    "area": "server providers/airplay/player.py (schedule_group_rejoin, _group_rejoin_attempts, cancel_group_rejoin), constants.py AIRPLAY_REJOIN_ATTEMPT_DELAYS, stream_session.py (late joiner); cliairplay",
    "since": "2026-12-09 15:31",
    "last": "",
@@ -6438,27 +6438,53 @@
      "id": "music-assistant/support#7333",
      "rel": "related",
      "src": "model"
+    },
+    {
+     "id": "music-assistant/server#8159",
+     "rel": "fixes",
+     "src": "model"
     }
    ],
    "badges": [],
    "reply": "",
-   "prs": [],
+   "prs": [
+    {
+     "url": "https://github.com/music-assistant/server/pull/8159",
+     "label": "server#8159 (merged 11-25, first in 2.11.0b11, in 2.11.0rc5)"
+    }
+   ],
    "branch": "",
-   "fix": "",
-   "checked": "12-09 15:31 run, code read, nothing run: the re-join ladder (5, 15, 30, 60, 120 s) exists on 2.10.15 (constants.py:267, player.py:1028) and on dev (constants.py:310, player.py:1469-1510), and cancel_group_rejoin has several callers on both. The area changed on dev since 2.10.15 (server#7731, #8053, #7503). Not checked: what ended the ladder after the first attempt in his log, and whether dev still does that. The attached log was not read by me.",
-   "plan": "Issue session: read the Verbose log to name what stopped the ladder (a cancel, an abandon condition, a dead task), follow it in the 2.10.15 code and on dev, reproduce on the lab with an AirPlay 2 group and one member made unreachable for about 15 s, then fix inside the provider if the stop is a bug, or bring the options if it is deliberate.",
+   "fix": "Already on 2.11: server#8159 makes the sync group leave a member alone while its AirPlay re-join is pending, and the re-join keeps going after a failed attempt.",
+   "checked": "12-09 15:31 run, code read, nothing run: the re-join ladder (5, 15, 30, 60, 120 s) exists on 2.10.15 (constants.py:267, player.py:1028) and on dev (constants.py:310, player.py:1469-1510), and cancel_group_rejoin has several callers on both. The area changed on dev since 2.10.15 (server#7731, #8053, #7503). Not checked: what ended the ladder after the first attempt in his log, and whether dev still does that. The attached log was not read by me. | 12-09 15:47 issue session (30 min, hw: lab runs 20261209-143403-3795 on 2.10.15 and 20261209-143404-899d on dev 13890aacd8, three AirPlay 2 PTP lab players in a sync group, the non-leader paused for 30 s): 2.10.15 reproduced the reporter's log line for line and never tried again; dev failed attempt 1 and re-joined on attempt 2. Cause on 2.10.15: the sync group re-adds the dropped member itself about 4 s after the drop, before the AirPlay ladder's first step at 5 s; that join cancels the ladder without a log line, fails, and nothing is left to retry while the member still counts as synced. I verified: cancel_group_rejoin at the start of _start_client on 2.10.15 (airplay/stream_session.py:1134-1135), the sync group's re-add after REFORM_DEBOUNCE_SECONDS (sync_group/player.py:1535-1575 on 2.10.15), the fix 43df148bb7 (server#8159, first tag 2.11.0b11, an ancestor of 2.11.0rc5, not in 2.10.15), the rejoins_group checks on dev (sync_group/player.py:2192, :2360) and the test test_a_member_that_comes_back_by_itself_is_not_rejoined. The reporter's log quotes are the session's reading; I did not open the attachment.",
+   "plan": "Fixed in 2.11.0, no backport to 2.10.x since stable is on the 2.11 release candidates. A unit test covers it (added by server#8159). Workaround on 2.10.15: remove and re-add the speaker.",
    "diff": "",
-   "milestone": null,
+   "milestone": "2.11.0",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A2ba171b8-a4e6-45ca-8840-e26dd84c3d78%3Adelegate-task%3A3b37f5d2-d4bc-453b-9843-4cdf5cfb0591",
     "task": "node:delegated-task:command%3Amcp%3A2ba171b8-a4e6-45ca-8840-e26dd84c3d78%3Adelegate-task%3A3b37f5d2-d4bc-453b-9843-4cdf5cfb0591",
     "title": "Issue: AirPlay 2 group member is not re-joined after its first failed re-join (support#7404)",
     "kind": "issue",
     "at": "2026-12-09 15:31",
-    "done": false
+    "done": true
    },
    "notes": [
-    "12-09 15:31 run: new issue, the one you asked dkarios to open, with a Verbose log and diagnostics. Issue session started."
+    "12-09 15:31 run: new issue, the one you asked dkarios to open, with a Verbose log and diagnostics. Issue session started.",
+    "12-09 15:47: issue session reported ALREADY_FIXED (certain, hw): reproduced on 2.10.15 in the lab, gone on dev; server#8159 fixed it and is in every 2.11 build since b11. Evidence checked. No ask and no reply draft (fixed-card rule); the session's proposed reply is in the report. `book 7404` sets Fix to be Confirmed and milestone 2.11.0."
+   ],
+   "verdict": "ALREADY_FIXED",
+   "confidence": "certain",
+   "repro": "hw",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "bookkeeping": [
+    {
+     "id": "7404-fixed",
+     "text": "Already fixed by server#8159 (2.11.0b11 and later): label and milestone",
+     "labels": [
+      "Fix to be Confirmed"
+     ],
+     "milestone": "2.11.0"
+    }
    ]
   }
  ],
@@ -6663,7 +6689,8 @@
   "support#7397 follow-up (12-09): Tidal's get_artist/get_album/get_track/get_playlist (providers/tidal/media.py:142-225) turn any aiohttp ClientError into MediaNotFoundError, timeouts and 5xx included. Since frontend#3611 a sidebar shortcut is unpinned on a not-found answer, so a Tidal item pinned from search could lose its pin during an outage. Raise ResourceTemporarilyUnavailable for anything but a real 404.",
   "support#7393 follow-up (12-08): after 2.11.0, add the small core exemption so a 'squeezelite' source on a protocol-linked player isn't treated as an external source at all; server#8772 fixed it inside the WiiM provider.",
   "support#7402 lab finding (12-09): seen once in 6 starts on server#8835 at 600 ms output latency, on the first start after the player connected: squeezelite's reports put the start 222 ms before its told instant ('326 ms played +104 ms after its start instant: -222.2 ms off, not counted'), every report was ignored, the start was never measured and the stream restarted once on 'ran out of audio'. Not seen in 10 dev starts.",
-  "Lab role idea from support#7402 (12-09): a high-latency squeezelite player (Debian squeezelite-pulseaudio on a PulseAudio null sink, PULSE_LATENCY_MSEC=600) showed the start-step bug on every start on dev; no lab player has output latency today. Also: the bridge_sync test simulation could model a player that reports wall-clock time until it has played more than its latency."
+  "Lab role idea from support#7402 (12-09): a high-latency squeezelite player (Debian squeezelite-pulseaudio on a PulseAudio null sink, PULSE_LATENCY_MSEC=600) showed the start-step bug on every start on dev; no lab player has output latency today. Also: the bridge_sync test simulation could model a player that reports wall-clock time until it has played more than its latency.",
+  "Lab (12-09, seen by the support#7404 session): `lab run --ref 2.10.15` can't boot during the 2.11 RC phase. base_image gives any sha that dev contains the nightly image, and 2.10.15 then fails on av 16 vs 19; the session switched the run's compose to lab/ma:stable by hand."
  ],
  "milestones": {
   "2.10.5": 34,
