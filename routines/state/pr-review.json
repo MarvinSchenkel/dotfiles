@@ -13,9 +13,9 @@
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1600",
   "scheduled-task:command:mcp:07252f9b-6837-4579-a795-10d1b3f2e813:schedule-task:pr-review-setup-2026-10-21-1700"
  ],
- "last_run": "2026-12-09T14:00:00+01:00",
- "dev": "84f10c223",
- "run_note": "14:00: Marcel merged #8823, #8820, #8819, #8803, #8838 and Maxim's #8842. His #8839 (shared queue rules written once) merged at 13:08Z after its queue lab came back green. New draft #8843. Your new global rule wins over the spec's confirmed-draft step: no PR gets marked ready without your command.",
+ "last_run": "2026-12-09T15:00:00+01:00",
+ "dev": "13890aacd",
+ "run_note": "15:00: your #8835 (WiiM start correction) left draft, Bot-MArley clean, Squeezelite lab green, WiiM hardware test still pending. chemelli74 asks on #6949 whether all providers move to Community, and jrhubott answered you on #7901; both have pre-reads. The reporter on support#7390 (your models#513) keeps testing until Dec 10. #5928, #7557 and #7764 now conflict with dev. #8840 merged.",
  "skip": {
   "server#6184": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
   "server#5161": "stale draft proposed to Marvin as a close candidate on 2026-10-05; stays out until he keeps it",
@@ -641,7 +641,7 @@
     "fully_kiosk",
     "airplay"
    ],
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "conflict with origin/dev 13890aacd in milkdrop_visualizer/strings.json, translations/en.json",
    "head_sha": "1d231abbf",
    "tldr": "Lets the MilkDrop visualizer run on cast dashboards, following the casting user's visualizer_* preferences behind a per-show secret viewer_key. Both last-round Copilot CRITICALs are fixed properly: the key rotates on every show and AirPlay now gets one too. Copilot's new CRITICAL on a mid-launch race does not hold, because viewers re-fetch on the sessions-updated event fired right after commit, so it needs a decline reply. One previously-missed item is real: a repeated self preference change on the same websocket emits no event, so cast viewers get stuck. That is a three-line fix.",
    "summary": "The rotation fix is correct. The key is popped before on_show so the consumer's own resolve mints a new one, and on failure the failed key is dropped and the previous one put back, which matches the display still showing the old cast. The API path (no on_show) also gets a fresh key via get_url. The AirPlay change is safe: the tvOS app's LaunchIntent keeps route only to derive player, so extra dashboard_id and viewer_key params are ignored, and the server log still prints only the target origin. Copilot r4234225739 says the new key is valid while _sessions and _session_owners still describe the previous cast. True in the code, but only the display being launched holds the new url, it was already showing that caster, and _signal_sessions_updated right after commit makes the frontend re-fetch viewer_preferences (frontend#2617 subscribes to DASHBOARD_SESSIONS_UPDATED). So the worst case is a sub-second flash of the old caster's preset on the same screen. Decline. Previously missed, auth.py:1608: verified. For a self-update target_user is the websocket's _authenticated_user, cached at connect and never refreshed, so preset A to B then back to A on one connection diffs A against A and skips the event. Viewers stay on B until something else fires. Fix: diff against the stored row. Validated with a regression test that fails before and passes after. Previously missed, migration capped at 1000 users by list_users: not realistic for a home server, skip. Previously missed, log sanitizing only CR and LF: NEL and U+2028 are a cosmetic log-viewer nit, optional. The previous card's previously-missed items (migration location, _resolve_display sanitize, description trim) no longer appear in Copilot's list. The older SUGGESTION on backgrounded receiver relaunch still stands as optional.",
@@ -689,7 +689,7 @@
    },
    "reporter_reply": null,
    "waiting_on": "you: tell jozef how to move visualizer settings to per-dashboard config (Marcel's view asked)",
-   "changed_now": "",
+   "changed_now": "conflict",
    "lab": {
     "head": "1d231abbf",
     "areas": [
@@ -2440,9 +2440,9 @@
    "draft": true,
    "verdict": null,
    "assessment": null,
-   "status": "waiting",
-   "attention_since": null,
-   "waiting_on": "chemelli74: OzGav asks to move the Alexa Devices provider to the community catalog",
+   "status": "attention",
+   "attention_since": "2026-12-08T14:05:00Z",
+   "waiting_on": "you: chemelli74 asks whether all providers move to Community or only new ones (pre-read ready; check with OzGav and Marcel first)",
    "gpt_sol": "not run",
    "size": "L",
    "code": 791,
@@ -2479,7 +2479,28 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": null,
-   "changed_now": ""
+   "changed_now": "author replied",
+   "needs_reply": {
+    "at": "2026-12-08T14:05:00Z",
+    "who": "chemelli74",
+    "url": "https://github.com/music-assistant/server/pull/6949",
+    "summary": "Asks the plan: move all providers to Community, or only new ones while existing ones stay?"
+   },
+   "action": "reply",
+   "effort": 15,
+   "preread": {
+    "question": "Do built-in providers move to the community catalog too, or only new ones, and what happens to the planned swap of the existing alexa provider onto aioamazondevices now that we asked for this PR to go to the catalog?",
+    "options": [
+     "Swap and move together: chemelli74 takes over the built-in `alexa` domain (alams154 already offered to hand it over), rebuilds it on aioamazondevices in his own repo and submits it with \"Moving from the server\" ticked. The server drops `alexa` once the catalog offers it.",
+     "Keep them separate: Alexa Devices goes to the catalog as its own new provider and the alexapy `alexa` stays in the server, with no swap. That means two providers driving the same skill, which OzGav wanted to avoid.",
+     "Swap in core: chemelli74 becomes code owner of the built-in `alexa` and moves it to aioamazondevices through server PRs. This goes against OzGav's 12-01 comment that we can't take on the maintenance in core."
+    ],
+    "recommendation": "Option 1. It keeps a single Alexa provider and one copy of the skill logic, keeps the maintenance out of core, and follows the move path in the contributors docs (a code owner moves it under the same domain and users keep their settings). Check with OzGav and Marcel before posting, because it takes Alexa out of the server for every user and core still merged Alexa fixes on 12-05 and 12-06 (#8252, #8697).",
+    "draft_reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\n@chemelli74 Not all of them. Built-in providers stay in the server unless their maintainer wants to move them or we ask them to. New providers can pick either route, and for this one we'd like the community catalog because we can't take on its maintenance in core.\n\nFor the swap I'd do both in one go: you take over the existing `alexa` provider (@alams154 already said he's fine handing it over), switch it to aioamazondevices in your own repo under the same `alexa` domain, and submit it to the community catalog with \"Moving from the server\" ticked. Once it's admitted we remove it from the server, and existing users get your version installed with their settings kept. That leaves one Alexa provider and one copy of the skill logic, and you release whenever you want.\n\nThe player ID migration (account name to serial number, keeping settings and queue) and the volume endpoint szsolt mentioned would then live in your repo as well.\n\nWould that work for you?",
+    "at": "2026-12-09T14:01:43Z",
+    "head": "9a9aa2737",
+    "posted": null
+   }
   },
   {
    "repo": "models",
@@ -14100,7 +14121,7 @@
    "add": 1969,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "conflict with origin/dev 5fe80ee2f",
+   "merge_state": "conflict with origin/dev 13890aacd in constants.py, controllers/music/controller.py, player_queues/managed_pool.py",
    "head_sha": "a2206764f",
    "core_touched": true,
    "providers_touched": [],
@@ -14123,7 +14144,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-26 07:00 CET",
-   "changed_now": "",
+   "changed_now": "conflict",
    "suggested_fix": null,
    "lab": {
     "head": "a2206764f",
@@ -15412,7 +15433,7 @@
    "add": 1022,
    "ci": null,
    "ci_fail": false,
-   "merge_state": "conflict (streams/audio.py, audio_buffer.py, party/manifest.json) on origin/dev 53e803544",
+   "merge_state": "conflict with origin/dev 13890aacd in controllers/streams/README.md, audio.py, audio_buffer.py",
    "head_sha": "7d1a9a58c",
    "core_touched": true,
    "providers_touched": [
@@ -15435,7 +15456,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-11-10 09:05 CET",
-   "changed_now": "",
+   "changed_now": "conflict",
    "suggested_fix": null,
    "lab": null,
    "marley": {
@@ -17020,7 +17041,7 @@
    "add": 351,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "head_sha": "71c5b82f3",
    "core_touched": true,
    "providers_touched": [
@@ -21629,15 +21650,15 @@
    "draft": false,
    "verdict": "almost",
    "assessment": "comment",
-   "status": "waiting",
-   "attention_since": null,
-   "waiting_on": "jrhubott: answer Marcel's question about the port and name the extra Sonos zone announces",
+   "status": "attention",
+   "attention_since": "2026-12-08T14:40:00Z",
+   "waiting_on": "you: jrhubott answered your question on the headphone zone (pre-read ready)",
    "size": "M",
    "code": 86,
    "add": 277,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "head_sha": "5c5bb5906",
    "core_touched": true,
    "providers_touched": [
@@ -21665,7 +21686,7 @@
    "related_prs": [],
    "reviewed_now": false,
    "reviewed_at": "2026-12-09 07:00 CET",
-   "changed_now": "",
+   "changed_now": "author replied",
    "suggested_fix": null,
    "lab": {
     "head": "5c5bb5906",
@@ -21686,12 +21707,29 @@
     "recheck_head": null
    },
    "del": 26,
-   "needs_reply": null,
-   "preread": null,
+   "needs_reply": {
+    "at": "2026-12-08T14:40:00Z",
+    "who": "jrhubott",
+    "url": "https://github.com/music-assistant/server/pull/7901",
+    "summary": "Answered your question: the headphone zone announces as \"Headphone Zone 2 <MAC>\" over mDNS, and its DLNA renderer had the same name."
+   },
+   "preread": {
+    "question": "jrhubott can't give Marcel the mDNS port (SRV / sslport) for the headphone zone any more because he factory reset the Amp. Is his answer enough to approve #7901, or does the PR have to wait on that check?",
+    "options": [
+     "Treat the answer as enough and approve now, with a note to Marcel",
+     "Leave the approval to Marcel, since it was his question and #8032 is his Sonos port fix",
+     "Ask the community for someone with a headphone zone to check the port before merging"
+    ],
+    "recommendation": "Approve now. The ZONE veto reads the port from the Sonos UUID (01400 or 01500), not from the mDNS port or name, so it covers what jrhubott saw. The wrong 'Patio' name was the 1443 bug that Marcel's #8032 fixed by using the announced port, which is merged and already in this head. If the headphone zone turns out to announce no port of its own, that is a gap in #8032, not in this PR. CI, the lab and the Sonos bench run are green on 5c5bb5906.",
+    "draft_reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\n@jrhubott thanks, that's enough for this PR. The zone veto reads the port from the Sonos UUID ([`get_sonos_zone`](https://github.com/music-assistant/server/blob/5c5bb5906747363c32faf5af64a252e183835f19/music_assistant/helpers/upnp.py#L26-L38)), not the port or name the zone announces over mDNS. So the `RINCON_F0F6C193E5DD01500` renderer stays off the speaker either way.\n\nThe \"Patio\" name on the headphone zone was our 1443 bug. #8032 fixed that by connecting on the port each zone announces ([provider.py](https://github.com/music-assistant/server/blob/5c5bb5906747363c32faf5af64a252e183835f19/music_assistant/providers/sonos/provider.py#L246)), and your branch already has it. We still don't know whether a headphone zone announces a port of its own, but that's for #8032, not for this PR.\n\nOur lab and Sonos bench runs are green on this head, so approving.",
+    "at": "2026-12-09T14:01:43Z",
+    "head": "5c5bb5906",
+    "posted": null
+   },
    "snooze": null,
    "links": [],
-   "action": null,
-   "effort": null
+   "action": "reply",
+   "effort": 15
   },
   {
    "repo": "server",
@@ -22826,7 +22864,7 @@
    "add": 384,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "head_sha": "a4e9a08d6",
    "core_touched": true,
    "providers_touched": [],
@@ -31565,7 +31603,7 @@
     "recheck_head": null
    },
    "waiting_on": "you: OzGav suggests holding this for MusicBrainz original release dates and discussion #7114 (pre-read ready)",
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "attention_since": "2026-12-08T03:43:40Z",
    "preread": {
     "question": "OzGav suggests holding the track release year filter until MA can fill an original release date from MusicBrainz, and the album original year from discussion #7114 needs a DB change. Do you hold #8133 for that work, fold it into the existing Year rule now, or merge it as is with the frontend warning?",
@@ -35827,7 +35865,7 @@
    "waiting_on": "jDmacD: fmunkes dismissed the approval; MA syncs ABS metadata as is, the fix belongs in the Audible provider",
    "reviewed_now": false,
    "reviewed_at": "2026-11-30 12:00 CET",
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "effort": 2,
    "attention_since": null,
    "backport": {
@@ -40821,7 +40859,7 @@
    "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "assessment": "approve",
    "action": "approve",
    "effort": 10,
@@ -45301,7 +45339,7 @@
    "core_touched": true,
    "assessment": "approve",
    "effort": 10,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "reviewed_at": "2026-12-09 12:00 CET",
    "lab": {
     "head": "fdba69790",
@@ -45394,7 +45432,7 @@
    "code": 0,
    "head_sha": "10029abbe",
    "verdict": "not_ready",
-   "status": "waiting",
+   "status": "attention",
    "waiting_on": "your draft",
    "tldr": "Draft, not reviewed.",
    "findings": [],
@@ -45407,8 +45445,24 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "",
-   "reviewed_now": false
+   "changed_now": "reporter replied",
+   "reviewed_now": false,
+   "reporter_reply": {
+    "issue": "support#7390",
+    "author": "jmbrenot",
+    "at": "2026-12-08T15:38:16Z",
+    "url": "https://github.com/music-assistant/support/issues/7390",
+    "summary": "Asks to keep the issue open until Thursday Dec 10 to test the patched Hybrid and Native volume control on both Bose speakers one more day.",
+    "verdict": "other"
+   },
+   "attention_since": "2026-12-08T15:38:16Z",
+   "support": [
+    {
+     "issue": "support#7390",
+     "my_last_comment_at": "2026-12-08T14:13:29Z",
+     "test_asked_at": ""
+    }
+   ]
   },
   {
    "repo": "server",
@@ -45424,7 +45478,7 @@
    "reviewed_at": "2026-12-08 17:00 CET",
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "title": "Share smart playlists with your household, like built-in playlists",
    "author": "MarvinSchenkel",
    "created_at": "2026-12-08T15:35:20Z",
@@ -45532,7 +45586,7 @@
    "head_sha": "fc80b4bb7",
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "verdict": "ready",
    "status": "attention",
    "action": "merge",
@@ -46168,7 +46222,7 @@
     "note": "No behaviour change found, no leftover imports; Marcel did not ask for its approval.",
     "recheck_head": null
    },
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
@@ -46281,7 +46335,7 @@
     "note": "Approved at Marcel's request at 12:03Z.",
     "recheck_head": null
    },
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
@@ -46333,7 +46387,7 @@
     "note": "No requested changes; force_update still works through update_state and trigger_player_update.",
     "recheck_head": null
    },
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
@@ -46610,7 +46664,7 @@
     "note": "Approved at Marcel's request; the lab measurement stands in for the real-speaker check.",
     "recheck_head": null
    },
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
@@ -46976,7 +47030,7 @@
    "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
-   "merge_state": "clean on origin/dev 84f10c223",
+   "merge_state": "clean on origin/dev 13890aacd",
    "assessment": "approve",
    "reviewed_at": "2026-12-09 12:00 CET",
    "providers_touched": [
@@ -47007,27 +47061,52 @@
    "title": "Correct a WiiM start that steps after it was measured, instead of restarting its stream",
    "author": "MarvinSchenkel",
    "url": "https://github.com/music-assistant/server/pull/8835",
-   "draft": true,
+   "draft": false,
    "created_at": "2026-12-09T09:27:27Z",
-   "size": "S",
-   "code": 0,
+   "size": "M",
+   "code": 98,
    "head_sha": "7b1a4734d",
-   "verdict": "not_ready",
-   "status": "waiting",
-   "waiting_on": "your draft",
-   "tldr": "Draft, not reviewed.",
+   "verdict": "ready",
+   "status": "attention",
+   "waiting_on": "you: run the pending WiiM hardware test, then `@Bot-MArley approve` and merge (Squeezelite lab green)",
+   "tldr": "Your fix: a WiiM start that steps after it was measured is corrected in place instead of restarting its Squeezelite stream.",
    "findings": [],
-   "blockers": [],
+   "blockers": [
+    "WiiM hardware validation still pending (per the description)"
+   ],
    "marley": {
-    "verdict": "none",
-    "reviewed_head": false,
+    "verdict": "approved",
+    "reviewed_head": true,
     "open_threads": 0,
     "review_url": "",
-    "note": "",
+    "note": "No requested changes; the description says the run on the two WiiMs is still pending.",
     "recheck_head": null
    },
-   "changed_now": "",
-   "reviewed_now": false
+   "changed_now": "ready for review",
+   "reviewed_now": true,
+   "ci": "green",
+   "ci_fail": false,
+   "merge_state": "clean on origin/dev 13890aacd",
+   "assessment": "approve",
+   "action": "merge",
+   "effort": 5,
+   "providers_touched": [
+    "squeezelite"
+   ],
+   "reviewed_at": "2026-12-09 15:00 CET",
+   "lab": {
+    "head": "7b1a4734d",
+    "areas": [
+     "squeezelite"
+    ],
+    "result": "green",
+    "run_id": "20261209-140121-d847",
+    "note": "Squeezelite 2/2 (the lab has no WiiM)."
+   },
+   "backport": {
+    "rec": true,
+    "why": "Bugfix for the Keuken bridge sync issue; check the pick at release."
+   }
   },
   {
    "repo": "server",
@@ -47056,7 +47135,7 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "action": null
   },
@@ -47149,12 +47228,12 @@
   {
    "repo": "server",
    "number": 8840,
-   "state": "open",
-   "closed_at": null,
+   "state": "merged",
+   "closed_at": "2026-12-09T13:46:43Z",
    "title": "Tidy up how announcements remember and restore what a player was doing",
    "author": "marcelveldt",
    "url": "https://github.com/music-assistant/server/pull/8840",
-   "draft": true,
+   "draft": false,
    "created_at": "2026-12-09T10:53:39Z",
    "size": "S",
    "code": 0,
@@ -47173,8 +47252,9 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "",
-   "reviewed_now": false
+   "changed_now": "merged",
+   "reviewed_now": false,
+   "action": null
   },
   {
    "repo": "server",
@@ -47203,8 +47283,8 @@
     "note": "Approved at Marcel's request; queue behaviour unchanged.",
     "recheck_head": null
    },
-   "changed_now": "merged",
-   "reviewed_now": true,
+   "changed_now": "",
+   "reviewed_now": false,
    "ci": "green",
    "ci_fail": false,
    "merge_state": "clean on origin/dev 84f10c223",
@@ -47255,7 +47335,7 @@
     "note": "",
     "recheck_head": null
    },
-   "changed_now": "merged",
+   "changed_now": "",
    "reviewed_now": false,
    "action": null
   },
@@ -47271,7 +47351,7 @@
    "created_at": "2026-12-09T11:29:56Z",
    "size": "S",
    "code": 0,
-   "head_sha": "8c3692670",
+   "head_sha": "db6ece696",
    "verdict": "not_ready",
    "status": "waiting",
    "waiting_on": "marcelveldt: draft",
@@ -47301,7 +47381,37 @@
    "created_at": "2026-12-09T12:46:10Z",
    "size": "S",
    "code": 0,
-   "head_sha": "1e34c048b",
+   "head_sha": "58445900f",
+   "verdict": "not_ready",
+   "status": "waiting",
+   "waiting_on": "marcelveldt: draft",
+   "tldr": "Draft, not reviewed.",
+   "findings": [],
+   "blockers": [],
+   "marley": {
+    "verdict": "none",
+    "reviewed_head": false,
+    "open_threads": 0,
+    "review_url": "",
+    "note": "",
+    "recheck_head": null
+   },
+   "changed_now": "pushed",
+   "reviewed_now": false
+  },
+  {
+   "repo": "server",
+   "number": 8844,
+   "state": "open",
+   "closed_at": null,
+   "title": "Keep the player queue's stream slot rules in one place",
+   "author": "marcelveldt",
+   "url": "https://github.com/music-assistant/server/pull/8844",
+   "draft": true,
+   "created_at": "2026-12-09T13:11:28Z",
+   "size": "S",
+   "code": 0,
+   "head_sha": "3d34f0d71",
    "verdict": "not_ready",
    "status": "waiting",
    "waiting_on": "marcelveldt: draft",
@@ -47322,7 +47432,7 @@
  ],
  "preread_budget": {
   "date": "2026-12-09",
-  "used": 2
+  "used": 4
  },
  "questions": [
   {
