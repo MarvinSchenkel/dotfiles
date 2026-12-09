@@ -6295,7 +6295,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Squeezelite in a Sendspin sync group: every speaker is restarted ~5 s after each start ('stays ~300 ms off its timeline', equal to its output latency)",
-   "col": "info",
+   "col": "dev",
    "area": "server providers/squeezelite/bridge_sync.py:62-63, :410-418 (start error from 3 reports after 200 ms); sendspin_bridge.py:159, :205, :1418-1432 (off-timeline check, restart after 4 s)",
    "since": "2026-12-09 14:31",
    "last": "",
@@ -6308,14 +6308,25 @@
     "squeezelite",
     "sendspin"
    ],
-   "links": [],
+   "links": [
+    {
+     "id": "music-assistant/server#8835",
+     "rel": "fixes",
+     "src": "model"
+    }
+   ],
    "badges": [],
    "reply": "",
-   "prs": [],
+   "prs": [
+    {
+     "url": "https://github.com/music-assistant/server/pull/8835",
+     "label": "server#8835 (yours, open, ready, CI green; from this morning's bridge investigation)"
+    }
+   ],
    "branch": "",
-   "fix": "",
-   "checked": "12-09 14:31 run, code read on origin/dev, nothing run: the constants and the log text the reporter names exist (bridge_sync.py:62-63 and :410-418, sendspin_bridge.py:159, :205, :1418-1432). Between 2.11.0rc4 and dev the squeezelite provider only got the aioslimproto bump (server#8782), so rc5 and dev behave like his rc4. The start logic comes from server#7794. Not checked: the squeezelite source claim (sendSTAT) and whether the lab player can be given enough output latency.",
-   "plan": "Issue session: verify squeezelite's position reporting in its source, reproduce on lab-slim-1 with a large output buffer in a Sendspin group (or as a unit test on bridge_sync with reports that step back by the latency), then judge the fix against server#7794 and its tests. A small fix inside the provider becomes a draft PR, a change to how the start is measured comes back as a decision.",
+   "fix": "server#8835 keeps watching the reports after the start is measured and corrects a start that steps afterwards in place, in one short skip, instead of restarting the stream about 5 s in.",
+   "checked": "12-09 14:31 run, code read on origin/dev, nothing run: the constants and the log text the reporter names exist (bridge_sync.py:62-63 and :410-418, sendspin_bridge.py:159, :205, :1418-1432). Between 2.11.0rc4 and dev the squeezelite provider only got the aioslimproto bump (server#8782), so rc5 and dev behave like his rc4. The start logic comes from server#7794. Not checked: the squeezelite source claim (sendSTAT) and whether the lab player can be given enough output latency. | 12-09 14:51 issue session (25 min, hw: lab runs 20261209-133333-8c4f on dev b85b6aafd9 and 20261209-134301-869c on server#8835 head 7b1a4734, a throwaway squeezelite-pulseaudio 2.0.0-1517 on a PulseAudio null sink grouped with lab-sendspin-1): on dev the reporter's warning came on every start at 600 ms output latency ('it stays 309 / 307 / 288 / 373 ms off its timeline') and on 2 of 4 at 300 ms. On the PR: 0 of 6 restarts at 600 ms ('moved its start from -62.8 ms to +245.6 ms off its timeline: corrected in place') and 0 of 4 at 300 ms. At 2000 ms the PR still gives up, mostly on running out of audio, which is a separate limit. I verified: squeezelite's sendSTAT reports wall-clock time until frames_played exceeds device_frames and latency-corrected positions after (slimproto.c:163-169 on master), server#8835 is yours, open, ready and CI green at 7b1a4734, its new window is _START_STEP_UNTIL_MS = 1500, and its comments and body name only the WiiM. The existing test simulation (test_bridge_sync.py _simulate, output_delay_ms) models latency as a delayed start with correct positions, which is why no test caught this.",
+   "plan": "Review notes from the session for server#8835, text only: the comment at _START_STEP_UNTIL_MS could name the cause (squeezelite reports wall-clock time until its device buffer has filled, then steps back by the output latency) instead of the WiiM, and the PR body could list support#7402 as related issue. Open after the PR: output latency above about 1.2 s (PulseAudio's default 2 s buffer) still fails the start.",
    "diff": "",
    "milestone": null,
    "fix_thread": {
@@ -6324,11 +6335,18 @@
     "title": "Issue: Squeezelite in a Sendspin group restarts each speaker ~5 s after every start (support#7402)",
     "kind": "issue",
     "at": "2026-12-09 14:31",
-    "done": false
+    "done": true
    },
    "notes": [
-    "12-09 14:31 run: new issue with log lines and a code-level lead; the bridge code is unchanged since rc4. Issue session started. It may overlap with your own investigation of late group starts on the squeezelite bridge from this morning; the session is asked to name any overlap."
-   ]
+    "12-09 14:31 run: new issue with log lines and a code-level lead; the bridge code is unchanged since rc4. Issue session started. It may overlap with your own investigation of late group starts on the squeezelite bridge from this morning; the session is asked to name any overlap.",
+    "12-09 14:51: issue session reported FIXED_BY_OPEN_PR (certain, hw): reproduced on dev with a squeezelite-pulseaudio player at 300 and 600 ms latency, and your open server#8835 removes the restarts. Same root cause as your WiiM late starts: squeezelite's own position reporting, not the WiiM. Evidence checked. No ask and no reply draft (fix is in an open PR of yours); the session's proposed reply is in the report. Two follow-ups listed."
+   ],
+   "verdict": "FIXED_BY_OPEN_PR",
+   "confidence": "certain",
+   "repro": "hw",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "waiting_on": "team"
   }
  ],
  "design": [
@@ -6530,7 +6548,9 @@
   "support#7183, for Chris after 2.11.0: Sendspin Sync zeroes a Cast receiver's delay while it measures, so a group with speakers that run early spans about 500 ms, the readings fold and the drift figure explodes. Set writable members to their model default instead of 0, add a message for a fold, hide raw offsets on refused runs. A unit test in latencyFit.test.ts with the fold case would have caught it.",
   "support#6776 lab finding (12-09): removing a music provider deletes library tracks that another provider still has. cleanup_provider removes the provider-only album rows and the album's remove_item_from_library (controllers/music/media/albums.py:443-451) deletes every linked track, mapped elsewhere or not; they come back as new rows on the next sync without favorites, play history or playlist entries on the old ids. Old code, Marcel's area: file a server issue after 2.11.0. A unit test can cover it.",
   "support#7397 follow-up (12-09): Tidal's get_artist/get_album/get_track/get_playlist (providers/tidal/media.py:142-225) turn any aiohttp ClientError into MediaNotFoundError, timeouts and 5xx included. Since frontend#3611 a sidebar shortcut is unpinned on a not-found answer, so a Tidal item pinned from search could lose its pin during an outage. Raise ResourceTemporarilyUnavailable for anything but a real 404.",
-  "support#7393 follow-up (12-08): after 2.11.0, add the small core exemption so a 'squeezelite' source on a protocol-linked player isn't treated as an external source at all; server#8772 fixed it inside the WiiM provider."
+  "support#7393 follow-up (12-08): after 2.11.0, add the small core exemption so a 'squeezelite' source on a protocol-linked player isn't treated as an external source at all; server#8772 fixed it inside the WiiM provider.",
+  "support#7402 lab finding (12-09): seen once in 6 starts on server#8835 at 600 ms output latency, on the first start after the player connected: squeezelite's reports put the start 222 ms before its told instant ('326 ms played +104 ms after its start instant: -222.2 ms off, not counted'), every report was ignored, the start was never measured and the stream restarted once on 'ran out of audio'. Not seen in 10 dev starts.",
+  "Lab role idea from support#7402 (12-09): a high-latency squeezelite player (Debian squeezelite-pulseaudio on a PulseAudio null sink, PULSE_LATENCY_MSEC=600) showed the start-step bug on every start on dev; no lab player has output latency today. Also: the bridge_sync test simulation could model a player that reports wall-clock time until it has played more than its latency."
  ],
  "milestones": {
   "2.10.5": 34,
