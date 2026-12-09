@@ -44,9 +44,9 @@ The right decomposition depends on the question. Use your judgment. Narrow quest
 
 Spawn all explorers in a single message:
 
-- `subagent_type`: `generalPurpose`
-- `model`: `sonnet`
-- `readonly`: `true`
+- `subagent_type`: `Explore`
+- `model`: `haiku`
+- Prompt says "read-only: change no files"
 
 Each explorer gets the same base prompt from `references/explorer-prompt.md` plus a specific exploration angle naming its slice. Each explorer should:
 - Start broad: Glob for relevant directories, Grep for key types/interfaces/class names
@@ -61,11 +61,11 @@ Then proceed to Step 3.
 
 ### Step 2b. Direct Explain (simple questions)
 
-Spawn a single Task subagent that explores and explains in one pass:
+Spawn a single Agent subagent that explores and explains in one pass:
 
-- `subagent_type`: `generalPurpose`
+- `subagent_type`: `general-purpose`
 - `model`: `opus`
-- `readonly`: `true`
+- Prompt says "read-only: change no files"
 
 The agent does its own exploration (Glob, Grep, Read) and writes the explanation directly. Read `references/explainer-prompt.md` for the communication style and output format. Same structure, just no explorer findings as input.
 
@@ -73,11 +73,11 @@ Proceed to Step 4.
 
 ### Step 3. Synthesize (complex questions only)
 
-Once all explorers return, spawn a single Task subagent to synthesize their findings into one coherent explanation:
+Once all explorers return, spawn a single Agent subagent to synthesize their findings into one coherent explanation:
 
-- `subagent_type`: `generalPurpose`
+- `subagent_type`: `general-purpose`
 - `model`: `opus`
-- `readonly`: `true`
+- Prompt says "read-only: change no files"
 
 The explainer gets all explorers' findings and writes the human-facing explanation (output format below). Read `references/explainer-prompt.md` for the full prompt template. The explainer reconciles overlapping findings, resolves contradictions, and weaves the slices into a unified picture.
 
@@ -112,9 +112,9 @@ Run the full explain flow above (Steps 1-4). You must understand the architectur
 After the explanation is complete, spawn one architectural critic each on `opus` and `sonnet`, all in a single message.
 
 For each critic:
-- `subagent_type`: `generalPurpose`
+- `subagent_type`: `general-purpose`
 - `model`: `opus` for one critic, `sonnet` for the other. These are minimum reasoning levels. The lead should escalate any model when the architecture warrants deeper analysis.
-- `readonly`: `true`
+- Prompt says "read-only: change no files"
 
 Read `references/critic-prompt.md` for the prompt template. Each critic gets:
 1. The explanation from Step 1 (so they don't re-explore)
