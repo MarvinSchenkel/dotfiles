@@ -28,6 +28,8 @@ After implementation, do a self-review using the self_review skill to ensure cod
 
 When the caller says the coordinator owns the merge path, stop after the draft PR, the `@Bot-MArley review` comment and the lab gate: no babysitting. Report back to the coordinator instead.
 
+Before you report the PR, to me or to the coordinator, run the review-brief skill when the PR's diff has 50 or more changed lines outside tests (the first line of its `--list-hunks` gives the count) or holds a choice that is mine to make, and put the page link in the report. Skip it for smaller diffs. Under a brief that forbids dialogs, such as an issue-triage session, still build the page and put its link on the report's `pr:` line.
+
 ## Lab gate (server PRs)
 After the PR is pushed, run the lab-gate skill on it. A `models/**` change may run the full tier 1 gate.
 
