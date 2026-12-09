@@ -6173,31 +6173,43 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Removed SMB playlist: 'The requested media item could not be found' on every UI open (music/item_by_uri for a deleted .pls)",
-   "col": "info",
+   "col": "pr",
    "area": "frontend src/composables/useShortcuts.ts (loadShortcuts ~350, watch ~406), src/plugins/api/index.ts getItemByUri; server controllers/music/controller.py get_item_by_uri",
    "since": "2026-12-09 07:37",
    "last": "",
    "gh": {},
    "summary": "Saroumane, 2.10.15 HA add-on: every time the UI opens a toast says 'The requested media item could not be found' and the log has 'music/item_by_uri: playlist:<path>.pls not found on provider filesystem_smb--…'. The .pls was imported from an SMB share and deleted there; it isn't listed under Playlists and a resync didn't help. Asks how to clear it without resetting the database and where the add-on keeps its files. Diagnostics attached.",
-   "action": "",
-   "ask": null,
+   "action": "Issue session: reproduced in the real frontend and fixed in draft frontend#3611. A sidebar shortcut to a deleted item is never pruned and never shown, so it can't be unpinned and the error toasts on every load. The reporter asked how to get rid of it without resetting the database: the draft gives the workaround the session ran on the unfixed code (put a file with the same name back, unpin it, delete it again) and answers where the add-on keeps its data. `reply 7397` posts it. The merge row for the PR follows once CI and Bot-MArley have answered.",
+   "ask": "reply-answer",
    "regression": false,
    "domains": [
     "frontend",
     "filesystem_smb"
    ],
-   "links": [],
+   "links": [
+    {
+     "id": "music-assistant/frontend#3611",
+     "rel": "fixes",
+     "src": "model"
+    }
+   ],
    "badges": [],
-   "reply": "",
-   "prs": [],
-   "branch": "",
-   "fix": "",
-   "checked": "12-09 07:37 run, code read only (frontend origin/main 2.17.394, server origin/dev): besides the smart playlist form, the frontend calls music/item_by_uri only for pinned shortcuts. loadShortcuts prunes a pinned URI when the server returns no item, but keeps it when the call is rejected ('network/transport error'); a MediaNotFoundError rejects, so a shortcut to a deleted item would stay stored, never show in the sidebar and raise the error on each load. Not confirmed: that the reporter pinned this playlist, and that 2.10.15's frontend behaves the same. Other callers on 2.10.15 are not ruled out; the triage bot guesses a stale playlog row.",
-   "plan": "Issue session: find the caller on the frontend that ships with 2.10.15 and on main, reproduce on a throwaway server (pin a filesystem playlist, delete the file, reload), and if it is the shortcut path prune a pinned URI on a not-found answer (frontend PR with screenshots). The report also needs a workaround for 2.10.15 and the add-on's data location.",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the report. This is a sidebar shortcut to the deleted playlist. The UI can't show it any more, so you can't unpin it, and it raises that error on every load. A fix is in review, and you can clear it today without touching the database:\n\n1. Put any file with the exact same name back at the same path on the SMB share (an empty file works).\n2. Reload Music Assistant. The playlist appears under \"Shortcuts\" in the sidebar.\n3. Right-click it (or use its menu) and choose \"Remove from shortcuts\".\n4. Delete the file again.\n\nOn your other question: the add-on keeps its data in its own private `/data` volume, which the File editor and Samba add-ons can't reach. You won't need it for this.",
+   "prs": [
+    {
+     "url": "https://github.com/music-assistant/frontend/pull/3611",
+     "label": "frontend#3611 (ours, draft, CI running)"
+    }
+   ],
+   "branch": "fix/shortcut-prune-not-found @ 223dd4a, worktree frontend/.claude/worktrees/shortcut-prune-not-found",
+   "fix": "loadShortcuts unpins a shortcut when the server answers its lookup with MediaNotFoundError (error code 2); other rejections (provider unavailable, transport) keep the pin. +41 -1: one branch in src/composables/useShortcuts.ts and two new tests.",
+   "checked": "12-09 07:37 run, code read only (frontend origin/main 2.17.394, server origin/dev): besides the smart playlist form, the frontend calls music/item_by_uri only for pinned shortcuts. loadShortcuts prunes a pinned URI when the server returns no item, but keeps it when the call is rejected ('network/transport error'); a MediaNotFoundError rejects, so a shortcut to a deleted item would stay stored, never show in the sidebar and raise the error on each load. Not confirmed: that the reporter pinned this playlist, and that 2.10.15's frontend behaves the same. Other callers on 2.10.15 are not ruled out; the triage bot guesses a stale playlog row. | 12-09 08:01 issue session (30 min, hw: throwaway dev server 5b5d365167 with frontend main in headless Chromium): pinned a filesystem .pls from Browse, deleted the file, synced, reloaded: the toast and the same server warning on every load, no Shortcuts group in the sidebar, sidebar.shortcuts still holds the URI. With the fix the first load toasts once and empties the preference, later loads are clean. The frontend of 2.10.15 (2.17.297.post4) has the same loadShortcuts code (read, not run). The workaround was run on the unfixed code. My review of the diff at 223dd4a: one else-branch that prunes on ApiCommandError with error_code 2, two new tests (not found prunes, provider unavailable keeps), no existing test changed; the only stored data it touches is the stale pin in the user's sidebar.shortcuts preference. I verified ApiCommandError.error_code on frontend main, MediaNotFoundError error_code 2 in models, and that Tidal's get_artist/get_album/get_track/get_playlist turn any aiohttp ClientError into MediaNotFoundError (providers/tidal/media.py:142-225 on dev). PR has before and after screenshots.",
+   "plan": "Question from the session for the merge row: MediaNotFoundError is trusted as 'gone'. Tidal reports timeouts and 5xx as not found too, so a Tidal item pinned from search (not in the library) would lose its pin during an outage. (a, recommended) merge as is and file a small server follow-up so Tidal raises ResourceTemporarilyUnavailable for anything but a real 404; (b) don't prune, show unresolved pins as unavailable with an unpin action (larger UI change); (c) prune only library:// pins, which does not fix this report.",
    "diff": "",
    "milestone": null,
    "notes": [
-    "12-09 07:37 run: new issue. Likely a pinned shortcut to the deleted playlist that the frontend never prunes (from the code, unconfirmed); issue session started."
+    "12-09 07:37 run: new issue. Likely a pinned shortcut to the deleted playlist that the frontend never prunes (from the code, unconfirmed); issue session started.",
+    "12-09 08:01: issue session reported PR_OPENED (certain, hw): stale shortcut pin confirmed in the browser, draft frontend#3611 open at 223dd4a, lab gate not applicable. Diff reviewed. Marvin assigned. Workaround reply drafted. Merge row follows once CI is green and Bot-MArley has answered on the head; the Tidal not-found question goes into that row."
    ],
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ac3b90a90-38b8-4a0a-8304-efdc5f843e27%3Adelegate-task%3Af82d0ea0-6456-4424-8d8d-6bcd06f7018a",
@@ -6205,7 +6217,22 @@
     "title": "Issue: removed SMB playlist gives 'media item could not be found' on every UI open (support#7397)",
     "kind": "issue",
     "at": "2026-12-09 07:37",
-    "done": false
+    "done": true
+   },
+   "verdict": "PR_OPENED",
+   "confidence": "certain",
+   "repro": "hw",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "effort": 5,
+   "pr_gate": {
+    "pr": "music-assistant/frontend#3611",
+    "reviewed_head": "223dd4abbafb94f45b220e9f0557134347d4d629",
+    "lab": {
+     "result": "skipped",
+     "run": "",
+     "head": "223dd4abbafb94f45b220e9f0557134347d4d629"
+    }
    }
   },
   {
@@ -6890,6 +6917,7 @@
    "support#7393",
    "support#7394",
    "support#7396",
+   "support#7397",
    "support#7398"
   ]
  }
