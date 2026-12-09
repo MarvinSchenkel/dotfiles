@@ -382,7 +382,8 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
 The run does the writes this spec asks for on its own: assigning Marvin once our draft PR is open and the
 merged PR bookkeeping above. Its sessions push fix branches, open draft PRs, post `@Bot-MArley review` and `recheck` comments,
 answer and resolve the bot's review threads and post a bench run on their PR. Marking a PR ready,
-`@Bot-MArley approve` and the merge happen only after Marvin's `merge <n>`.
+`@Bot-MArley approve` and the merge happen only after Marvin's `merge <n>`. The rule is 'Who marks ready and who
+merges' in CLAUDE.md.
 
 The run posts only one kind of comment on its own: an info ask, under the rules in "Autonomous info asks"
 below. Every other reply to a reporter, every discussion comment and every reply to a person on a PR

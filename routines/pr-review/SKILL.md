@@ -283,12 +283,15 @@ a `confirmed` PR in Act as a merge, draft or not. Say it in the run summary too,
 confirmed the fix" or "reporter reports a new problem". When Marvin asked for a test and nobody has
 replied after 7 days, mention it in the run summary. Track this per PR in `support`.
 
-Every draft whose verdict is `confirmed`, a backfilled one included, gets marked ready for review
-(`gh pr ready <n> -R <repo>`) and a `@Bot-MArley review` comment, once per head, setting
-`marley.recheck_head`. Marvin allowed both on 2026-11-23. Clear the `snooze` of every card whose verdict
+Every draft whose verdict is `confirmed`, a backfilled one included, gets a `@Bot-MArley review` comment,
+once per head, setting `marley.recheck_head`. It stays a draft: marking it ready is Marvin's (changed
+2026-12-09, see 'Who marks ready and who merges' in CLAUDE.md). Clear the `snooze` of every card whose verdict
 turns `confirmed`, draft or not, so the merge row shows. Merging stays his.
 
 ## Auto approval
+
+The rule is 'Who marks ready and who merges' in CLAUDE.md. This section is the procedure for its one
+standing exception.
 
 You are not allowed to auto approve any PRs in the server repository. Maintainers have the ability to merge PRs by asking Bot MArley after he has approved the PR. 
 

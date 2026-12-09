@@ -37,17 +37,32 @@ if [ -d "$TEAMB" ]; then
   link "$HOME/.claude/agents"              "$TEAMB/agents"
 fi
 
-# Stop hook on the main account: a reply that ends with a question gets asked in a popup instead.
-# A missing script makes python3 exit with 2, which Claude Code reads as a block, hence "|| true".
-SETTINGS="$HOME/.claude/settings.json"
-if [ -f "$SETTINGS" ] && ! grep -q 'ask-popup.py' "$SETTINGS"; then
-  jq --arg cmd "python3 \"$DOTFILES/hooks/ask-popup.py\" || true" \
-    '.hooks.Stop += [{hooks: [{type: "command", command: $cmd}]}]' "$SETTINGS" > "$SETTINGS.tmp"
-  cat "$SETTINGS.tmp" > "$SETTINGS" && rm "$SETTINGS.tmp"
-  echo "hook  ask-popup.py"
-else
-  echo "ok    ask-popup.py"
-fi
+# Register a hook command in a Claude settings file, once. A missing script makes python3 exit with 2,
+# which Claude Code reads as a block, hence "|| true".
+hook() {
+  local settings="$1" event="$2" script="$3" matcher="${4:-}"
+  [ -f "$settings" ] || return 0
+  if grep -q "hooks/$script" "$settings"; then
+    echo "ok    $script ($settings)"
+    return
+  fi
+  local cmd="python3 \"$DOTFILES/hooks/$script\" || true"
+  [ "${script##*.}" = "sh" ] && cmd="\"$DOTFILES/hooks/$script\""
+  jq --arg event "$event" --arg cmd "$cmd" --arg matcher "$matcher" \
+    '.hooks[$event] += [({hooks: [{type: "command", command: $cmd}]} + (if $matcher == "" then {} else {matcher: $matcher} end))]' \
+    "$settings" > "$settings.tmp"
+  cat "$settings.tmp" > "$settings" && rm "$settings.tmp"
+  echo "hook  $script ($settings)"
+}
+
+# ask-popup stays off the team seat: routines there run unattended.
+POSTS='Bash|mcp__.*(github|issue|pull_request).*'
+hook "$HOME/.claude/settings.json" SessionStart worktree-memory.sh
+hook "$HOME/.claude/settings.json" Stop         ask-popup.py
+for settings in "$HOME/.claude/settings.json" "$TEAMB/settings.json"; do
+  hook "$settings" PreToolUse   check-commands.py "$POSTS"
+  hook "$settings" SessionStart after-compact.py
+done
 
 # OHF Sage reviewer agent (github.com/chrisuthe/ohf-sage). Its corpus path ships project relative, so point it at the install.
 SAGE="$HOME/.claude/agents"

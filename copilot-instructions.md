@@ -35,6 +35,7 @@
 - When writing tests for a new feature, make sure to only write tests that cover the relevant cases. Do not go overboard with writing redundant tests.
 - For all coding tasks use your judgement to decide an appropriate lower power model and run that in a subagent
 - Flag any follow-up, cleanup or related issues where possible and where needed, spin up separate session chips for those follow-up tasks that are not strictly needed to complete this task but will improve the overall implementation. Spin up the chips only after the whole implementation has landed (PR merged).
+- A follow-up chip needs something that was observed: a failing run, a log line or a reproduced behavior. A finding that is only a theory goes as one line into `~/git/music-assistant/.claude/plans/findings.md`, with where it came from, and starts no chip.
 - When you need a streaming provider or music from my NAS, copy the data dir from ~/.musicassistant into your worktree. It has fully configured music sources for YT Music, Apple music, Spotify and Tidal
 - When working on a bugfix for an issue, always flag when were able to have caught it via either a unit test or an end to end test in the MA Lab.
 - If you find a flaky test in a repository that we work on, start a new chip session to fix it using the gogogo skill. That session opens a PR that fixes the flaky test. The PR description links to the CI log where the test was flaky. Then continue with your current task.
@@ -63,8 +64,16 @@ We have a project board available that we use to plan and track bigger features 
 - Use a user friendly PR title - we use labels (in the PR template) to categorize
 - Only create PRs when I ask you to
 - Before publishing a PR, run /fix_comments to sanity check the comment usage of the PR
-- When I ask you to create a PR, always publish the PR as draft first, I will set it to ‘ready for review’ myself. Exception: for a PR created through /gogogo, set it to ready for review once self-review and CI are clean and Bot-MArley approved the current head
-- After creating a PR, run /babysit until CI is clean and Bot-MArley approved the current head
+- When I ask you to create a PR, always publish the PR as draft first, I will set it to ‘ready for review’ myself. See 'Who marks ready and who merges' below.
+- After creating a PR, run /babysit until CI is clean and Bot-MArley's latest pass on the head has no requested changes
 - Respond on my behalf with comments in my own human style: short and to the point
 - When publishing a comment, always start with a [!NOTE] This comment was written by {harnass, e.g. Claude or Copilot} on Marvin's behalf
 - Make sure that the branch is up to date and rebase it when needed. If a merge conflicts that arises, carefully review why it happened and if another PR didnt test the same code.
+
+# Who marks ready and who merges
+One rule for every skill and routine. When a spec says otherwise, follow this and tell me.
+- Every PR an agent opens is a draft and stays one until I have looked at it. No agent marks a PR ready for review on its own, also not when CI, Bot-MArley and the lab gate are clean or a reporter confirmed the fix.
+- An agent's work on a draft is done when CI is green, Bot-MArley's latest pass on the head lists no requested changes (it never approves a draft) and the lab gate passed or doesn't apply. Then it reports the PR to me.
+- I merge. An agent marks a PR ready, asks Bot-MArley to approve or merges only on my command for that PR: `merge <n>` on the attention page, or my words in the thread naming the PR.
+- No agent approves a PR in the server repo.
+- One standing exception: the pr-review routine approves and auto-merges dependabot and bump PRs outside the server repo, as its spec describes.

@@ -8,8 +8,8 @@ import sys
 
 REMINDER = (
     "Your reply ends with a question for Marvin. Ask it in a popup (AskUserQuestion) instead: one question, your "
-    "pick first, and don't repeat the rest of the reply. When this task has a lead, send it to the lead. When no "
-    "popup tool is available here or the question needs no answer, end your turn as it is."
+    "pick first, and don't repeat the rest of the reply. When this task has a lead, send it to the lead. When your "
+    "brief forbids dialogs, no popup tool is available here or the question needs no answer, end your turn as it is."
 )
 
 
