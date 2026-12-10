@@ -6209,8 +6209,8 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "BBC Sounds live radio: now-playing never updates on Sonos S1 (metadata callback skipped when player reports no position)",
-   "col": "info",
-   "area": "server controllers/player_queues/playback_tracker.py (_update_queue_from_player, _refresh_stream_metadata); providers/sonos_s1/player.py (_update_media_position); providers/bbc_sounds",
+   "col": "pr",
+   "area": "server providers/sonos_s1/player.py (_set_basic_track_info, play_media force_radio); controllers/player_queues/playback_tracker.py (_parse_player_current_item_id, _update_queue_from_player)",
    "since": "2026-12-10 11:31",
    "last": "BigBobbas 2026-12-10 11:01",
    "gh": {
@@ -6232,15 +6232,25 @@
      "id": "music-assistant/support#6294",
      "rel": "related",
      "src": "model"
+    },
+    {
+     "id": "music-assistant/server#8878",
+     "rel": "fixes",
+     "src": "model"
     }
    ],
    "badges": [],
    "reply": "",
-   "prs": [],
-   "branch": "",
-   "fix": "",
-   "checked": "12-10 11:31 run, code only on origin/dev f45698c264, nothing run: playback_tracker.py returns at :235 when changed_keys is empty and calls _refresh_stream_metadata at :241, its only call site; sonos_s1/player.py:951-954 clears elapsed_time when the speaker reports no duration or position. No open server PR names it. Not checked: whether the compared queue state really stays constant on dev (server#8862 and #8861 touched the tracker today), and whether support#6294 has the same cause.",
-   "plan": "Issue session: reproduce on stable and dev with a bench Sonos if one runs as S1, else a substitute or a failing tracker test; a small core fix makes the refresh independent of position updates. The session says whether it is safe for the RC.",
+   "prs": [
+    {
+     "url": "https://github.com/music-assistant/server/pull/8878",
+     "label": "server#8878 (ours, draft, CI running, bot review requested)"
+    }
+   ],
+   "branch": "fix/radio-metadata-refresh @ 37a5603f42, worktree server/.claude/worktrees/radio-metadata-refresh",
+   "fix": "Sonos S1 reports the http URL the speaker fetches instead of SoCo's x-rincon-mp3radio form, so the queue can match the stream to its item again. 14 lines in the sonos_s1 provider plus one test.",
+   "checked": "12-10 11:31 run, code only on origin/dev f45698c264, nothing run: playback_tracker.py returns at :235 when changed_keys is empty and calls _refresh_stream_metadata at :241, its only call site; sonos_s1/player.py:951-954 clears elapsed_time when the speaker reports no duration or position. No open server PR names it. Not checked: whether the compared queue state really stays constant on dev (server#8862 and #8861 touched the tracker today), and whether support#6294 has the same cause. | 12-10 11:52 issue session (25 min, code: failing unit test on dev f45698c264, no S1 speaker on the bench: the Play:1 runs S2 firmware and answers 403 to UPnP): the cause sits one step before the reporter's reading. SoCo play_uri(force_radio=True) swaps the scheme for x-rincon-mp3radio, the speaker reports that URI back, _parse_player_current_item_id only matches the stream server's base URL, and _update_queue_from_player returns at :207 before _refresh_stream_metadata. support#6294's capture backs it: the speaker's RelTime ran to 0:35:36 while the queue's elapsed time was 2132 s stale. I checked: the :207 return and the base_url match on origin/dev, force_radio at sonos_s1/player.py:323, the scheme swap in soco/core.py:889-892, the base URL is always http (streams controller), 6294's capture, and the PR diff (3 files, +27 -1, the test asserts the mapped URL). Not explained: the reporter's log shows the callback ran once, 7 s after the start, which the session's tracker test doesn't cover; most likely before the speaker's first report. Not run on an S1 speaker by anyone.",
+   "plan": "Merge gate on server#8878: CI and Bot-MArley's review are pending. The session's question for the merge row: merge for the RC with the backport-to-stable label (its recommendation, the change sits in the sonos_s1 provider only), or after 2.11.0. Nobody ran it on an S1 speaker; the session proposes asking the reporter to test once it is in a beta. support#6294 (closed) is the same bug by the session's reading; this issue stays the tracking one since the PR links here.",
    "diff": "",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A38e2aa38-daec-491a-bb7f-3cf32c468ee1%3Adelegate-task%3Acf1be4d1-9859-4b0a-8082-b0271fc9a7b7",
@@ -6248,12 +6258,27 @@
     "title": "Issue: BBC Sounds live radio now-playing never updates on Sonos S1 (support#7413)",
     "kind": "issue",
     "at": "2026-12-10 11:31",
-    "done": false
+    "done": true
    },
    "milestone": null,
    "notes": [
-    "12-10 11:31 run: new issue with a Debug log and a code reading. Issue session started."
-   ]
+    "12-10 11:31 run: new issue with a Debug log and a code reading. Issue session started.",
+    "12-10 11:52: issue session reported PR_OPENED (likely, code): draft server#8878, head 37a5603f42, lab gate skipped (no lab coverage for sonos_s1). Diff reviewed against the report: it fixes the reported case, the test targets the mapping, 14 lines outside tests, no stored data. You are assigned on the issue. CI and the bot's review are pending, so no merge row yet."
+   ],
+   "verdict": "PR_OPENED",
+   "confidence": "likely",
+   "repro": "code",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "pr_gate": {
+    "pr": "music-assistant/server#8878",
+    "reviewed_head": "37a5603f42d4aa9b94df6b8f8d13c64742eb0b5d",
+    "lab": {
+     "result": "skipped",
+     "run": null,
+     "head": "37a5603f42d4aa9b94df6b8f8d13c64742eb0b5d"
+    }
+   }
   }
  ],
  "design": [
