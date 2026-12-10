@@ -6224,8 +6224,8 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Mini player shows Play and pause does nothing when the selected player is a member of a playing group",
-   "col": "info",
-   "area": "frontend src/composables/usePlayPauseCommand.ts, src/plugins/api/helpers.ts (resolvePlayerQueue); server providers/chromecast/player.py (active_cast_group), controllers/players/playback.py (cmd_play_pause)",
+   "col": "cantfix",
+   "area": "server music_assistant/models/player_state.py (_playback_position), controllers/players/playback.py (cmd_play_pause); frontend src/composables/usePlayPauseCommand.ts",
    "since": "2026-12-10 07:35",
    "last": "Steakman78 2026-12-09 20:32",
    "gh": {
@@ -6236,20 +6236,26 @@
     "pr_draft": false
    },
    "summary": "Steakman78, 2.10.15 HA add-on, iPhone app: a native Google Cast group ('Alle Boxen', three Teufel Raumfeld speakers with Chromecast and DLNA) plays. With the member 'Wohnzimmer' selected, the mini player shows the group's track with a Play button; pressing it does nothing. Selecting the group gives working controls. Bot-MArley asked for the speaker types and got them; no log asked yet. Feature request next to it: discussion 7407.",
-   "action": "",
-   "ask": null,
+   "action": "The wrong Play icon is a confirmed core bug: a speaker that is only in a native Cast group through its Chromecast protocol takes the group's track but not its playing state. The fix is about 19 lines in core state code (models/player_state.py), not in the Chromecast provider, and 2.11.0rc5 is out. Options: (a) land it on dev after 2.11.0 (recommended; `fix 7408 after 2.11.0` when it ships), (b) `fix 7408` now, during the RC: the suite passes (the session's count: 25k tests, not rerun by me), nobody tested it on hardware, (c) frontend only: the button reads the group's state, which leaves the HA entity and the API wrong. Separate from that: 'pause does nothing' did not reproduce, the code pauses the group. `reply 7408` posts the drafted log ask.",
+   "ask": "input",
    "regression": false,
    "domains": [
     "chromecast"
    ],
-   "links": [],
+   "links": [
+    {
+     "id": "music-assistant/support#7407",
+     "rel": "related",
+     "src": "model"
+    }
+   ],
    "badges": [],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks for the details on the speakers, that explains the Play button. Wohnzimmer is in \"Alle Boxen\" through its Chromecast side only, and Music Assistant then shows the group's track for it but not the group's playing state. That is a bug on our side.\n\nThe part we could not reproduce is the press doing nothing: here it pauses the group. Could you send a log of that moment?\n\n1. Open the settings of the Chromecast provider, turn on \"Show advanced settings\" and set \"Log level\" to Debug.\n2. Start \"Alle Boxen\", select Wohnzimmer and press Play in the mini player.\n3. Download the log right after it with \"Download logfile\" on Settings > System > Diagnostics and attach it here, with the time you pressed the button.",
    "prs": [],
-   "branch": "",
-   "fix": "",
-   "checked": "12-10 07:35 run, code only, nothing run: the play button takes its state and its target from the selected player (usePlayPauseCommand.ts: isPlaying is player.playback_state, playPause sends play_pause with that player's id), while the track shown comes from player.active_source (resolvePlayerQueue). So the member's playback_state was not PLAYING while its active_source pointed at the group. On 2.10.15 and origin/dev a Cast member with active_cast_group swaps in the group's media status in _handle_media_status, but only when its own receiver sends a status. Not checked: the member's state in practice, the effect of the DLNA link on these speakers, and which player's state cmd_play_pause reads after the redirect.",
-   "plan": "Issue session: reproduce on stable and dev with the bench Cast speaker, then decide between a server state fix (member follows the group, or the command goes to the group) and a frontend fix (button reads the queue owner's state).",
+   "branch": "fix/cast-group-member-state, uncommitted prototype plus scratch test, worktree server/.claude/worktrees/cast-group-member-state",
+   "fix": "In _playback_position (models/player_state.py), a device without a protocol of its own that follows a group takes the state of its linked audio protocol that is playing or paused. About 19 lines plus a test, core code, no PR yet.",
+   "checked": "12-10 07:35 run, code only, nothing run: the play button takes its state and its target from the selected player (usePlayPauseCommand.ts: isPlaying is player.playback_state, playPause sends play_pause with that player's id), while the track shown comes from player.active_source (resolvePlayerQueue). So the member's playback_state was not PLAYING while its active_source pointed at the group. On 2.10.15 and origin/dev a Cast member with active_cast_group swaps in the group's media status in _handle_media_status, but only when its own receiver sends a status. Not checked: the member's state in practice, the effect of the DLNA link on these speakers, and which player's state cmd_play_pause reads after the redirect. | 12-10 07:57 issue session (22 min, code: unit test on dev 131a9822e1, no lab run, since the bench has one Cast device and no third-party speaker in a native Cast group): the wrong Play icon is confirmed. A device with only Chromecast and DLNA protocols has no protocol of its own, and _playback_position has no branch for active_group, so its state stays IDLE while media and source follow the group. 2.10.15 has the same gap in __final_playback_state. 'Pause does nothing' did not reproduce: cmd_play_pause redirects to the group before it reads the state, on 2.10.15 and on dev, so it pauses the group's queue. Correction to my triage note: the Cast provider does push the group's status to its members (helpers.py multizone_new_media_status). I checked _playback_position and _shown_foreign_app on origin/dev, the redirect on both refs, the 2.10.15 state code and the prototype diff in the worktree. Not checked by me: the three fix variants' test runs.",
+   "plan": "After your call: a session commits variant (c) with its test and opens a draft PR against dev. The reporter's log decides whether 'pause does nothing' is a second bug.",
    "diff": "",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A011b91ce-2519-42d4-ba72-8da1fd47eb82%3Adelegate-task%3A9252d650-23f5-4e00-9d0e-202c14254093",
@@ -6257,12 +6263,19 @@
     "title": "Issue: Mini player shows Play and pause does nothing for a member of a playing Cast group (support#7408)",
     "kind": "issue",
     "at": "2026-12-10 07:35",
-    "done": false
+    "done": true
    },
    "milestone": null,
    "notes": [
-    "12-10 07:35 run: new issue. Issue session started."
-   ]
+    "12-10 07:35 run: new issue. Issue session started.",
+    "12-10 07:57: issue session reported NEEDS_DECISION (likely, code): wrong Play icon confirmed by a unit test on dev, 'pause does nothing' not reproduced. Evidence checked. Input ask set with the three options; log ask drafted, not posted (the card is not an info card, so no auto-post)."
+   ],
+   "verdict": "NEEDS_DECISION",
+   "confidence": "likely",
+   "repro": "code",
+   "fix_size": "S",
+   "fix_owner": "ours",
+   "effort": 10
   }
  ],
  "design": [
@@ -6929,7 +6942,8 @@
    "q:fix-confirmation-rule",
    "support#7265",
    "support#7272",
-   "support#7387"
+   "support#7387",
+   "support#7408"
   ]
  }
 }
