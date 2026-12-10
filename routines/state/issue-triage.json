@@ -6345,9 +6345,9 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Music stops on both Denon Home 200 speakers during group playback and won’t resume (2.11.0rc5)",
-   "col": "info",
+   "col": "cantfix",
    "area": "server providers/airplay/provider.py (mDNS service state handler, removed player), AirPlay bridge manager, shared discovery",
-   "since": "2026-12-10 17:31",
+   "since": "2026-12-10 17:42",
    "last": "amodig 2026-12-10 17:06",
    "gh": {
     "login": "amodig",
@@ -6357,8 +6357,8 @@
     "pr_draft": false
    },
    "summary": "amodig, 2.11.0rc5 Docker: two Denon Home 200 speakers on Wi-Fi in a Sendspin group bridged to AirPlay stopped at the same moment while a radio station played; Play then failed with 'The command to the player failed'. Intermittent; a similar dropout on 2.11.0b10. Log and diagnostics attached. Their agent-written analysis: 'Player offline' for both speakers 119 ms apart, 86 mDNS packets from the Denons around it with Tidal and Qobuz services only and no AirPlay or RAOP, while both still answered on port 7000 right after. They ask whether MA checks the running stream before tearing it down, and name support#7333 as possibly related.",
-   "action": "",
-   "ask": null,
+   "action": "Reproduced in the lab on 2.11.0rc5 and on dev: when a playing AirPlay speaker's mDNS record goes away, MA unregisters the player at once and the group stops, even though the speaker still plays and answers. The same code is in 2.10.15, so no regression. Should a playing AirPlay player be torn down when its mDNS record goes away? (1) Provider only, recommended by the session and by me: a player with an active AirPlay session keeps playing and is unregistered only when the session ends or fails; idle players as now. Bluesound, MusicCast, WiiM and HEOS already ignore Removed. Cost: a speaker that really goes off mid-play reads 'playing' until cliairplay's session fails, and nobody measured how long that takes. About M size, for dev, not for the RC. Command: `fix 7417`. (2) Core: the discovery controller confirms a Removed with a direct query before it dispatches it. Covers idle players and every provider, delays every real offline by a few seconds and touches shared discovery code, so after 2.11.0 at the earliest. (3) Leave it and answer it as a network problem: the Denons stopped answering MA's refresh queries, possibly IGMP snooping between Ethernet and Wi-Fi. Separate from that: the failed Play afterwards is a stale HEOS player id ('ID Not Valid (2)'), which needs its own look. The session's reply for the reporter is in the report file; no draft is set until you pick.",
+   "ask": "input",
    "regression": false,
    "domains": [
     "airplay"
@@ -6375,8 +6375,8 @@
    "prs": [],
    "branch": "",
    "fix": "",
-   "checked": "12-10 17:31 run, code only on origin/dev 59b50027d2, nothing run, attachments not opened: on ServiceStateChange.Removed the AirPlay provider logs 'Player offline', removes the Sendspin bridge and unregisters the player (provider.py:516-525), with no check on a running stream. Three commits touch providers/airplay since 2.11.0rc5, none about discovery. Not checked: goodbye packet or record expiry, the log before the two offline lines, why Play failed afterwards, and whether support#7333 shares more than the symptom.",
-   "plan": "Issue session: settle the order of events from the log, then reproduce with a lab AirPlay player or the bench HomePod whose AirPlay record is made to disappear during group playback. Keeping a stream alive against discovery is likely a design call for you.",
+   "checked": "12-10 17:31 run, code only on origin/dev 59b50027d2, nothing run, attachments not opened: on ServiceStateChange.Removed the AirPlay provider logs 'Player offline', removes the Sendspin bridge and unregisters the player (provider.py:516-525), with no check on a running stream. Three commits touch providers/airplay since 2.11.0rc5, none about discovery. Not checked: goodbye packet or record expiry, the log before the two offline lines, why Play failed afterwards, and whether support#7333 shares more than the symptom. | 12-10 17:42 issue session (20 min, hw: lab runs 20261210-163336-89dc on stable 2.11.0rc5 and 20261210-163842-ed7a on dev 59b50027d2, shairport receivers airplay-1 and airplay-2 grouped on the lab radio): a forged TTL-0 goodbye for each receiver's _raop._tcp PTR record made MA detach both players about 1 s later; the group dissolved and the queue went idle while both receivers kept running and re-announced. I checked: the Removed block on origin/dev (airplay/provider.py:517-525) and the same block in 2.10.15 (:309-317); bluesound :53, musiccast :125, wiim :92 and heos :158 return on Removed, sonos :132 only handles a portable's goodbye; both lab runs are in the lab's run list on those refs. Not checked by me: the lab logs (runs released), the zeroconf expiry reading, the reporter's diagnostics and the HEOS 'ID Not Valid' trail. The lab group used native AirPlay multi-room, not the reporter's Sendspin bridge; both go through the same handler. The reporter's case is most likely record expiry, not a goodbye, which rests on their capture.",
+   "plan": "Waits on your pick between provider fix, core fix or no change. With (1): `fix 7417` starts the session; the lab check for it is the forged raop goodbye from the report (group keeps playing after a member's goodbye), no unit test can show it beyond pinning the choice. Open next to it: the stale HEOS pid behind 'ID Not Valid (2)' on the reporter's Kitchen speaker. support#7333 shares only the symptom of AirPlay players not coming back; its trigger is a member ending its session.",
    "diff": "",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A31828752-084c-477f-b440-dfdd563e48a4%3Adelegate-task%3A5282ee79-06d5-40dd-868f-91c802b6fffd",
@@ -6384,12 +6384,19 @@
     "title": "Issue: Music stops on both Denon Home 200 speakers during group playback (support#7417)",
     "kind": "issue",
     "at": "2026-12-10 17:31",
-    "done": false
+    "done": true
    },
    "milestone": null,
    "notes": [
-    "12-10 17:31 run: new issue with a log, diagnostics and an agent-written analysis. Issue session started."
-   ]
+    "12-10 17:31 run: new issue with a log, diagnostics and an agent-written analysis. Issue session started.",
+    "12-10 17:42: issue session reported NEEDS_DECISION (likely, hw): the drop reproduces on stable and dev with a forged mDNS goodbye. The AirPlay provider is the only one that unregisters a playing player on Removed. Three options are on the card; no PR, nobody assigned."
+   ],
+   "verdict": "NEEDS_DECISION",
+   "confidence": "likely",
+   "repro": "hw",
+   "fix_size": "M",
+   "fix_owner": "ours",
+   "effort": 15
   }
  ],
  "design": [
@@ -7067,7 +7074,8 @@
    "support#7265",
    "support#7272",
    "support#7408",
-   "support#7413"
+   "support#7413",
+   "support#7417"
   ]
  }
 }
