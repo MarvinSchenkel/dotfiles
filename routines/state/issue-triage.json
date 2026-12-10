@@ -5137,7 +5137,7 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "since": "2026-12-08 07:32",
-   "action": "The original reporter, rsulli55, answered your 12-08 questions: he has YouTube Premium Lite (individual) and asks whether that is not an acceptable plan; his log line is 'User does not have Youtube Music Premium'. Premium Lite doesn't include YouTube Music Premium, which I checked on Google's help page, so the Premium check did its job and this half of the issue is not a bug. The draft says so in three sentences with the link. `reply 7387` posts it. After that the original report is answered and the issue could be closed; the yt-dlp update problem from the other commenters stays under follow-ups by your earlier choice.",
+   "action": "",
    "repro": "hw",
    "regression": {
     "broke_in": "2.10.14",
@@ -5163,11 +5163,11 @@
      "impact"
     ]
    ],
-   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that explains it. Premium Lite doesn't include YouTube Music Premium: Google lists the ad-free YouTube Music app as a feature of full Premium only (https://support.google.com/youtube/answer/15968883). So the check does what it should here. Music Assistant needs YouTube Music Premium, or full YouTube Premium, which includes it.",
+   "reply": "",
    "prs": [],
    "branch": "",
    "fix": "",
-   "plan": "Fix option 1: in _install_packages upgrade only when 'yt_dlp' not in sys.modules, else install_package(name) without upgrade for both packages (bgutil is a yt-dlp plugin with the same risk); remove _warn_if_ytdlp_outdated_in_process and its two tests; new test: with yt_dlp loaded, install_package is called without upgrade. Lab A/B: the uv.toml exclude-newer hold, then a reload. Workaround for 2.10.14/2.10.15: restart the MA add-on or container after adding or reconfiguring YouTube Music; the log line 'yt-dlp was updated from X to Y' is the sign. Separate: the clear no-Premium error (earlier option 1) and the original reporter's plan question.",
+   "plan": "Fix option 1: in _install_packages upgrade only when 'yt_dlp' not in sys.modules, else install_package(name) without upgrade for both packages (bgutil is a yt-dlp plugin with the same risk); remove _warn_if_ytdlp_outdated_in_process and its two tests; new test: with yt_dlp loaded, install_package is called without upgrade. Lab A/B: the uv.toml exclude-newer hold, then a reload. Workaround for 2.10.14/2.10.15: restart the MA add-on or container after adding or reconfiguring YouTube Music; the log line 'yt-dlp was updated from X to Y' is the sign. Separate: the clear no-Premium error (earlier option 1) and the original reporter's plan question. | 12-10 08:40: held draft for rsulli55, pending the discussion thread: > [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that explains it. Premium Lite doesn't include YouTube Music Premium: Google lists the ad-free YouTube Music app as a feature of full Premium only (https://support.google.com/youtube/answer/15968883). So the check does what it should here. Music Assistant needs YouTube Music Premium, or full YouTube Premium, which includes it.",
    "diff": "",
    "n": 7387,
    "title": "YouTube Music breaks after yt-dlp updates itself under a running server (challenge solver hash mismatch, since 2.10.14); separately: Premium login rejected without itag 141",
@@ -5180,11 +5180,11 @@
    ],
    "checked": "12-08 issue session (40 min; lab run 20261208-063348-a8b6 dev, account set ytm-a, yt-dlp 2026.12.06): the provider loads and passes the Premium check; the format list for the check track has audio itags 249, 250, 140, 251, 141 (AAC 257k) and 774 (Opus 257k). Both reporters list only 249/250/140/251. yt-dlp's own premium detection only reads the youtube.com topbar logo and is no usable signal. LoginFailed carries the class-level translation_key login_failed (models errors.py:97-101) and _setup_flow_error keeps it (controllers/config/flows.py:1006), so the UI shows the generic text and nothing is logged. I verified on origin/dev: the raise at ytmusic/__init__.py:328-329, the 141 check at :1742-1749 and the test expectation 'login_failed' at test_ytmusic.py:124. support#6911 is locked; this issue carries the report. 12-08 discussion thread (logs only): diagnostics generated 03:50 with 616 s uptime, exceptions empty, log_tail only aiosendspin and torch warnings, ytmusic not in the provider list. Pasted log: packages install, PO token ping 200, the user form published again 3.6 s later, abort. A yt-dlp DownloadError would show 'unplayable_media' and expired cookies 'cookies_expired', and removing the 141 check fixes neither, so the error was the Premium LoginFailed; the selector most likely picked itag 140 (inferred). MA never logs the selected format during setup; yt-dlp has no logger set, so its lines go to stdout/stderr (the add-on Log tab). On 2.11 the ytmusic level can be set to Verbose under Settings > System > Diagnostics > Log levels before adding the provider. #6911's only format data: 249/250/140/251 with 'Detected YouTube Premium subscription'. 12-08 08:06 UTC andiukas posted yt-dlp's own output: 'yt-dlp was updated from 2026.11.23 to 2026.12.06', '[jsc:deno] Hash mismatch on challenge solver lib script', 'n challenge solving failed: Some formats may be missing', 'Only images are available', 'Requested format is not available' for the Premium check track. So for this user the formats are missing because the JS challenge solver script doesn't match the runtime-updated yt-dlp, not because of their plan; that may explain the missing itag 141 for the other reporters and may hit playback on every auto-updated install (unverified). 12-08 issue session on the new evidence (55 min; lab run 20261208-081427-d5f0 dev, ytm-a): with uv held below 12-06 the server ran yt-dlp 2026.11.23 + yt-dlp-ejs 0.8.0 and passed; after the hold was removed, a provider reload upgraded both on disk under the running process and failed with andiukas's lines character for character (hash 598d95a3...), UnplayableMediaError; a process restart fixed it. Local venvs without an account showed the same and a second mixed state ('lib script version 0.8.0 is not supported'). No image ships yt-dlp; deno 2.9.5/2.9.6 is not the cause. Hit: 2.10.14, 2.10.15, the 2.11 betas and rc4, nightlies since 11-26, whenever a provider load follows a yt-dlp release without a restart. I verified: 'Keep yt-dlp up to date' (#8137) is in tag 2.10.14 (cb55d5ee39) and not in 2.10.13; _install_packages calls install_package(..., upgrade=True) and _warn_if_ytdlp_outdated_in_process only logs the restart warning (dev :1787-1822); the two tests exist at test_ytmusic.py:1580 and :1598. 12-08 11:31 run: andiukas (10:24 UTC) restarted MA, YouTube Music loads; screenshots show Discover with only the Players row and the provider list with YouTube Music present, no log. On 2.10.15 Discover rows come from library rows plus each provider's get_recommendations; a provider error or timeout only logs a warning 'Error while fetching recommendation rows from <provider>' (controllers/music/recommendations/controller.py, _provider_rows), so the log decides between a sync that hadn't finished and a failing call. Not reproduced. The chip's plan adds (its reading, not checked by me): the stale yt-dlp case fails in extract_info with a DownloadError, so that dialog shows 'This media item cannot be played', and only the no-Premium case shows 'Login failed'. 12-08 12:13: chip result checked on origin/dev: extract_info's DownloadError becomes UnplayableMediaError (ytmusic/__init__.py:1605-1608, key unplayable_media, 'This media item cannot be played.'), and the Premium check returns False only when extraction worked and the format isn't 141 (:1742-1749), so the stale yt-dlp case and the no-Premium case already show different dialog texts. 12-08 14:32 run: andiukas' 13:27 UTC log (their clock is UTC+2): 'play_media: No playable items found' for a folder at 15:04; three yt-dlp warnings 'The provided YouTube account cookies are no longer valid. They have likely been rotated in the browser' and 'ERROR: [youtube] dQw4w9WgXcQ: The page needs to be reloaded' on config/providers/reload at 15:07; 'Loaded music provider YouTube Music' at 15:21 and 15:23, so the Premium check passed with the newest cookie; log ends 15:26. The docs (music-providers/youtube-music.md, step 2) describe the private-window export and say to close the window without logging out. Whether their YouTube Music library holds anything is still unanswered. | 12-09 17:31 run: rsulli55 (16:26 UTC) has YouTube Premium Lite individual; his log shows 'Error loading provider(instance) ytmusic--…: User does not have Youtube Music Premium'. Google's help page on Premium Lite (support.google.com/youtube/answer/15968883) lists the ad-free YouTube Music app as a Premium-only feature, and the Google One page on the AI Pro bundle says Lite gives no ad-free, offline or background play in YouTube Music. So the missing itag 141 for him is the plan, as the 12-08 session's option 1 assumed.",
    "fix_thread": {
-    "id": "mcp:launch:fda01a860c8d31f0ea61061a95a4f6a39aef44d6df2617854d875dce9b646592",
-    "title": "Chip: tell a YT Music Premium failure from yt-dlp needing a restart (support#7387)",
-    "kind": "fix",
-    "at": "2026-12-08 10:02",
-    "done": true
+    "id": "mcp:a424a224-9eab-4cbf-8f33-d2711ab7a50e",
+    "title": "Discuss: does YouTube Premium Lite include YouTube Music and its high quality streams (support#7387)",
+    "kind": "discuss",
+    "at": "2026-12-10 08:40",
+    "done": false
    },
    "notes": [
     "12-08 07:32 run: new issue (your provider), the 141 check is still on dev; Marvin assigned, issue session started.",
@@ -5204,7 +5204,8 @@
     "12-09 07:37 run: wingerasc asks whether YouTube and YouTube Music share a cookie (mom's YouTube-only account as the MA account); answer drafted. andiukas: 'nothing helps' at 05:47 UTC, OzGav asked for a restore to a working version, andiukas at 06:24 UTC: reinstalling the same version helped. Third report that a fresh process fixes it.",
     "12-09 08:30 run: OzGav asked andiukas to confirm; andiukas (06:41 UTC): his problem is resolved, and he asks whether the original reporter has the same problem; OzGav: no answer from the reporter yet. Nothing in this changes the draft for wingerasc, the ask stays.",
     "12-09 08:48: you posted the draft for wingerasc at 07:46 UTC and had it corrected two minutes later (https://github.com/music-assistant/support/issues/7387#issuecomment-7544157237): the cookie belongs to the browser session it was exported from, not to the account, so his mom's YouTube use on her own devices shouldn't shorten its life. My draft's 'account use shortens cookie life' claim was wrong. Draft and ask cleared.",
-    "12-09 17:31 run: rsulli55, the original reporter, answered: YouTube Premium Lite, and the log line 'User does not have Youtube Music Premium'. Premium Lite has no YouTube Music Premium (Google help page checked), so the check is right. Answer drafted."
+    "12-09 17:31 run: rsulli55, the original reporter, answered: YouTube Premium Lite, and the log line 'User does not have Youtube Music Premium'. Premium Lite has no YouTube Music Premium (Google help page checked), so the check is right. Answer drafted.",
+    "12-10 08:40: discuss 7387 from you: does Premium Lite include only YouTube or also YouTube Music, and if it does, also the high quality streams? Discussion thread started with the card's evidence. The drafted answer is held and kept in the plan, so the board has no Post button for it until the thread reports."
    ],
    "gh": {
     "login": "rsulli55",
@@ -5245,8 +5246,8 @@
    "confidence": "certain",
    "fix_size": "S",
    "fix_owner": "ours",
-   "effort": 5,
-   "ask": "reply-answer"
+   "effort": null,
+   "ask": null
   },
   {
    "n": 7390,
@@ -6984,7 +6985,6 @@
    "q:no-second-comment-rule",
    "support#7265",
    "support#7272",
-   "support#7387",
    "support#7408"
   ]
  }
