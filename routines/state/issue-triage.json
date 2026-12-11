@@ -6002,7 +6002,7 @@
     "pr_draft": false
    },
    "summary": "Steakman78, 2.10.15 HA add-on, iPhone app: a native Google Cast group ('Alle Boxen', three Teufel Raumfeld speakers with Chromecast and DLNA) plays. With the member 'Wohnzimmer' selected, the mini player shows the group's track with a Play button; pressing it does nothing. Selecting the group gives working controls. Bot-MArley asked for the speaker types and got them; no log asked yet. Feature request next to it: discussion 7407. 12-10 19:17 UTC: he could not reproduce the wrong Play button (the mini player showed Pause, the full-screen player named 'Alle Boxen' as target), so no log. New finding: with the group started from the app while Wohnzimmer was selected, the group's active_queue pointed at Wohnzimmer's queue; transfer_queue from the group and media_play on the group then failed with 'The queue is empty'. Started by voice or HA, the group has its own queue.",
-   "ask": null,
+   "ask": "input",
    "regression": false,
    "domains": [
     "chromecast"
@@ -6012,15 +6012,25 @@
      "id": "music-assistant/support#7407",
      "rel": "related",
      "src": "model"
+    },
+    {
+     "id": "music-assistant/server#7518",
+     "rel": "related",
+     "src": "model"
     }
    ],
    "badges": [],
-   "reply": "",
-   "prs": [],
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, that finding helped. We could reproduce it on 2.10: when a group member is selected and its \"Play Media overrides active group\" setting is off, the music goes into that member's queue and the group plays it. Home Assistant then transfers the group's own queue, which is empty, and that wipes the real one. That is where \"The queue is empty.\" comes from. 2.11.0 fixes this part.\n\nCould you check whether that setting is off on Wohnzimmer? It is in the settings of the Wohnzimmer player.\n\nThe Play button on the member is a separate bug that we still have open.",
+   "prs": [
+    {
+     "url": "https://github.com/music-assistant/server/pull/7518",
+     "label": "server#7518 (merged 11-11, in the 2.11 RCs, not on 2.10: a play on a group member goes to the group's queue)"
+    }
+   ],
    "branch": "fix/cast-group-member-state, uncommitted prototype plus scratch test, worktree server/.claude/worktrees/cast-group-member-state",
    "fix": "In _playback_position (models/player_state.py), a device without a protocol of its own that follows a group takes the state of its linked audio protocol that is playing or paused. About 19 lines plus a test, core code, no PR yet.",
-   "checked": "12-10 07:35 run, code only, nothing run: the play button takes its state and its target from the selected player (usePlayPauseCommand.ts: isPlaying is player.playback_state, playPause sends play_pause with that player's id), while the track shown comes from player.active_source (resolvePlayerQueue). So the member's playback_state was not PLAYING while its active_source pointed at the group. On 2.10.15 and origin/dev a Cast member with active_cast_group swaps in the group's media status in _handle_media_status, but only when its own receiver sends a status. Not checked: the member's state in practice, the effect of the DLNA link on these speakers, and which player's state cmd_play_pause reads after the redirect. | 12-10 07:57 issue session (22 min, code: unit test on dev 131a9822e1, no lab run, since the bench has one Cast device and no third-party speaker in a native Cast group): the wrong Play icon is confirmed. A device with only Chromecast and DLNA protocols has no protocol of its own, and _playback_position has no branch for active_group, so its state stays IDLE while media and source follow the group. 2.10.15 has the same gap in __final_playback_state. 'Pause does nothing' did not reproduce: cmd_play_pause redirects to the group before it reads the state, on 2.10.15 and on dev, so it pauses the group's queue. Correction to my triage note: the Cast provider does push the group's status to its members (helpers.py multizone_new_media_status). I checked _playback_position and _shown_foreign_app on origin/dev, the redirect on both refs, the 2.10.15 state code and the prototype diff in the worktree. Not checked by me: the three fix variants' test runs.",
-   "plan": "The rerun session answers how a native Cast group ends up playing a member's queue, why transfer_queue and media_play on the group then fail, and whether fix variant (c) still holds. The input ask about landing the core fix is parked in action_parked until it reports.",
+   "checked": "12-10 07:35 run, code only, nothing run: the play button takes its state and its target from the selected player (usePlayPauseCommand.ts: isPlaying is player.playback_state, playPause sends play_pause with that player's id), while the track shown comes from player.active_source (resolvePlayerQueue). So the member's playback_state was not PLAYING while its active_source pointed at the group. On 2.10.15 and origin/dev a Cast member with active_cast_group swaps in the group's media status in _handle_media_status, but only when its own receiver sends a status. Not checked: the member's state in practice, the effect of the DLNA link on these speakers, and which player's state cmd_play_pause reads after the redirect. | 12-10 07:57 issue session (22 min, code: unit test on dev 131a9822e1, no lab run, since the bench has one Cast device and no third-party speaker in a native Cast group): the wrong Play icon is confirmed. A device with only Chromecast and DLNA protocols has no protocol of its own, and _playback_position has no branch for active_group, so its state stays IDLE while media and source follow the group. 2.10.15 has the same gap in __final_playback_state. 'Pause does nothing' did not reproduce: cmd_play_pause redirects to the group before it reads the state, on 2.10.15 and on dev, so it pauses the group's queue. Correction to my triage note: the Cast provider does push the group's status to its members (helpers.py multizone_new_media_status). I checked _playback_position and _shown_foreign_app on origin/dev, the redirect on both refs, the 2.10.15 state code and the prototype diff in the worktree. Not checked by me: the three fix variants' test runs. | 12-11 08:40 issue session (60 min, hw: lab runs 20261211-063920-f9e9 on 2.10.16 and 20261211-063918-96d8 on dev 18f9972201, static sync group of two squeezelite players as stand-in for the Cast group, override setting off): on 2.10.16 a play on the member's queue makes the group play that queue, and transfer_queue from the group plus play on the group end in 'QueueEmpty: The queue is empty.' with the member's queue wiped; on dev the play goes to the group's own queue and the transfer works. I read the run outputs (out_stable_off_clear.txt, out_dev_prime.txt), the 2.10.15 redirect comment in players/controller.py, and checked that server#7518 (668fcdfd2f) is on dev and in 2.11.0rc6 but not on 2.10.16. Setting label checked in strings.json on 2.10.15. Not checked by me: the frontend playMedia queue choice, the HA transfer code, and the code-only explanation of why the Play icon comes and goes. Unconfirmed: that the reporter has the setting off; with it on (the default) the group would have been powered off, which his screenshot contradicts.",
+   "plan": "After your call: a session commits variant (c) with its test and opens a draft PR against dev (prototype in server/.claude/worktrees/cast-group-member-state). The queue part needs no fix on dev.",
    "diff": "",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Aa588e90c-b034-477d-9e1e-260eaf84a66a%3Adelegate-task%3A2319c7ee-a0eb-4207-a1cf-f583f7737c6a",
@@ -6028,7 +6038,7 @@
     "title": "Issue: Cast group started with a member selected plays the member's queue (support#7408)",
     "kind": "issue",
     "at": "2026-12-11 07:35",
-    "done": false
+    "done": true
    },
    "milestone": null,
    "notes": [
@@ -6036,11 +6046,12 @@
     "12-10 07:57: issue session reported NEEDS_DECISION (likely, code): wrong Play icon confirmed by a unit test on dev, 'pause does nothing' not reproduced. Evidence checked. Input ask set with the three options; log ask drafted, not posted (the card is not an info card, so no auto-post).",
     "12-10 08:51 sync: you posted from the board (https://github.com/music-assistant/support/issues/7408#issuecomment-7579159218)",
     "12-10 09:30 run: your log ask is out; the input ask about when to land the core fix stays.",
-    "12-11 07:35 run: Steakman78 (12-10 19:17 UTC) answered the log ask: not reproducible that day, the mini player showed Pause. He added a new finding with times: started from the app with Wohnzimmer selected, the Cast group plays Wohnzimmer's queue, and transfer_queue or media_play on the group fail with 'The queue is empty'. New evidence, so an issue session runs again with the previous report. The input ask (when to land the core fix) is parked until it reports, since the finding may change which fix is right."
+    "12-11 07:35 run: Steakman78 (12-10 19:17 UTC) answered the log ask: not reproducible that day, the mini player showed Pause. He added a new finding with times: started from the app with Wohnzimmer selected, the Cast group plays Wohnzimmer's queue, and transfer_queue or media_play on the group fail with 'The queue is empty'. New evidence, so an issue session runs again with the previous report. The input ask (when to land the core fix) is parked until it reports, since the finding may change which fix is right.",
+    "12-11 07:48: issue session reported NEEDS_DECISION (likely, hw): the 'queue is empty' finding reproduces on 2.10.16 and is fixed on dev by server#7518; the wrong Play icon is a separate bug and variant (c) still holds. Evidence checked. Input ask restored with a draft reply for the reporter. Side finding listed under follow-ups."
    ],
    "verdict": "NEEDS_DECISION",
    "confidence": "likely",
-   "repro": "code",
+   "repro": "hw",
    "fix_size": "S",
    "fix_owner": "ours",
    "effort": 10,
@@ -6080,7 +6091,7 @@
     "checklist": null,
     "own_prs": []
    },
-   "action_parked": "The wrong Play icon is a confirmed core bug: a speaker that is only in a native Cast group through its Chromecast protocol takes the group's track but not its playing state. The fix is about 19 lines in core state code (models/player_state.py), not in the Chromecast provider, and 2.11.0rc5 is out. Options: (a) land it on dev after 2.11.0 (recommended; `fix 7408 after 2.11.0` when it ships), (b) `fix 7408` now, during the RC: the suite passes (the session's count: 25k tests, not rerun by me), nobody tested it on hardware, (c) frontend only: the button reads the group's state, which leaves the HA entity and the API wrong. Separate from that: 'pause does nothing' did not reproduce; you asked the reporter for a Chromecast Debug log on 12-10."
+   "action": "The reporter's new finding is a second bug, and 2.11.0 already fixes it. On 2.10, with a group member selected and its 'Play Media overrides active group' setting off, the music lands in the member's queue and the group plays it; transfer_queue from the group then moves the group's empty queue over it, hence 'The queue is empty'. Reproduced in the lab on 2.10.16 with a squeezelite sync group, not on dev (server#7518, in the 2.11 RCs). Whether the reporter has that setting off is unconfirmed, the draft asks him. The wrong Play icon on the member is still the confirmed core bug from 12-10, and the decision on it is unchanged. Options: (a) `reply 7408` posts the draft now, and the core fix lands on dev after 2.11.0 with `fix 7408 after 2.11.0` (recommended), (b) `fix 7408` now, during the RC: about 19 lines in models/player_state.py, nobody tested it on hardware, (c) frontend only: the button reads the group's state, which leaves the HA entity and the API wrong. Separate, seen on dev in the lab: transfer_queue from an empty source queue empties the target's queue while it keeps playing. Say if you want a chip for a guard on that."
   },
   {
    "n": 7413,
@@ -6759,7 +6770,8 @@
   "support#7393 follow-up (12-08): after 2.11.0, add the small core exemption so a 'squeezelite' source on a protocol-linked player isn't treated as an external source at all; server#8772 fixed it inside the WiiM provider.",
   "support#7402 lab finding (12-09): seen once in 6 starts on server#8835 at 600 ms output latency, on the first start after the player connected: squeezelite's reports put the start 222 ms before its told instant ('326 ms played +104 ms after its start instant: -222.2 ms off, not counted'), every report was ignored, the start was never measured and the stream restarted once on 'ran out of audio'. Not seen in 10 dev starts.",
   "Lab role idea from support#7402 (12-09): a high-latency squeezelite player (Debian squeezelite-pulseaudio on a PulseAudio null sink, PULSE_LATENCY_MSEC=600) showed the start-step bug on every start on dev; no lab player has output latency today. Also: the bridge_sync test simulation could model a player that reports wall-clock time until it has played more than its latency.",
-  "Lab (12-09, seen by the support#7404 session): `lab run --ref 2.10.15` can't boot during the 2.11 RC phase. base_image gives any sha that dev contains the nightly image, and 2.10.15 then fails on av 16 vs 19; the session switched the run's compose to lab/ma:stable by hand."
+  "Lab (12-09, seen by the support#7404 session): `lab run --ref 2.10.15` can't boot during the 2.11 RC phase. base_image gives any sha that dev contains the nightly image, and 2.10.15 then fails on av 16 vs 19; the session switched the run's compose to lab/ma:stable by hand.",
+  "Seen on dev in the lab during the support#7408 rerun (run 20261211-063918-96d8): player_queues/transfer from an empty source queue empties the target's queue while the target keeps playing, and raises nothing without auto_play. A guard that refuses an empty source before touching the target would keep the user's queue."
  ],
  "milestones": {
   "2.10.5": 34,
@@ -7254,6 +7266,7 @@
    "q:rc-branch-milestones",
    "support#7265",
    "support#7272",
+   "support#7408",
    "support#7413",
    "support#7417"
   ]
