@@ -440,7 +440,7 @@
   {
    "n": 6776,
    "title": "Playlist migration picks Qobuz over matching local Emby tracks",
-   "col": "merged",
+   "col": "pr",
    "area": "server / controllers/music/media/playlists.py, tracks.py",
    "since": "2026-10-19 07:38",
    "last": "dentedbread 2026-12-11 10:35",
@@ -452,10 +452,10 @@
     "pr_draft": false
    },
    "summary": "After switching from filesystem to Emby (DB reset, same FLAC files), migrating an old MA playlist to MA picks Qobuz tracks or skips tracks instead of using the Emby copies; Exact/Same recording/Best effort give different results. 2.11.0b5, Docker.",
-   "fix": "",
-   "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run. | Repro (hw, 11-19, lab dev + qobuz-a + throwaway Emby 4.10.2 container, 6 real-catalogue FLACs): Exact migrates 1 of 6 (5 'No acceptable match': the Emby library row is found but can't reach Exact without ISRC/MBID); a track whose source album differs ('Thriller 25' vs Emby 'Thriller') ends Qobuz-only on every policy because get_library_match misses and Emby (non-streaming, unmapped) is never searched; Same recording/Best effort give Emby+Qobuz for most tracks, and playback prefers Qobuz 96/24, so it looks like 'Qobuz chosen'. Side finding (untraced): Exact also skipped Qobuz copies with matching ISRCs. | 12-08 13:42 issue session (80 min, hw: lab run 20261208-123457-15d9 on dev 41f45b756a, throwaway Emby 4.10.2, no Qobuz): 'Unit 7' skipped on Same recording and Best effort because the filesystem provider kept 'Wes Montgomery/Wynton Kelly Trio' as one artist (helpers/tags.py split_items splits artists on ';' only) while Emby returns two artists, so get_library_match fails on compare_artists; Emby is then never searched (search_non_streaming_without_mapping is only passed by the M3U import, providers/builtin/__init__.py:1196) and would score NO_MATCH anyway. Exact needs MB_TRACK or release-level album ids (compare.py, _album_has_authoritative_release_evidence), which ID-less Emby rows lack: by design. Year: the migrated entry is a copy of the source entry, so album_year only exists when the source had it (server#8702). I checked the three code refs on origin/dev; the Qobuz NO_MATCH is from a function check, not a live search. | 12-08 15:03, full triage (Fable discussion thread, code and function checks, not re-checked by me): server#8612 first in 2.11.0rc3, server#8702 first in 2.11.0rc4, origin/stable is rc4. Corrections to today's session: the combined 'A/B' artist tag is not confirmed for the reporter (the job report joins separate artists with '/' too, via artist_str in models, and his two-artist track 'Kandace Springs/Terence Blanchard' migrated fine); his files are Picard-tagged (support#7365 screenshot), and Exact fails because the Emby parser gives tracks no IDs and the old entry's album can't be loaded once the files provider is gone (LIKELY, never EXACT). The 12-06 claims about Qobuz-only tracks could not be repeated on 12-08 and have no job report. | 12-09 07:46 issue session (15 min, hw: lab run 20261209-063818-443c on dev 5b5d365167 = rc5, throwaway Emby 4.10.2): the 'disabled providers break the migration' theory doesn't hold. With the filesystem provider disabled the lab migrated 3 of 4 on every strategy (the miss is the 'A/B' credit track); with it removed 0 of 4 until Emby synced again. Cause of the removed case, a new bug: cleanup_provider removes the filesystem-only album rows, and the album's remove_item_from_library deletes every linked track, also tracks that still have an Emby mapping (albums.py:443-451); they return as new rows on the next Emby sync, without favorites, play history or playlist entries tied to the old ids. I verified: the migration only takes available providers (playlists.py:768), the album cascade on origin/dev, and the reporter's three screenshots, which show 0 of 14 (Exact release), 11 of 14 (Same recording) and 12 of 14 (Best effort) for the runs he describes as 'no tracks with any strategy'; 'Picture This' has 'Ambiguous match' on Emby and on Qobuz, 'Running Up That Hill' no acceptable match. Not checked by me: the tracks.py lines on why Exact kept 3 of 4 on the lab, and the artists cascade.",
-   "plan": "Open, Marcel's area, after 2.11.0: (1) artist credit mismatch on 'Unit 7', M in shared matching, cause to confirm with the reporter; (2) pass search_non_streaming_without_mapping in the builtin migration, S; (3) Exact for Emby copies: parse IDs in the Emby provider or redefine the tier, design call; (4) take album_year from the matched album when writing the migrated entry, S; backfill of existing playlists asked in support#7365. Dormant: 12-06 Qobuz-only claims. Feedback, not bugs: Source column removed, job report unclear about skip reasons, artwork missing on a migrated playlist (11-24, unchecked). | 12-09: new, for Marcel after 2.11.0: removing a provider deletes library tracks that another provider still has (album cascade in cleanup_provider); a unit test can cover it. Exact for entries whose album lives on a disabled or removed provider folds into the Exact decision (3).",
-   "branch": "",
+   "fix": "The Qobuz parser stores the album and track sample rate as an integer (int(maximum_sampling_rate * 1000)) instead of the float 44100.0, which the playlist file parser rejects. 2 changed lines in providers/qobuz/__init__.py plus two parser tests.",
+   "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run. | Repro (hw, 11-19, lab dev + qobuz-a + throwaway Emby 4.10.2 container, 6 real-catalogue FLACs): Exact migrates 1 of 6 (5 'No acceptable match': the Emby library row is found but can't reach Exact without ISRC/MBID); a track whose source album differs ('Thriller 25' vs Emby 'Thriller') ends Qobuz-only on every policy because get_library_match misses and Emby (non-streaming, unmapped) is never searched; Same recording/Best effort give Emby+Qobuz for most tracks, and playback prefers Qobuz 96/24, so it looks like 'Qobuz chosen'. Side finding (untraced): Exact also skipped Qobuz copies with matching ISRCs. | 12-08 13:42 issue session (80 min, hw: lab run 20261208-123457-15d9 on dev 41f45b756a, throwaway Emby 4.10.2, no Qobuz): 'Unit 7' skipped on Same recording and Best effort because the filesystem provider kept 'Wes Montgomery/Wynton Kelly Trio' as one artist (helpers/tags.py split_items splits artists on ';' only) while Emby returns two artists, so get_library_match fails on compare_artists; Emby is then never searched (search_non_streaming_without_mapping is only passed by the M3U import, providers/builtin/__init__.py:1196) and would score NO_MATCH anyway. Exact needs MB_TRACK or release-level album ids (compare.py, _album_has_authoritative_release_evidence), which ID-less Emby rows lack: by design. Year: the migrated entry is a copy of the source entry, so album_year only exists when the source had it (server#8702). I checked the three code refs on origin/dev; the Qobuz NO_MATCH is from a function check, not a live search. | 12-08 15:03, full triage (Fable discussion thread, code and function checks, not re-checked by me): server#8612 first in 2.11.0rc3, server#8702 first in 2.11.0rc4, origin/stable is rc4. Corrections to today's session: the combined 'A/B' artist tag is not confirmed for the reporter (the job report joins separate artists with '/' too, via artist_str in models, and his two-artist track 'Kandace Springs/Terence Blanchard' migrated fine); his files are Picard-tagged (support#7365 screenshot), and Exact fails because the Emby parser gives tracks no IDs and the old entry's album can't be loaded once the files provider is gone (LIKELY, never EXACT). The 12-06 claims about Qobuz-only tracks could not be repeated on 12-08 and have no job report. | 12-09 07:46 issue session (15 min, hw: lab run 20261209-063818-443c on dev 5b5d365167 = rc5, throwaway Emby 4.10.2): the 'disabled providers break the migration' theory doesn't hold. With the filesystem provider disabled the lab migrated 3 of 4 on every strategy (the miss is the 'A/B' credit track); with it removed 0 of 4 until Emby synced again. Cause of the removed case, a new bug: cleanup_provider removes the filesystem-only album rows, and the album's remove_item_from_library deletes every linked track, also tracks that still have an Emby mapping (albums.py:443-451); they return as new rows on the next Emby sync, without favorites, play history or playlist entries tied to the old ids. I verified: the migration only takes available providers (playlists.py:768), the album cascade on origin/dev, and the reporter's three screenshots, which show 0 of 14 (Exact release), 11 of 14 (Same recording) and 12 of 14 (Best effort) for the runs he describes as 'no tracks with any strategy'; 'Picture This' has 'Ambiguous match' on Emby and on Qobuz, 'Running Up That Hill' no acceptable match. Not checked by me: the tracks.py lines on why Exact kept 3 of 4 on the lab, and the artists cascade. | 12-11 13:02 issue session (70 min, hw: lab runs 20261211-114300-0827 on dev 2143377867 and 20261211-115247-4aa2 on the fix, qobuz-a set, the reporter's two 'before' m3u8 files migrated with Best effort): on dev 27 of 39 migrated entries ended without a provider, on the fix 0. Cause: Qobuz's parser stores 44.1 kHz as the float 44100.0, the migration writes it into the #EXTPROV line, and _parse_extprov_line drops a line whose sample rate is not an integer. I read the PR diff (2 lines in the Qobuz parser, two new tests, no existing test changed, no stored data), the parser on dev (helpers/playlists.py: int(parts[4]) inside a ValueError catch that returns None), and checked that int(rate * 1000) is exact for every standard rate. Not checked by me: the lab runs and the per-track reading of his screenshots. server#8865 works by the session's reading of his screenshots: the filesystem-only rows now migrate.",
+   "plan": "Open for you at merge time: should the playlist file parser also accept '44100.0' (int(float(...)) in _parse_extprov_line), to heal such lines already on disk? The session found no write path that stores them, since the migration drops the line. Options: (1) a separate core PR after 2.11.0, recommended by the session, (2) leave it. Still not migrating in his playlists: Running Up That Hill (Emby is searched but rejects the match), Picture This (two copies on Emby, the tie rule), Unit 7 (no job report attached). Those are in Marcel's migration code.",
+   "branch": "fix/qobuz-int-sample-rate @ 767e97ace4, worktree server/.claude/worktrees/qobuz-int-sample-rate",
    "diff": "",
    "prs": [
     {
@@ -473,6 +473,10 @@
     {
      "url": "https://github.com/music-assistant/frontend/pull/3619",
      "label": "frontend#3619 (marcelveldt, open: optional Sources column in the playlist track table)"
+    },
+    {
+     "url": "https://github.com/music-assistant/server/pull/8905",
+     "label": "server#8905 (ours, draft, CI finishing, Bot-MArley review requested, lab gate green)"
     }
    ],
    "badges": [
@@ -487,7 +491,7 @@
      "still broken"
     ]
    ],
-   "reply": "",
+   "reply": "> [!NOTE]\n> This comment was written by Claude on Marvin's behalf\n\nThanks, the two playlists pinned it down. Every song that turned unavailable is a 44.1 kHz Qobuz track: the migration lost its Qobuz link because of how Qobuz reports that sample rate. We reproduced it with your playlists and a fix is in review (https://github.com/music-assistant/server/pull/8905). The copies you already migrated won't heal by themselves, so once the fix is in a nightly, delete them and migrate again from the original playlists.\n\nTwo things would help with the tracks that still don't migrate:\n\n1. Running Up That Hill: which title and album does Emby show for it?\n2. The job report and the m3u8 after the migration for TEST PLAYLIST RJA. The RJA links in your comment point at the JCW files.",
    "bookkeeping": [],
    "notes": [
     "10-19 07:38 run: new issue. Real, needs a design call or isn't ours.",
@@ -508,10 +512,11 @@
     "12-10 10:30 run: dentedbread (08:48 UTC) reads Marcel's answer as a configuration issue on his side, and asks again for the playlist 'Sources' column, which would have shown the Qobuz matches. No retest yet (server#8865 is not in a build he runs). The question is about Marcel's fix and the column is a feature request next to it, so no draft and no ask.",
     "12-11 07:35 run: Marcel answered dentedbread (12-10 23:01 UTC): disabled sources are not searched, and the Sources column comes back as an optional column. He opened frontend#3619 for it. The card had no draft and no ask, so nothing to clear; it stays with Marcel.",
     "12-11 12:31 run: dentedbread (10:35 UTC) retested on nightly 2.11.0.dev2026121103, which has server#8865, with the disabled filesystem providers removed: some playlist tracks still do not migrate, and some tracks that were available before turn unavailable after the migration, although Emby or Qobuz has all of them. He attached the m3u8 files before and after, job reports, screenshots, the log and diagnostics for two playlists. New evidence after a fix, so an issue session is due; the cap is full (7396, 7425, 7426), so it is queued and starts when a slot frees. No ask until it reports.",
-    "12-11 12:36: the 7425 session freed a slot, so the queued rerun started: an issue session on dentedbread's 12-11 retest (nightly with server#8865, tracks that still fail or turn unavailable), with the 12-09 report as input."
+    "12-11 12:36: the 7425 session freed a slot, so the queued rerun started: an issue session on dentedbread's 12-11 retest (nightly with server#8865, tracks that still fail or turn unavailable), with the 12-09 report as input.",
+    "12-11 13:02: issue session reported PR_OPENED (certain, hw): the retest is still broken for a new reason, an old Qobuz parser bug that the migration exposes; draft server#8905, head 767e97ace4, lab gate green. Diff reviewed against the report. You are assigned on the issue. Reply for the reporter drafted with a reply ask; the merge row follows after CI and the bot's review."
    ],
-   "action": "",
-   "ask": null,
+   "action": "Your reply: the retest is still broken for a new reason, and the draft tells dentedbread what we found (44.1 kHz Qobuz tracks lose their link in a migration, fix in draft server#8905, migrate again once it's in a nightly) and asks for Emby's title and album of one track and the missing RJA job report. Marcel's server#8865 does its job. `reply 6776` or `edit 6776 <what to change>`. The merge row for server#8905 follows when CI and the bot's review are in.",
+   "ask": "reply-answer",
    "milestone": "2.11.0",
    "sync": {
     "at": "2026-12-11T11:30:15Z",
@@ -577,20 +582,19 @@
    },
    "regression": false,
    "domains": [
-    "emby",
-    "builtin"
+    "qobuz"
    ],
-   "effort": null,
+   "effort": 5,
    "repro": "hw",
-   "fix_size": "M",
-   "fix_owner": "other",
+   "fix_size": "S",
+   "fix_owner": "ours",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3Ac25e523c-35a8-466e-9aed-43c174e47bb6%3Adelegate-task%3A858c7b56-8348-4ff0-b340-b01841fd4d87",
     "task": "node:delegated-task:command%3Amcp%3Ac25e523c-35a8-466e-9aed-43c174e47bb6%3Adelegate-task%3A858c7b56-8348-4ff0-b340-b01841fd4d87",
     "title": "Issue: playlist migration still loses tracks on the nightly with server#8865 (support#6776)",
     "kind": "issue",
     "at": "2026-12-11 12:36",
-    "done": false
+    "done": true
    },
    "links": [
     {
@@ -607,11 +611,24 @@
      "id": "music-assistant/frontend#3619",
      "rel": "related",
      "src": "model"
+    },
+    {
+     "id": "music-assistant/server#8905",
+     "rel": "related",
+     "src": "model"
     }
    ],
-   "verdict": "NEEDS_DECISION",
-   "confidence": "likely",
-   "waiting_on": "team"
+   "verdict": "PR_OPENED",
+   "confidence": "certain",
+   "pr_gate": {
+    "pr": "music-assistant/server#8905",
+    "reviewed_head": "767e97ace4e8604a44f701685cfbbfead5092fae",
+    "lab": {
+     "result": "green",
+     "run": "20261211-115833-1293",
+     "head": "767e97ace4e8604a44f701685cfbbfead5092fae"
+    }
+   }
   },
   {
    "n": 6827,
@@ -7706,6 +7723,7 @@
    "q:merge-row-behind-dev",
    "q:no-second-comment-rule",
    "q:rc-branch-milestones",
+   "support#6776",
    "support#7265",
    "support#7272",
    "support#7408",
