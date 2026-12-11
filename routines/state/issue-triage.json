@@ -507,7 +507,8 @@
     "12-10 07:35 run: Marcel merged server#8865 (00:46 UTC) and answered on the issue: the playlists still pointed at the disabled folder sources, so the migration searched streaming services only and never Emby; it now searches the other local sources too, in the next 2.11 RC and 2.11.0. That covers the draft, so draft and ask are cleared. Label Fix to be Confirmed and milestone 2.11.0 were already set. The 12-06 still-broken badge is dropped, since this fix answers it. 8865 is on dev only (stable is 2.11.0rc5).",
     "12-10 10:30 run: dentedbread (08:48 UTC) reads Marcel's answer as a configuration issue on his side, and asks again for the playlist 'Sources' column, which would have shown the Qobuz matches. No retest yet (server#8865 is not in a build he runs). The question is about Marcel's fix and the column is a feature request next to it, so no draft and no ask.",
     "12-11 07:35 run: Marcel answered dentedbread (12-10 23:01 UTC): disabled sources are not searched, and the Sources column comes back as an optional column. He opened frontend#3619 for it. The card had no draft and no ask, so nothing to clear; it stays with Marcel.",
-    "12-11 12:31 run: dentedbread (10:35 UTC) retested on nightly 2.11.0.dev2026121103, which has server#8865, with the disabled filesystem providers removed: some playlist tracks still do not migrate, and some tracks that were available before turn unavailable after the migration, although Emby or Qobuz has all of them. He attached the m3u8 files before and after, job reports, screenshots, the log and diagnostics for two playlists. New evidence after a fix, so an issue session is due; the cap is full (7396, 7425, 7426), so it is queued and starts when a slot frees. No ask until it reports."
+    "12-11 12:31 run: dentedbread (10:35 UTC) retested on nightly 2.11.0.dev2026121103, which has server#8865, with the disabled filesystem providers removed: some playlist tracks still do not migrate, and some tracks that were available before turn unavailable after the migration, although Emby or Qobuz has all of them. He attached the m3u8 files before and after, job reports, screenshots, the log and diagnostics for two playlists. New evidence after a fix, so an issue session is due; the cap is full (7396, 7425, 7426), so it is queued and starts when a slot frees. No ask until it reports.",
+    "12-11 12:36: the 7425 session freed a slot, so the queued rerun started: an issue session on dentedbread's 12-11 retest (nightly with server#8865, tracks that still fail or turn unavailable), with the 12-09 report as input."
    ],
    "action": "",
    "ask": null,
@@ -584,12 +585,12 @@
    "fix_size": "M",
    "fix_owner": "other",
    "fix_thread": {
-    "id": "thread:delegated-task:command%3Amcp%3Ac3b90a90-38b8-4a0a-8304-efdc5f843e27%3Adelegate-task%3A388f36bc-5845-4026-8955-5086e7e9a619",
-    "task": "node:delegated-task:command%3Amcp%3Ac3b90a90-38b8-4a0a-8304-efdc5f843e27%3Adelegate-task%3A388f36bc-5845-4026-8955-5086e7e9a619",
-    "title": "Issue: playlist migration migrates nothing while the old file providers are disabled (support#6776)",
+    "id": "thread:delegated-task:command%3Amcp%3Ac25e523c-35a8-466e-9aed-43c174e47bb6%3Adelegate-task%3A858c7b56-8348-4ff0-b340-b01841fd4d87",
+    "task": "node:delegated-task:command%3Amcp%3Ac25e523c-35a8-466e-9aed-43c174e47bb6%3Adelegate-task%3A858c7b56-8348-4ff0-b340-b01841fd4d87",
+    "title": "Issue: playlist migration still loses tracks on the nightly with server#8865 (support#6776)",
     "kind": "issue",
-    "at": "2026-12-09 07:37",
-    "done": true
+    "at": "2026-12-11 12:36",
+    "done": false
    },
    "links": [
     {
@@ -610,8 +611,7 @@
    ],
    "verdict": "NEEDS_DECISION",
    "confidence": "likely",
-   "waiting_on": "team",
-   "repro_try": "queued"
+   "waiting_on": "team"
   },
   {
    "n": 6827,
@@ -6917,19 +6917,25 @@
     "pr_draft": false
    },
    "summary": "xfxcm, 2.10.16 Docker (also 2.10.13), QQ Music (region CN): the album versions view fails with 'The data provided is invalid or could not be processed.' The log shows 83 pydantic validation errors for SearchByTypeResponse: QQ's search response no longer has fields the model requires. Playback, search and browsing work. qqmusic-api-python 0.7.3 instead of the pinned 0.7.2 did not help. Log attached.",
-   "action": "",
-   "ask": null,
+   "action": "Confirmed from code and a unit test on dev: when one provider's search raises, album versions (and track versions) fail for every album, although the global search already skips a failing provider. QQ's search response trips a strict model in the qqmusic-api-python library, the same in 0.7.2, 0.8.2 and 0.9.0, so a pin bump does not help. Options: (1) recommended by the session and by me: a core guard in the albums and tracks versions lookup that logs and skips a provider on a fetch error, about 15 lines with a test (the session's estimate). With catalog QQ Music 1.0.x, which turns the validation error into a fetch error, that fixes the report on 2.11. `fix 7425` for dev now, or `fix 7425 after 2.11.0`. It would not help on 2.10.x, where the old provider raises a plain ValueError. (2) Patch the provider in unmaintained-providers so its search returns nothing on a validation error; QQ only, and it means we patch unmaintained providers. (3) An upstream issue at L-1124/QQMusicApi, slowest. The reply for the reporter is in the report file; no draft until you pick, since what we tell him depends on it.",
+   "ask": "input",
    "regression": false,
    "domains": [
     "qqmusic"
    ],
-   "links": [],
+   "links": [
+    {
+     "id": "music-assistant/server#8318",
+     "rel": "related",
+     "src": "model"
+    }
+   ],
    "badges": [],
    "reply": "",
    "prs": [],
    "fix": "",
-   "checked": "Triage, nothing run: server#8318 (11-30) moved QQ Music out of the server on dev. It has no maintainer, lives in music-assistant/unmaintained-providers and ships through the community catalog as 1.0.0 for 2.11. 2.10.16 still has it in the server with qqmusic-api-python 0.7.2. Not checked: whether catalog version 1.0.0 fails the same way, where the strict model lives, and whether the core should skip a provider whose search raises instead of failing album versions for every album.",
-   "plan": "",
+   "checked": "Triage, nothing run: server#8318 (11-30) moved QQ Music out of the server on dev. It has no maintainer, lives in music-assistant/unmaintained-providers and ships through the community catalog as 1.0.0 for 2.11. 2.10.16 still has it in the server with qqmusic-api-python 0.7.2. Not checked: whether catalog version 1.0.0 fails the same way, where the strict model lives, and whether the core should skip a provider whose search raises instead of failing album versions for every album. | 12-11 12:36 issue session (30 min, code: faked QQ search payloads through the library's model, plus a unit test on an origin/dev worktree; no account, no lab): the validation error reproduces with payloads shaped like the reporter's log, and albums versions() raises when one of two providers' search raises. I read the dev code: _assemble_versions (albums.py:1202) awaits self.search() per provider without a guard, the album tracks fetch at albums.py:1153 already catches PROVIDER_FETCH_ERRORS, and the catalog provider (unmaintained-providers, tag qqmusic-1.0.1, _run_with_session) turns ValidationError into ResourceTemporarilyUnavailable, which is in PROVIDER_FETCH_ERRORS. Not checked by me: the library's model across 0.7.2, 0.8.2 and 0.9.0, the 2.10.16 provider's error path, and the session's A/B test run.",
+   "plan": "After your call: option 1 is a session that adds the guard to the albums and tracks versions lookup with a test and opens a draft PR against dev.",
    "diff": "",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A303a6e71-d075-444b-90ba-4a3fa9f6a905%3Adelegate-task%3Adfe3ae3e-2a30-41cc-883e-1a3c7888bd99",
@@ -6937,14 +6943,18 @@
     "title": "Issue: QQ Music search response fails validation in album versions (support#7425)",
     "kind": "issue",
     "at": "2026-12-11 12:31",
-    "done": false
+    "done": true
    },
    "notes": [
-    "12-11 12:31 run: new issue with a log and a code reading. The provider is unmaintained and moved to the community catalog for 2.11, so a provider fix is a call for you; whether one provider's search error may break album versions is a core question. Issue session started on both, without a QQ account (region-locked), and told not to open a PR in unmaintained-providers."
+    "12-11 12:31 run: new issue with a log and a code reading. The provider is unmaintained and moved to the community catalog for 2.11, so a provider fix is a call for you; whether one provider's search error may break album versions is a core question. Issue session started on both, without a QQ account (region-locked), and told not to open a PR in unmaintained-providers.",
+    "12-11 12:36: issue session reported NEEDS_DECISION (certain, code): the strict model is in qqmusic-api-python, and the core lets one provider's search error fail album and track versions for all. Evidence checked. Input ask set with three options."
    ],
    "repro": "code",
    "fix_size": "S",
-   "fix_owner": "other"
+   "fix_owner": "ours",
+   "verdict": "NEEDS_DECISION",
+   "confidence": "certain",
+   "effort": 10
   }
  ],
  "design": [
@@ -7663,7 +7673,8 @@
    "support#7265",
    "support#7272",
    "support#7408",
-   "support#7417"
+   "support#7417",
+   "support#7425"
   ]
  }
 }
