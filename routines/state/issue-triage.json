@@ -13,7 +13,7 @@
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1630",
   "scheduled-task:command:mcp:19480278-8978-4d05-bd73-b0a1765bbed1:schedule-task:issue-triage-setup-2026-10-21-1730"
  ],
- "last_run": "2026-12-11 12:31 CET",
+ "last_run": "2026-12-11 13:35 CET",
  "columns": [
   [
    "info",
@@ -113,7 +113,7 @@
    },
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:17:48Z",
@@ -253,7 +253,7 @@
    "ask": null,
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:12:45Z",
@@ -386,7 +386,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:12:46Z",
@@ -420,7 +420,7 @@
     ],
     "impact": {
      "affected": 4,
-     "idle_days": 40,
+     "idle_days": 41,
      "channel": "stable",
      "version": "2.10.7"
     },
@@ -448,13 +448,13 @@
     "login": "dentedbread",
     "team": false,
     "at": "2026-12-11T10:35:40Z",
-    "pr_open": false,
-    "pr_draft": false
+    "pr_open": true,
+    "pr_draft": true
    },
    "summary": "After switching from filesystem to Emby (DB reset, same FLAC files), migrating an old MA playlist to MA picks Qobuz tracks or skips tracks instead of using the Emby copies; Exact/Same recording/Best effort give different results. 2.11.0b5, Docker.",
    "fix": "The Qobuz parser stores the album and track sample rate as an integer (int(maximum_sampling_rate * 1000)) instead of the float 44100.0, which the playlist file parser rejects. 2 changed lines in providers/qobuz/__init__.py plus two parser tests.",
    "checked": "Builtin-destination migration calls enrich_provider_mappings without search_non_streaming_without_mapping (playlists.py:1222-1229). _query_provider_matches then skips every non-streaming provider that has no existing mapping (tracks.py:1459-1464); Emby is_streaming_provider is False (emby/__init__.py:157). So Emby only wins when get_library_match finds the library row by name plus strict compare (base.py:2099-2139); Emby tracks carry no ISRC/MBID (emby/parsers.py has no external id parsing), and anything that fails that falls through to Qobuz or is skipped. The builtin M3U import path does pass search_non_streaming_without_mapping=True (builtin/__init__.py:1131). Different results per policy are expected as thresholds differ. Not reproduced live. | Repro try (11-13, blocked): needs an Emby library (or untagged local files) next to Qobuz in one lab music run. | Repro (hw, 11-19, lab dev + qobuz-a + throwaway Emby 4.10.2 container, 6 real-catalogue FLACs): Exact migrates 1 of 6 (5 'No acceptable match': the Emby library row is found but can't reach Exact without ISRC/MBID); a track whose source album differs ('Thriller 25' vs Emby 'Thriller') ends Qobuz-only on every policy because get_library_match misses and Emby (non-streaming, unmapped) is never searched; Same recording/Best effort give Emby+Qobuz for most tracks, and playback prefers Qobuz 96/24, so it looks like 'Qobuz chosen'. Side finding (untraced): Exact also skipped Qobuz copies with matching ISRCs. | 12-08 13:42 issue session (80 min, hw: lab run 20261208-123457-15d9 on dev 41f45b756a, throwaway Emby 4.10.2, no Qobuz): 'Unit 7' skipped on Same recording and Best effort because the filesystem provider kept 'Wes Montgomery/Wynton Kelly Trio' as one artist (helpers/tags.py split_items splits artists on ';' only) while Emby returns two artists, so get_library_match fails on compare_artists; Emby is then never searched (search_non_streaming_without_mapping is only passed by the M3U import, providers/builtin/__init__.py:1196) and would score NO_MATCH anyway. Exact needs MB_TRACK or release-level album ids (compare.py, _album_has_authoritative_release_evidence), which ID-less Emby rows lack: by design. Year: the migrated entry is a copy of the source entry, so album_year only exists when the source had it (server#8702). I checked the three code refs on origin/dev; the Qobuz NO_MATCH is from a function check, not a live search. | 12-08 15:03, full triage (Fable discussion thread, code and function checks, not re-checked by me): server#8612 first in 2.11.0rc3, server#8702 first in 2.11.0rc4, origin/stable is rc4. Corrections to today's session: the combined 'A/B' artist tag is not confirmed for the reporter (the job report joins separate artists with '/' too, via artist_str in models, and his two-artist track 'Kandace Springs/Terence Blanchard' migrated fine); his files are Picard-tagged (support#7365 screenshot), and Exact fails because the Emby parser gives tracks no IDs and the old entry's album can't be loaded once the files provider is gone (LIKELY, never EXACT). The 12-06 claims about Qobuz-only tracks could not be repeated on 12-08 and have no job report. | 12-09 07:46 issue session (15 min, hw: lab run 20261209-063818-443c on dev 5b5d365167 = rc5, throwaway Emby 4.10.2): the 'disabled providers break the migration' theory doesn't hold. With the filesystem provider disabled the lab migrated 3 of 4 on every strategy (the miss is the 'A/B' credit track); with it removed 0 of 4 until Emby synced again. Cause of the removed case, a new bug: cleanup_provider removes the filesystem-only album rows, and the album's remove_item_from_library deletes every linked track, also tracks that still have an Emby mapping (albums.py:443-451); they return as new rows on the next Emby sync, without favorites, play history or playlist entries tied to the old ids. I verified: the migration only takes available providers (playlists.py:768), the album cascade on origin/dev, and the reporter's three screenshots, which show 0 of 14 (Exact release), 11 of 14 (Same recording) and 12 of 14 (Best effort) for the runs he describes as 'no tracks with any strategy'; 'Picture This' has 'Ambiguous match' on Emby and on Qobuz, 'Running Up That Hill' no acceptable match. Not checked by me: the tracks.py lines on why Exact kept 3 of 4 on the lab, and the artists cascade. | 12-11 13:02 issue session (70 min, hw: lab runs 20261211-114300-0827 on dev 2143377867 and 20261211-115247-4aa2 on the fix, qobuz-a set, the reporter's two 'before' m3u8 files migrated with Best effort): on dev 27 of 39 migrated entries ended without a provider, on the fix 0. Cause: Qobuz's parser stores 44.1 kHz as the float 44100.0, the migration writes it into the #EXTPROV line, and _parse_extprov_line drops a line whose sample rate is not an integer. I read the PR diff (2 lines in the Qobuz parser, two new tests, no existing test changed, no stored data), the parser on dev (helpers/playlists.py: int(parts[4]) inside a ValueError catch that returns None), and checked that int(rate * 1000) is exact for every standard rate. Not checked by me: the lab runs and the per-track reading of his screenshots. server#8865 works by the session's reading of his screenshots: the filesystem-only rows now migrate.",
-   "plan": "Open for you at merge time: should the playlist file parser also accept '44100.0' (int(float(...)) in _parse_extprov_line), to heal such lines already on disk? The session found no write path that stores them, since the migration drops the line. Options: (1) a separate core PR after 2.11.0, recommended by the session, (2) leave it. Still not migrating in his playlists: Running Up That Hill (Emby is searched but rejects the match), Picture This (two copies on Emby, the tie rule), Unit 7 (no job report attached). Those are in Marcel's migration code.",
+   "plan": "Open for you now (question 8905-heal-scope): Bot-MArley's finding on server#8905 asks for a core change in a provider PR. Part 1 holds, I read it on origin/dev: _parse_extprov_line (helpers/playlists.py:1177) runs int(parts[4]) inside a ValueError catch, so a playlist file already written with '44100.0' drops that Qobuz line on every read, and the entry loses it for good once the file is written again. Part 2 does not hold in my test: a provider mapping stored with 44100.0 comes back as the integer 44100 from ProviderMapping.from_dict, so stored library rows write '44100' after a restart. Not traced: the database loader itself. Who it helps: playlists migrated on a 2.11.0 beta or nightly with 44.1 kHz Qobuz tracks whose file was not written again since. Options: (1) add int(float(...)) on the read side to this PR, about one line plus a test (my estimate), recommended: the migration is new in 2.11.0, so a heal only helps if it ships with it; (2) keep the PR provider-only and do a core PR after 2.11.0, the session's earlier recommendation; (3) keep it provider-only without a heal, testers migrate again as the draft reply says. Still not migrating in his playlists: Running Up That Hill (Emby is searched but rejects the match), Picture This (two copies on Emby, the tie rule), Unit 7 (no job report attached). Those are in Marcel's migration code.",
    "branch": "fix/qobuz-int-sample-rate @ 767e97ace4, worktree server/.claude/worktrees/qobuz-int-sample-rate",
    "diff": "",
    "prs": [
@@ -476,7 +476,7 @@
     },
     {
      "url": "https://github.com/music-assistant/server/pull/8905",
-     "label": "server#8905 (ours, draft, CI finishing, Bot-MArley review requested, lab gate green)"
+     "label": "server#8905 (ours, draft, CI green, lab gate green, Bot-MArley: 1 finding on existing playlist files, 1 open thread, 1 behind dev)"
     }
    ],
    "badges": [
@@ -513,20 +513,21 @@
     "12-11 07:35 run: Marcel answered dentedbread (12-10 23:01 UTC): disabled sources are not searched, and the Sources column comes back as an optional column. He opened frontend#3619 for it. The card had no draft and no ask, so nothing to clear; it stays with Marcel.",
     "12-11 12:31 run: dentedbread (10:35 UTC) retested on nightly 2.11.0.dev2026121103, which has server#8865, with the disabled filesystem providers removed: some playlist tracks still do not migrate, and some tracks that were available before turn unavailable after the migration, although Emby or Qobuz has all of them. He attached the m3u8 files before and after, job reports, screenshots, the log and diagnostics for two playlists. New evidence after a fix, so an issue session is due; the cap is full (7396, 7425, 7426), so it is queued and starts when a slot frees. No ask until it reports.",
     "12-11 12:36: the 7425 session freed a slot, so the queued rerun started: an issue session on dentedbread's 12-11 retest (nightly with server#8865, tracks that still fail or turn unavailable), with the 12-09 report as input.",
-    "12-11 13:02: issue session reported PR_OPENED (certain, hw): the retest is still broken for a new reason, an old Qobuz parser bug that the migration exposes; draft server#8905, head 767e97ace4, lab gate green. Diff reviewed against the report. You are assigned on the issue. Reply for the reporter drafted with a reply ask; the merge row follows after CI and the bot's review."
+    "12-11 13:02: issue session reported PR_OPENED (certain, hw): the retest is still broken for a new reason, an old Qobuz parser bug that the migration exposes; draft server#8905, head 767e97ace4, lab gate green. Diff reviewed against the report. You are assigned on the issue. Reply for the reporter drafted with a reply ask; the merge row follows after CI and the bot's review.",
+    "12-11 13:35 run: Bot-MArley reviewed server#8905 head 767e97ace4: the fix is right, one requested change (existing playlist files with '44100.0' are not recovered, it wants the core parser to accept them). That is a core change in a provider PR, so it is a scope question for you (8905-heal-scope) and no follow-up session starts before your answer. I checked the finding: the read side holds, the stored-mapping half does not in my test."
    ],
-   "action": "Your reply: the retest is still broken for a new reason, and the draft tells dentedbread what we found (44.1 kHz Qobuz tracks lose their link in a migration, fix in draft server#8905, migrate again once it's in a nightly) and asks for Emby's title and album of one track and the missing RJA job report. Marcel's server#8865 does its job. `reply 6776` or `edit 6776 <what to change>`. The merge row for server#8905 follows when CI and the bot's review are in.",
+   "action": "Your reply: the retest is still broken for a new reason, and the draft tells dentedbread what we found (44.1 kHz Qobuz tracks lose their link in a migration, fix in draft server#8905, migrate again once it's in a nightly) and asks for Emby's title and album of one track and the missing RJA job report. Marcel's server#8865 does its job. `reply 6776` or `edit 6776 <what to change>`. The merge row for server#8905 waits on your answer to the question `8905-heal-scope`: the bot wants the core playlist parser to read the '44100.0' lines already on disk.",
    "ask": "reply-answer",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-12-11T10:35:40Z",
      "team": false,
      "url": "https://github.com/music-assistant/support/issues/6776#issuecomment-7617647483"
     },
-    "reporter_new": true,
+    "reporter_new": false,
     "team_new": false,
     "closed": false,
     "pr": [
@@ -561,6 +562,14 @@
       "draft": false,
       "merged_at": null,
       "own": false
+     },
+     {
+      "repo": "music-assistant/server",
+      "n": 8905,
+      "state": "OPEN",
+      "draft": true,
+      "merged_at": null,
+      "own": true
      }
     ],
     "test_ask": null,
@@ -578,7 +587,26 @@
      "version": "2.11b5"
     },
     "checklist": null,
-    "own_prs": []
+    "own_prs": [
+     {
+      "repo": "music-assistant/server",
+      "n": 8905,
+      "url": "https://github.com/music-assistant/server/pull/8905",
+      "head": "767e97ace4e8604a44f701685cfbbfead5092fae",
+      "draft": true,
+      "pushed_at": "2026-12-11T11:50:36Z",
+      "ci": "green",
+      "threads": 1,
+      "merge_state": "BLOCKED",
+      "marley": {
+       "state": "COMMENTED",
+       "approved_head": false,
+       "findings": true,
+       "body": "> [!NOTE]\n> This comment was written by Claude and posted by Bot-MArley on behalf of the Music Assistant maintainers.\n\nThanks @MarvinSchenkel! This makes the Qobuz parser store album and track sample rates as integers, the same way its stream details already do. Before this, 44.1 kHz songs ended up as `44100.0` in migrated playlist files, and those provider lines were rejected. The fix is right and the new tests cover it. It doesn't help data that already exists, though.\n\n**Requested changes**\n\n1. [PROBLEM] Existing data isn't recovered. `_parse_extprov_line` (`music_assistant/helpers/playlist",
+       "comment": null
+      }
+     }
+    ]
    },
    "regression": false,
    "domains": [
@@ -661,7 +689,7 @@
     "11-23 09:15: discuss 6827 from you: Fable 5.2 session (main account) checks robertlagrant's / pfrenssen's backup-command proposal against the code and HA add-on backups, with two alternatives and a draft reply. Design ask cleared while it runs."
    ],
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-10-25T13:20:55Z",
@@ -750,7 +778,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T10:25:01Z",
@@ -852,7 +880,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:13:44Z",
@@ -954,7 +982,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-11-19T09:09:43Z",
@@ -1055,7 +1083,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-11-23T08:10:33Z",
@@ -1083,7 +1111,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 113,
+     "idle_days": 114,
      "channel": null,
      "version": null
     },
@@ -1148,7 +1176,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "Jadanja",
      "at": "2026-11-18T14:13:56Z",
@@ -1268,7 +1296,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T13:42:30Z",
@@ -1372,7 +1400,7 @@
    "prs": [],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:31:34Z",
@@ -1476,7 +1504,7 @@
    "prs": [],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-12-09T10:09:06Z",
@@ -1577,7 +1605,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T01:46:33Z",
@@ -1678,7 +1706,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "jubeee1",
      "at": "2026-12-08T15:49:30Z",
@@ -1771,7 +1799,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T10:57:53Z",
@@ -1865,7 +1893,7 @@
    "prs": [],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-12-08T09:03:50Z",
@@ -1976,7 +2004,7 @@
    "fix_owner": "ours",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T02:22:43Z",
@@ -2056,7 +2084,7 @@
    "prs": [],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:17:50Z",
@@ -2176,7 +2204,7 @@
    "diff": "Sketch only, not applied or tested. Against origin/dev music_assistant/providers/squeezelite/player.py.\naioslimproto keeps client.current_media on the flushed stream until STMs, so report the media\njust sent to play_media until the client's current stream is that URL.\n\n--- a/music_assistant/providers/squeezelite/player.py\n+++ b/music_assistant/providers/squeezelite/player.py\n@@ play_media\n         stream_url = await self.provider.mass.streams.resolve_stream_url(self.protocol_id, media)\n+        # the client keeps reporting the flushed stream until the new one starts (STMs)\n+        self._loading = (stream_url, media)\n         await self._handle_play_url_for_slimplayer(\n@@ update_attributes\n-        if self.client.current_media and (metadata := self.client.current_media.metadata):\n+        client_media = self.client.current_media\n+        if self._loading and client_media and client_media.url == self._loading[0]:\n+            self._loading = None\n+        if self._loading and self.client.state != PlayerState.STOPPED:\n+            self._attr_current_media = self._loading[1]\n+        elif client_media and (metadata := client_media.metadata):\n             self._attr_current_media = PlayerMedia(\n(+ `self._loading: tuple[str, PlayerMedia] | None = None` in __init__, cleared on stop)\n\nAlternative (generic, larger): carry the stream session in PlayerMedia/slim metadata and skip a\nreported queue_item_id of a superseded session in PlaybackTrackerMixin._parse_player_current_item_id\n(controllers/player_queues/playback_tracker.py:509-519 on dev), like the stream-URL branch at :541-543.\n",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T11:20:30Z",
@@ -2287,7 +2315,7 @@
    "reply": "",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-12-01T08:27:57Z",
@@ -2411,7 +2439,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T10:47:16Z",
@@ -2507,7 +2535,7 @@
    "prs": [],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T10:25:02Z",
@@ -2602,7 +2630,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T11:21:23Z",
@@ -2699,7 +2727,7 @@
    "prs": [],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-11-30T13:43:48Z",
@@ -2790,7 +2818,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T17:31:42Z",
@@ -2888,7 +2916,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:39:20Z",
@@ -2975,7 +3003,7 @@
    "prs": [],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-12-03T09:06:07Z",
@@ -3092,7 +3120,7 @@
    "fix_owner": "ours",
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T18:48:27Z",
@@ -3174,7 +3202,7 @@
    "prs": [],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "inventor7777",
      "at": "2026-12-04T01:15:02Z",
@@ -3271,7 +3299,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:11:29Z",
@@ -3371,7 +3399,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:30:32Z",
@@ -3480,7 +3508,7 @@
    "prs": [],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:45:00Z",
@@ -3566,7 +3594,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "dai80027",
      "at": "2026-12-03T15:16:40Z",
@@ -3655,7 +3683,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "jacksaturn",
      "at": "2026-12-04T15:42:15Z",
@@ -3768,7 +3796,7 @@
    },
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "dkarios",
      "at": "2026-12-09T14:24:48Z",
@@ -3861,7 +3889,7 @@
    },
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T16:10:25Z",
@@ -3963,7 +3991,7 @@
    },
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T10:57:50Z",
@@ -4066,7 +4094,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "dentedbread",
      "at": "2026-12-08T12:12:39Z",
@@ -4096,7 +4124,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 2,
+     "idle_days": 3,
      "channel": "dev",
      "version": "2.11.0.dev2026120603"
     },
@@ -4157,7 +4185,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T18:03:35Z",
@@ -4267,7 +4295,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-07T03:29:49Z",
@@ -4373,7 +4401,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "ferrypuntfm",
      "at": "2026-12-06T20:15:28Z",
@@ -4457,7 +4485,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "OzGav",
      "at": "2026-12-06T00:57:13Z",
@@ -4522,7 +4550,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "shsorbom",
      "at": "2026-12-07T07:08:55Z",
@@ -4603,7 +4631,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T02:33:55Z",
@@ -4625,7 +4653,7 @@
     ],
     "impact": {
      "affected": 1,
-     "idle_days": 5,
+     "idle_days": 6,
      "channel": "stable",
      "version": "2.10.15"
     },
@@ -4681,7 +4709,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T16:10:59Z",
@@ -4778,7 +4806,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "leiri",
      "at": "2026-12-05T00:24:52Z",
@@ -4872,7 +4900,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-05T01:13:09Z",
@@ -4958,7 +4986,7 @@
    },
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "Nikklau",
      "at": "2026-12-08T17:27:23Z",
@@ -5039,7 +5067,7 @@
     "pr_draft": false
    },
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-06T18:03:36Z",
@@ -5136,7 +5164,7 @@
    },
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "jgruber",
      "at": "2026-12-08T16:59:56Z",
@@ -5264,7 +5292,7 @@
    ],
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "jmbrenot",
      "at": "2026-12-08T15:38:16Z",
@@ -5396,7 +5424,7 @@
    ],
    "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-12-09T08:06:35Z",
@@ -5527,7 +5555,7 @@
    "fix_owner": "ours",
    "effort": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "CabiRob",
      "at": "2026-12-09T15:28:35Z",
@@ -5657,7 +5685,7 @@
    "fix_owner": "ours",
    "effort": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "Saroumane",
      "at": "2026-12-08T20:16:59Z",
@@ -5755,7 +5783,7 @@
    "fix_owner": "contributor",
    "effort": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "PeterPablo",
      "at": "2026-12-11T07:24:01Z",
@@ -5856,7 +5884,7 @@
    "fix_owner": "ours",
    "waiting_on": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "Spectzzo",
      "at": "2026-12-09T13:27:23Z",
@@ -5975,7 +6003,7 @@
    "fix_owner": "ours",
    "bookkeeping": [],
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-12-09T15:21:56Z",
@@ -6084,7 +6112,7 @@
    "fix_owner": "ours",
    "effort": 10,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "Steakman78",
      "at": "2026-12-10T19:17:55Z",
@@ -6220,7 +6248,7 @@
    "fix_size": "S",
    "fix_owner": "ours",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "BigBobbas",
      "at": "2026-12-10T15:56:57Z",
@@ -6341,7 +6369,7 @@
    "fix_owner": "ours",
    "effort": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "rrooggiieerr",
      "at": "2026-12-10T15:25:33Z",
@@ -6440,7 +6468,7 @@
    "fix_owner": "ours",
    "effort": 15,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "amodig",
      "at": "2026-12-10T16:06:34Z",
@@ -6510,7 +6538,7 @@
    "confidence": "certain",
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "tislar",
      "at": "2026-12-10T19:14:36Z",
@@ -6612,7 +6640,7 @@
    "confidence": "likely",
    "repro": "code",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "marcelveldt",
      "at": "2026-12-10T23:52:32Z",
@@ -6729,7 +6757,7 @@
    "confidence": "likely",
    "milestone": null,
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
      "login": "MarvinSchenkel",
      "at": "2026-12-11T08:59:38Z",
@@ -6758,14 +6786,14 @@
    "repo": "music-assistant/support",
    "discussion": false,
    "title": "Yandex Music audiobooks: in-chapter seek/resume gets HTTP 416 and silently jumps to the next chapter",
-   "col": "dev",
+   "col": "merged",
    "area": "server / providers/yandex_music/streaming.py (_calculate_seek_offset, get_audio_stream), provider.py (_stream_audiobook_chapters)",
    "since": "2026-12-11 09:31",
-   "last": "akrupnov 2026-12-11 07:38",
+   "last": "trudenboy 2026-12-11 12:16",
    "gh": {
-    "login": "akrupnov",
-    "team": false,
-    "at": "2026-12-11T07:38:16Z",
+    "login": "trudenboy",
+    "team": true,
+    "at": "2026-12-11T12:16:34Z",
     "pr_open": false,
     "pr_draft": false
    },
@@ -6788,7 +6816,13 @@
      "src": "model"
     }
    ],
-   "badges": [],
+   "badges": [
+    [
+     "muted",
+     "booked 12-11: Fix to be Confirmed, milestone 2.11.0",
+     "booked"
+    ]
+   ],
    "reply": "",
    "prs": [
     {
@@ -6797,12 +6831,12 @@
     },
     {
      "url": "https://github.com/music-assistant/server/pull/8897",
-     "label": "server#8897 (trudenboy, draft, opened 12-11 09:27 UTC: Yandex Music provider v3.8.30 with the audiobook seek fix)"
+     "label": "server#8897 (trudenboy, merged 12-11 12:06 UTC as 753220ae08, on dev, not in 2.11.0rc6; Yandex Music provider v3.8.31 with the audiobook seek fix)"
     }
    ],
    "fix": "",
    "checked": "Triage, code read on origin/dev 18f9972201, nothing run: _calculate_seek_offset (streaming.py:857) is on dev, and the provider got no fix since 2.10.16 (only the yandex-music 3.2.3 bump, server#8759). Bot-MArley confirmed the path from code on the issue (offset from the reported bitrate without a clamp, 416 becomes MediaNotFoundError, the chapter loop goes on to the next chapter) and pinged the codeowner @trudenboy. Not checked by me beyond that the function exists: the 416 handling and the chapter loop. | 12-11 09:35 issue session (35 min, code: a stub CDN that answers 416 past EOF, driving the real chapter loop and get_audio_stream on dev 18f9972201): the seek 2147 s into a chapter ends on the next chapter with the reporter's log line; with the diff of trudenboy/ma-provider-yandex-music#390 applied it starts at the right byte and the 550 existing Yandex tests pass (the session's count, not rerun by me). I read the dev code (streaming.py: only 401/403/410 are retried, offset from the reported bitrate) and the upstream PR: it probes the real file size, maps the seek proportionally, handles 416 and retries the same chapter. It merged into the provider repo's dev at 08:33 UTC, after the session looked. No server PR exists yet; the fix reaches server with trudenboy's next 'Update Yandex Music provider' sync PR. Not run on a real Yandex account by anyone here.",
-   "plan": "Wait for trudenboy's server#8897 (provider 3.8.30) to merge, then book the issue. The session's repro test is at /private/tmp/claude-501/-Users-marvin-git-music-assistant/a8982016-66ea-4a34-946a-16b1d3a1a541/scratchpad/test_repro_7422.py if that PR needs a regression test.",
+   "plan": "Fix merged with server#8897, booked. Waits for the reporter to confirm on a build that has it (on dev, not in 2.11.0rc6). The session's repro test is at /private/tmp/claude-501/-Users-marvin-git-music-assistant/a8982016-66ea-4a34-946a-16b1d3a1a541/scratchpad/test_repro_7422.py.",
    "diff": "",
    "fix_thread": {
     "id": "thread:delegated-task:command%3Amcp%3A5f92f6e8-7cdf-4f48-8338-66b2c88b3e62%3Adelegate-task%3A18d3ea4b-3bc2-49d9-bb2d-9d48aa31b2d3",
@@ -6815,25 +6849,25 @@
    "notes": [
     "12-11 09:31 run: new issue with a log, diagnostics and a code reading that Bot-MArley confirmed from code. The provider is trudenboy's, and the bot asked him on the issue. Issue session started; it checks for a PR of his before it writes anything.",
     "12-11 09:35: issue session reported FIXED_BY_OPEN_PR (certain, code): reproduced against a stub CDN on dev, fixed by trudenboy's upstream PR 390, which merged at 08:33 UTC. Evidence checked. The card moves to 'Already fixed on dev' and waits on his sync PR to server; no draft and no ask.",
-    "12-11 10:30 run: trudenboy opened draft server#8897 at 09:27 UTC, the sync PR for provider v3.8.30 that carries the seek fix. Linked as the fix; the card stays with him until it merges. No bookkeeping yet: the upstream merge is not a merge into server."
+    "12-11 10:30 run: trudenboy opened draft server#8897 at 09:27 UTC, the sync PR for provider v3.8.30 that carries the seek fix. Linked as the fix; the card stays with him until it merges. No bookkeeping yet: the upstream merge is not a merge into server.",
+    "12-11 13:35 run: trudenboy's server#8897 merged at 12:06 UTC and he said so on the issue. I checked that the 416 handling is in streaming.py on origin/dev. Booked: label Fix to be Confirmed, milestone 2.11.0 (a provider version bump, no easy backport). The card moves to Fix merged, no draft and no ask."
    ],
    "repro": "code",
    "fix_size": "M",
    "fix_owner": "other",
    "verdict": "FIXED_BY_OPEN_PR",
    "confidence": "certain",
-   "waiting_on": "team",
-   "milestone": null,
+   "milestone": "2.11.0",
    "sync": {
-    "at": "2026-12-11T11:30:15Z",
+    "at": "2026-12-11T12:30:12Z",
     "last_human": {
-     "login": "akrupnov",
-     "at": "2026-12-11T07:38:16Z",
-     "team": false,
-     "url": "https://github.com/music-assistant/support/issues/7422"
+     "login": "trudenboy",
+     "at": "2026-12-11T12:16:34Z",
+     "team": true,
+     "url": "https://github.com/music-assistant/support/issues/7422#issuecomment-7620139036"
     },
     "reporter_new": false,
-    "team_new": false,
+    "team_new": true,
     "closed": false,
     "pr": [
      {
@@ -6847,9 +6881,9 @@
      {
       "repo": "music-assistant/server",
       "n": 8897,
-      "state": "OPEN",
+      "state": "MERGED",
       "draft": false,
-      "merged_at": null,
+      "merged_at": "2026-12-11T12:06:52Z",
       "own": false
      }
     ],
@@ -6881,8 +6915,8 @@
     "login": "Cloudworks99",
     "team": false,
     "at": "2026-12-11T11:07:44Z",
-    "pr_open": false,
-    "pr_draft": false
+    "pr_open": true,
+    "pr_draft": true
    },
    "summary": "Cloudworks99, 2.10.16 Docker: some songs in an Apple Music playlist are skipped and their info page won't open. Log: 'Skipping unplayable item Supertramp - Fool's Overture: track://i.QvzkW9pS7GMraZo not found on provider apple_music'. The skipped entry is a library id on the album '(Remastered)'; a search finds a playable catalog copy (1880517675) on '(Remastered 2026)'. The Apple Music app plays the playlist entry and treats the two as the same song. He already tried the Content Restrictions fix from support#7290. Diagnostics attached.",
    "action": "",
@@ -6918,7 +6952,7 @@
    "prs": [
     {
      "url": "https://github.com/music-assistant/server/pull/8904",
-     "label": "server#8904 (ours, draft, CI finishing, Bot-MArley review requested, lab gate green)"
+     "label": "server#8904 (ours, draft, CI green, Bot-MArley: no requested changes on dbe9216f5d, lab gate green, 1 behind dev: follow-up session merges dev)"
     }
    ],
    "fix": "The Widevine license request of a song sends isLibrary from the item id: true for a library id, false for a catalog id as before. Apple refuses a library song whose catalog release was withdrawn (status -1002) unless isLibrary is true. +9 -2 in providers/apple_music/streaming.py plus one parametrized test.",
@@ -6926,16 +6960,17 @@
    "plan": "Open for you at merge time: a purchase without any catalog id (the server#7202 path) now also gets isLibrary true, and nobody tested that, since the test account has no such purchase. Options: (1) merge as is, recommended by the session: Apple's web player sends isLibrary for library items and every library kind it could test licenses with true; (2) ask anthonws, the server#7202 author with 13 such purchases, to play one on this branch first; (3) keep false and retry with true only after a -1002 refusal, safe for every case at the cost of a fallback and one more license call. The info page failure is already fixed in 2.11 by server#7203; 2.10.x keeps both failures.",
    "diff": "",
    "fix_thread": {
-    "id": "thread:delegated-task:command%3Amcp%3A303a6e71-d075-444b-90ba-4a3fa9f6a905%3Adelegate-task%3A696a1b0d-d322-4165-adfd-f929886cb06c",
-    "task": "node:delegated-task:command%3Amcp%3A303a6e71-d075-444b-90ba-4a3fa9f6a905%3Adelegate-task%3A696a1b0d-d322-4165-adfd-f929886cb06c",
-    "title": "Issue: Apple Music library-only track in a playlist is skipped as not found (support#7426)",
-    "kind": "issue",
-    "at": "2026-12-11 12:31",
-    "done": true
+    "id": "thread:delegated-task:command%3Amcp%3A59730233-e998-442e-886e-d20b7947fe65%3Adelegate-task%3A8789911d-244f-459c-adc4-5700d639414c",
+    "task": "node:delegated-task:command%3Amcp%3A59730233-e998-442e-886e-d20b7947fe65%3Adelegate-task%3A8789911d-244f-459c-adc4-5700d639414c",
+    "title": "Follow-up: music-assistant/server#8904",
+    "kind": "followup",
+    "at": "2026-12-11 13:35",
+    "done": false
    },
    "notes": [
     "12-11 12:31 run: new issue with a log line, ids and diagnostics. Issue session started; the column stays 'Not enough info' until it reports.",
-    "12-11 12:52: issue session reported PR_OPENED (likely, code): draft server#8904, head dbe9216f5d, lab gate green. Diff reviewed against the report: it fixes the reported case, the test fails without the fix, 9 lines outside tests, no stored data. You are assigned on the issue. CI is still finishing and the bot has not reviewed yet, so no merge row."
+    "12-11 12:52: issue session reported PR_OPENED (likely, code): draft server#8904, head dbe9216f5d, lab gate green. Diff reviewed against the report: it fixes the reported case, the test fails without the fix, 9 lines outside tests, no stored data. You are assigned on the issue. CI is still finishing and the bot has not reviewed yet, so no merge row.",
+    "12-11 13:35 run: CI green, no thread, Bot-MArley reviewed head dbe9216f5d with no requested changes and no hold. The branch is 1 commit behind dev (753220ae08, the Yandex provider bump), so by the spec no merge row yet: a follow-up session merges origin/dev, reruns the lab gate and asks the bot for a recheck."
    ],
    "verdict": "PR_OPENED",
    "confidence": "likely",
@@ -6951,6 +6986,62 @@
      "run": "20261211-114900-c266",
      "head": "dbe9216f5dad8b462b59838a58e40c1ff13a0116"
     }
+   },
+   "milestone": null,
+   "sync": {
+    "at": "2026-12-11T12:30:12Z",
+    "last_human": {
+     "login": "Cloudworks99",
+     "at": "2026-12-11T11:07:44Z",
+     "team": false,
+     "url": "https://github.com/music-assistant/support/issues/7426"
+    },
+    "reporter_new": false,
+    "team_new": false,
+    "closed": false,
+    "pr": [
+     {
+      "repo": "music-assistant/server",
+      "n": 8904,
+      "state": "OPEN",
+      "draft": true,
+      "merged_at": null,
+      "own": true
+     }
+    ],
+    "test_ask": null,
+    "after_test_ask_reporter": false,
+    "labels": [
+     "apple_music",
+     "waiting-for-user"
+    ],
+    "impact": {
+     "affected": 1,
+     "idle_days": 0,
+     "channel": "stable",
+     "version": "2.10.16"
+    },
+    "checklist": null,
+    "own_prs": [
+     {
+      "repo": "music-assistant/server",
+      "n": 8904,
+      "url": "https://github.com/music-assistant/server/pull/8904",
+      "head": "dbe9216f5dad8b462b59838a58e40c1ff13a0116",
+      "draft": true,
+      "pushed_at": "2026-12-11T11:48:08Z",
+      "ci": "green",
+      "threads": 0,
+      "merge_state": "BLOCKED",
+      "marley": {
+       "state": "COMMENTED",
+       "approved_head": false,
+       "findings": false,
+       "body": "> [!NOTE]\n> This comment was written by Claude and posted by Bot-MArley on behalf of the Music Assistant maintainers.\n\nThanks @MarvinSchenkel! This sends `isLibrary` in the Widevine license request for a song based on its item id: true for library ids and false for catalog ids, as before. Library songs whose catalog version Apple replaced now get a license and play instead of failing with -1002. The change is small and contained to the Apple Music provider. It reuses the existing `is_library_id` check, and a parametrized test covers both cases.\n\n**Requested changes**\n\nNone. This looks good, an",
+       "comment": null
+      }
+     }
+    ]
    }
   },
   {
@@ -7007,7 +7098,34 @@
    "fix_owner": "ours",
    "verdict": "NEEDS_DECISION",
    "confidence": "certain",
-   "effort": 10
+   "effort": 10,
+   "milestone": null,
+   "sync": {
+    "at": "2026-12-11T12:30:12Z",
+    "last_human": {
+     "login": "xfxcm",
+     "at": "2026-12-11T10:52:00Z",
+     "team": false,
+     "url": "https://github.com/music-assistant/support/issues/7425"
+    },
+    "reporter_new": false,
+    "team_new": false,
+    "closed": false,
+    "pr": [],
+    "test_ask": null,
+    "after_test_ask_reporter": false,
+    "labels": [
+     "triage"
+    ],
+    "impact": {
+     "affected": 1,
+     "idle_days": 0,
+     "channel": "stable",
+     "version": "2.10.16"
+    },
+    "checklist": null,
+    "own_prs": []
+   }
   }
  ],
  "design": [
@@ -7713,12 +7831,24 @@
     "no, back to backport badges"
    ],
    "at": "2026-12-11T06:35:41Z"
+  },
+  {
+   "id": "8905-heal-scope",
+   "about": "support#6776",
+   "text": "Bot-MArley wants server#8905 (the Qobuz sample rate fix) to also make the core playlist parser read the '44100.0' lines already on disk (int(float(...)) in _parse_extprov_line): add that to this PR, or keep the PR provider-only?",
+   "options": [
+    "add it in this PR",
+    "provider-only now, core PR after 2.11.0",
+    "provider-only, no heal"
+   ],
+   "at": "2026-12-11T12:35:41Z"
   }
  ],
  "waiting_shown": {
   "date": "2026-12-11",
   "ids": [
    "home-assistant/core#193285",
+   "q:8905-heal-scope",
    "q:fix-confirmation-rule",
    "q:merge-row-behind-dev",
    "q:no-second-comment-rule",
