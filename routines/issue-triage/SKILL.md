@@ -247,7 +247,7 @@ follow-up session reports back differently, see "Review and merge path", step 2.
 |---|---|---|
 | `ALREADY_FIXED` | `dev` | the release that has it: `git merge-base --is-ancestor <sha> <latest tag>` means that release, only on `origin/dev` means the next one |
 | `FIXED_BY_OPEN_PR`, `PR_REVIEWED` | `dev` | the PR linked as `fixes`, `waiting_on` `team`, the review in `checked` |
-| `PR_OPENED` | `pr` | the PR in `prs` and linked as `fixes`, `branch` with the worktree, `pr_gate.lab` from the report, its questions in `plan`; then "Review and merge path" |
+| `PR_OPENED` | `pr` | the PR in `prs` and linked as `fixes`, `branch` with the worktree, `pr_gate.lab` from the report, its questions in `plan`, a `parked` line in `pr_gate.parked`; then "Review and merge path" |
 | `NEEDS_DECISION` | `cantfix` | `ask` `input` or `design`, with the session's question and options in `action`; no entry in `questions`, the card is the row |
 | `NEEDS_REPORTER_INFO` | `info` | the proposed reply as draft with `ask` `reply-info`; "Autonomous info asks" applies |
 | `NEEDS_HARDWARE_TEST` | unchanged | `repro_try` `needs: <tag>`, the rungs tried in `checked`, the device steps in `plan`, and `ask` `input`: test it yourself, ask the reporter, or park |
@@ -256,6 +256,11 @@ follow-up session reports back differently, see "Review and merge path", step 2.
 | `FTBC_CONFIRMED` | `merged` | `["ok", "Tested <MM-DD>", "tested"]`, no ask |
 | `FTBC_STILL_BROKEN` | `cantfix` | the `still broken` badge and `ask` `input` with what the session found |
 
+- A verdict never puts a second ask in a row on Marvin's list. While an ask of ours to the reporter is
+  unanswered (a question or a test ask from Marvin or a teammate, with no reporter comment after it),
+  `NEEDS_REPORTER_INFO` and `CANNOT_REPRODUCE` set no draft and no `ask`. The session's finding goes
+  into `checked` and the card stays in its lane until the reporter answers. The answer of a `NOT_A_BUG`
+  or `FEATURE_REQUEST` verdict is still drafted, since it tells the reporter something new.
 - On `PR_OPENED` for a Music Assistant issue, assign Marvin, since from here on the issue is ours:
   `gh issue edit <n> -R <repo> --add-assignee MarvinSchenkel`. No other verdict assigns anyone.
 - A session that failed, was cancelled, names no verdict, or reports a lab or bench outage: set
@@ -279,7 +284,8 @@ When you need a streaming provider or music from the NAS, copy the data dir from
 into your worktree. It has configured music sources for YT Music, Apple Music, Spotify and Tidal.
 
 Stop early, without a session, when:
-- An issue does not have enough info to triage or reproduce. The outcome is a draft reply to the user.
+- An issue does not have enough info to triage or reproduce. The outcome is a draft reply to the user,
+  unless an ask of ours is still unanswered: then the card waits for the reporter, as above.
 - An issue is a user or configuration error with no code error. The outcome is a draft reply to the user.
 
 ## Review and merge path
@@ -308,7 +314,8 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
    yourself, the bot is not always right; fix what is real, answer the rest briefly in its thread and
    resolve the thread; merge `origin/dev`, never rebase or force-push; rerun the lab gate when code
    changed; comment `@Bot-MArley recheck` after the push; report the new head, what changed and the lab
-   result. A finding that needs a core change in a provider PR is a scope question for Marvin, not a fix.
+   result. A finding that needs a core change in a provider PR is a scope question for Marvin, not a fix:
+   the session only reports it, and you park the PR on that question, see "Parked PRs".
    When it reports back, set `done` on the card's `fix_thread`, keep the card's verdict and its report
    file as they are, add one line to `notes`, and start again at step 1 on the new head. A follow-up
    that failed or reports no new head gets one more try; after that, `ask` `input` with what blocks.
@@ -322,14 +329,22 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
    - A maintainer hold stays as it is and goes into the merge row.
 4. Merge row. Set `ask` `merge` with `effort` 5 when all of these hold on the head you reviewed: CI
    green, no open thread, Bot-MArley has answered on that head and its answer has no findings, the lab
-   gate is green or skipped (`dev-red` and `unreachable` do not block, but say so), and the branch has
-   no conflict and is not behind dev. The bot has answered when `marley.state` is set (a review on the
+   gate is green or skipped (`dev-red` and `unreachable` do not block, but say so), the branch has
+   no conflict and is not behind dev, the PR is not parked, and no test ask for it waits on the
+   reporter. The bot has answered when `marley.state` is set (a review on the
    head) or `marley.comment` holds its reply to the last `review` or `recheck` request. No answer yet
    means no merge row, however long it takes: a PR the bot has not looked at never reaches Marvin. After
    three hours without an answer, comment `@Bot-MArley review` once more and say so in the chat summary. `action` says in one sentence what the fix does, then the facts, then what the session left for Marvin
    to decide (a changed existing test always, with the test's name), then the command:
    `merge <n>`, plus `merge <n> admin` with the bot's reason when it holds. The PR stays a draft: marking
    it ready and asking the bot to approve are part of Marvin's merge.
+   A fix that is only likely for the reporter is a server PR whose session has `confidence` below
+   `certain`, or says it could not run the reporter's setup or data. Draft the test ask from "Issue
+   bookkeeping" as the card's `reply` together with the merge row, never before it, and give both
+   commands in `action`: `reply <n>` posts the test ask, `merge <n>` merges without waiting for the
+   test. Skip the draft when someone already asked the reporter to test a build that has this fix.
+   After `reply <n>`, clear the `merge` ask. The row comes back with `tested` when the reporter
+   confirms, and `merge <n>` works in between.
 5. After `merge <n>` the card carries `merge_requested`. Each run:
    - the head moved: clear `merge_requested` and start again at step 1;
    - `approved_head` with green CI and no open thread:
@@ -346,7 +361,29 @@ Every run, work through `own_prs` in the sync report. sync gives the facts; you 
    models bump on dev (`waiting_on` `team`); then a follow-up session merges `origin/dev` into it and it
    enters the gate at step 1.
 7. After the merge, sync reports it in `prs_merged_since`: do the bookkeeping below, remove the PR's
-   worktree and local branch, and clear `pr_gate` and `merge_requested`.
+   worktree and local branch, clear `pr_gate` and `merge_requested`, and remove a question that `holds`
+   the PR. A held PR that was closed without a merge loses its question the same way.
+
+Parked PRs. A PR is parked when the change is small and clear but where or when it lands is Marvin's
+call: a core change while a release candidate is out or inside a provider fix, or a PR in a library the
+server pins. An issue session reports it with a `parked` line, a follow-up session with a scope question
+(step 2). Keep the reason in `pr_gate.parked` and put the question in `questions` with `holds` set to the
+PR, so it shows next to the merge rows on the attention page. A PR has one such question: a rerun on the
+card updates it.
+
+A parked server, frontend or models PR goes through steps 1 to 3 as usual, so it is clean when he
+answers. Two things get no follow-up session while it is parked: the finding the question is about, and
+a branch that is behind dev without a conflict. On his answer:
+- land it now: clear `parked` and go on to step 4;
+- land it later: remove the question and keep `parked` as `until <release>`. Once that release is
+  tagged, clear `parked` and go on from step 2;
+- another option: clear `parked` and start a follow-up session with his choice, or close the PR when he
+  drops the fix.
+
+A parked library PR gets step 1 only: no lab gate, no follow-up session and no merge row. Its question
+asks whether the fix goes to that library's maintainer. On his go, remove the question and keep `parked`
+as `with <maintainer>`. He marks the PR ready himself, the maintainer merges and releases, and the pin
+bump is its own fix after that.
 
 ## Issue bookkeeping
 
@@ -546,6 +583,10 @@ End the turn with a chat summary, and keep it to these parts so this thread stay
      `retry <n>`, `discuss <n>`
    - Questions: `answer <qid> <option>`; a `<qid>` is a slug and never a number, `answer <number>`
      stays the review replies of that PR
+
+   A question that holds a PR, or that is older than a day, leads the block, above the merge rows. Say
+   how long it has waited and which PR it holds. On a run that does not show the block, a question
+   that holds a PR still gets one line: the `<qid>`, the PR and the days it has waited.
    The same items are on the attention page, and an answer in either place settles both.
 5. The attention build's output as it printed it: the `+` lines, if any, and the `attention:` line.
 
@@ -606,13 +647,14 @@ that repo.
   its head is still `pr_gate.reviewed_head`, CI is green, no thread is open and the bot's answer on that
   head still has no findings; if not, say what moved and do nothing. A frontend PR is marked ready and squash-merged as admin right away, since the bot
   gives no approval there. Otherwise `gh pr ready <pr> -R <repo>`, comment `@Bot-MArley approve` on it, set
-  `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}` and clear the `merge` ask. The
+  `merge_requested` `{"mode": "marley", "head": <sha>, "at": <UTC ISO>}` and clear the `merge` ask. A
+  test ask that is still drafted in `reply` goes with it: he chose not to wait for the test. The
   merge itself follows in "Review and merge path", step 5. On a card whose `merge` ask has no open PR of
   ours (a merged library PR that waits for its release and pin), say what it waits for and do nothing.
 - `merge <n> admin`: the same checks, then post one comment on the PR with the evidence (the lab gate
   run, the bench run or the reporter's confirmation, and why the bot's hold does not apply), mark it
   ready and merge with `gh pr merge <pr> -R <repo> --squash --admin --match-head-commit <sha>`.
-  Clear the `merge` ask; the bookkeeping follows when sync reports the merge.
+  Clear the `merge` ask and a drafted test ask; the bookkeeping follows when sync reports the merge.
 - `clear <n> [reason]`, `block <n> [reason]` on a `catalog-hold` card and `change <n> [what]` on a
   `catalog-report` card: prepare the listing change in a worktree of
   `~/git/music-assistant/community-catalog` (clone it once) on a branch off `origin/main`, with the
@@ -645,7 +687,9 @@ Questions: never open a question dialog in this thread and never end a turn on a
 A pending dialog holds every later run and every session result. Put the question in the state file's
 top-level `questions` list as `{"id": "<short slug>", "about": "<attention id of the item, or null>", "text": "<one
 sentence>", "options": ["2 to 4 short options, recommended first"], "at": "<UTC ISO>"}` and list it under
-"Waiting on you" in the chat summary. On `answer <qid> <answer>` from Marvin here, or a forwarded
+"Waiting on you" in the chat summary. A question whose answer an open PR of ours waits for also carries
+`"holds": "<owner>/<repo>#<n>"` with that PR, which moves its row to Land on the attention page.
+On `answer <qid> <answer>` from Marvin here, or a forwarded
 `answered <qid>: <answer>`, act on the answer,
 remove that question and run the attention build with `--source issue-triage --handled`.
 
@@ -695,7 +739,7 @@ board embedded, so earlier run notes still match.
       "bookkeeping": [{ "id": "6836-milestone", "text": "", "labels": ["Fix to be Confirmed"], "milestone": "2.10.8" }],
       "review_replies": [{ "repo": "music-assistant/server", "pr": 7131, "comment_id": 0, "thread_id": "PRRT_...", "body": "" }],
       "fix_thread": { "id": "<threadId>", "task": "<taskId>", "title": "Issue: ...", "kind": "issue | followup | fix | repro | discuss", "at": "2026-10-21 09:15", "done": false },
-      "pr_gate": { "pr": "music-assistant/server#7131", "reviewed_head": "<sha>", "lab": { "result": "green | red | skipped | dev-red | unreachable", "run": "<run id>", "head": "<sha>" } },
+      "pr_gate": { "pr": "music-assistant/server#7131", "reviewed_head": "<sha>", "parked": "<why it gets no merge row: the reason, until <release> or with <maintainer>>", "lab": { "result": "green | red | skipped | dev-red | unreachable", "run": "<run id>", "head": "<sha>" } },
       "merge_requested": { "mode": "marley", "head": "<sha>", "at": "<UTC ISO>" },
       "waiting_on": "team",
       "milestone": "2.10.8",

@@ -21,7 +21,8 @@ BOARD_URL = "http://127.0.0.1:8765/issue-triage.html"
 LOCAL = ZoneInfo("Europe/Amsterdam")
 SESSION_KINDS = {"issue": "session running", "repro": "session running", "fix": "session running",
                  "followup": "follow-up running"}
-STAGES = ("session running", "follow-up running", "merging", "waits on your merge", "held: test ask", "CI", "bot review")
+STAGES = ("session running", "follow-up running", "merging", "waits on your merge", "held: test ask", "parked",
+          "CI", "bot review")
 COL_COLOR = {
     "info": "--info",
     "user": "--muted-foreground",
@@ -373,6 +374,8 @@ def stage(c: dict) -> tuple[str, datetime | None] | None:
     if c.get("merge_requested"):
         return "merging", _time(c["merge_requested"].get("at"))
     own = (c.get("sync") or {}).get("own_prs") or []
+    if (c.get("pr_gate") or {}).get("parked") and (own or _own_pr_open(c)):
+        return "parked", None
     # A merge ask without a PR of ours waits on a release or a pin bump, which is no session.
     if c.get("ask") == "merge" and (own or _own_pr_open(c)):
         return "waits on your merge", None

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -143,3 +144,13 @@ def test_attach_own_prs_fills_cards_and_the_report_from_one_batch(monkeypatch: p
     assert [e["n"] for e in cards[0]["sync"]["own_prs"]] == [5] and cards[1]["sync"]["own_prs"] == []
     assert errors == [f"{REPO}#7: own PR not readable, no own_prs entry"]
     assert [(e["n"], e["repo"], e["pr"], e["ci"]) for e in report] == [(1, "music-assistant/support", f"{REPO}#5", "green")]
+
+
+def test_board_post_of_merge_row_test_ask_clears_the_merge_row(tmp_path: Path) -> None:
+    log = tmp_path / "actions.jsonl"
+    log.write_text('{"at": "2026-11-10T10:00:00Z", "action": "post", "repo": "' + REPO + '", "n": 1}\n')
+    card = {"n": 1, "repo": REPO, "ask": "merge", "reply": "Could you test the beta?", "action": "Merge #5"}
+    state = {"actions_applied_at": "2026-11-09T00:00:00Z", "cards": [card]}
+    sync.fold_board_posts(state, str(log))
+    assert "ask" not in card and card["reply"] == "" and card["action"] == ""
+    assert ["info", "Waiting for user", "waiting"] in card["badges"]

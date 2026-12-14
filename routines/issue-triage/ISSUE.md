@@ -90,10 +90,24 @@ code plus the reporter's logs, and whose fix is clear, small and isolated. Then:
 - Comment `@Bot-MArley review` on the draft, run the lab gate on the PR as `gogogo` describes, put its
   result in the PR description, then finish. Do not wait for the bot's review.
 
-Stop and report `NEEDS_DECISION` instead of fixing when the fix changes stored data (config keys,
-database rows: that needs a migration decision), when it needs a design choice, a release of another
-package or a pin bump, or when it is not small and isolated. Give the question, two or three options and
-your recommendation first.
+Park the fix when the bug is confirmed, the change is small (one repo, about 30 changed lines outside
+tests) and you would recommend it, and the only open point is where or when it lands:
+
+- it has to be in core, or in a shared controller or model, while a release candidate is out or as part
+  of a provider fix, and no provider-only fix covers the reported case;
+- it belongs in a library of the music-assistant organisation that the server pins, such as airplay-cli
+  or aioslimproto, so it needs a release and a pin bump afterwards. Open the draft PR in that library,
+  from its default branch and with its own template. The lab gate does not apply there, and the release
+  and the pin bump are not yours.
+
+Open the draft PR as above and report `PR_OPENED` with a `parked` line that names the reason, and the
+question with its options under `question`. The coordinator holds the PR until Marvin answers.
+
+Stop and report `NEEDS_DECISION` without code when the fix changes stored data (config keys, database
+rows: that needs a migration decision), when it needs a design choice (several reasonable designs, new
+behaviour a user sees, a new setting), when it needs a change in a package outside the music-assistant
+organisation or nothing but a pin bump, or when it is not small and isolated. Give the question, two or
+three options and your recommendation first.
 
 Never write anything the Usage Policy in the repo's `CLAUDE.md` forbids.
 
@@ -140,6 +154,7 @@ rungs: <per rung of the ladder: tried and what it showed, or skipped and why>
 stack: <lab run ids and refs, local server, players, bench devices or browser>
 evidence: <PRs and commits (sha), code refs (path:line on origin/dev), log lines, test and A/B results>
 pr: <URL, head sha, worktree path, lab gate areas, result and run id, bench run id>
+parked: <PR_OPENED only, when the PR waits for Marvin's call on where or when it lands: the reason>
 fix_size: S | M | L
 needs: <NEEDS_HARDWARE_TEST only: the capability tag and the exact device steps>
 question: <NEEDS_DECISION, or what Marvin has to decide before a PR merges: 2 to 3 options, recommendation first>

@@ -189,8 +189,9 @@ def fold_board_posts(state: dict, path: str) -> list[dict]:
             continue
         card["reply"] = ""
         card["badges"] = [b for b in card.get("badges") or [] if _kind(b) not in ("needs attention", "auto held")]
-        # Only a reply ask is answered by the post; a design call or input stays with Marvin.
-        if str(card.get("ask") or "").startswith("reply-") or not card.get("ask"):
+        # A reply ask, or a merge row whose draft is the test ask, is answered by the post;
+        # a design call or input stays with Marvin.
+        if str(card.get("ask") or "").startswith("reply-") or card.get("ask") in (None, "", "merge"):
             card["action"] = ""
             card.pop("ask", None)
             if not any(_kind(b) == "waiting" for b in card["badges"]):

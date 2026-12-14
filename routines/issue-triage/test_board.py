@@ -35,6 +35,14 @@ def test_stage_first_match_wins() -> None:
     assert build.stage(_card(9, sync={}, ask="merge")) is None  # waits on a release, not on a PR of ours
 
 
+def test_parked_gate_with_our_pr_open_is_parked_unless_a_session_runs() -> None:
+    parked = _card(11, pr_gate={"parked": "core change during an RC"}, ask="merge")
+    running = parked | {"fix_thread": {"id": "t11", "kind": "issue", "at": "2026-12-07 12:30"}}
+    assert build.stage(parked) == ("parked", None)
+    assert build.stage(running)[0] == "session running"
+    assert "| parked |" in build.sessions_markdown([parked], NOW)
+
+
 def test_stage_reads_local_stamps_with_and_without_a_t() -> None:
     for at in ("2026-12-07 12:30", "2026-12-07T12:30"):
         running = _card(1, fix_thread={"id": "t1", "kind": "issue", "at": at})
