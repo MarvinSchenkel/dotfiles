@@ -399,16 +399,21 @@ def github_asks(cache: dict, carded: set[str]) -> list[Ask]:
 
 
 def question_asks(states: dict[str, dict], ids: dict[str, str]) -> list[Ask]:
-    """One Decide ask per question a routine left for Marvin in its `questions`, never merged into another row.
+    """One ask per question a routine left for Marvin in its `questions`, never merged into another row.
 
-    `ids` maps short ids to canonical ids, so the `about` item shows under See also.
+    `ids` maps short ids to canonical ids, so the `about` item and the held PR show under See also.
     """
-    return [
-        Ask(id=f"q:{source}:{q['id']}", kind="question", src=source, title=f"Answer {source}: {q['text']}",
-            url=f"{REPORTS}/{source}.html", action="question", effort=2, waiting_since=_time(q.get("at")),
-            links=[{"id": ids.get(q["about"], q["about"]), "rel": "related", "src": source}] if q.get("about") else [])
-        for source, state in states.items() for q in state.get("questions") or []
-    ]
+    asks: list[Ask] = []
+    for source, state in states.items():
+        for q in state.get("questions") or []:
+            holds = ids.get(q["holds"], q["holds"]) if q.get("holds") else None
+            related = [ids.get(q["about"], q["about"]) if q.get("about") else None, holds]
+            asks.append(Ask(
+                id=f"q:{source}:{q['id']}", kind="question", src=source, title=f"Answer {source}: {q['text']}",
+                url=f"{REPORTS}/{source}.html", action="question", effort=2, waiting_since=_time(q.get("at")),
+                holds=holds, links=[{"id": item, "rel": "related", "src": source} for item in dict.fromkeys(related) if item],
+            ))
+    return asks
 
 
 def _card_ids(states: dict[str, dict]) -> set[str]:

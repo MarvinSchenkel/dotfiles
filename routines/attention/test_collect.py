@@ -227,6 +227,17 @@ def test_routine_question_is_its_own_live_decide_row_next_to_its_item(tmp_path: 
     assert [a.id for a in rows["music-assistant/support#90001"].members] == ["music-assistant/support#90001"]
 
 
+def test_routine_question_holding_my_pr_is_a_land_row_with_the_pr_under_see_also(tmp_path: Path) -> None:
+    question = {"id": "which-fix", "about": "support#90001", "holds": "server#90002", "text": "Which fix?",
+                "options": ["A", "B"], "at": "2026-11-11T08:00:00Z"}
+    (tmp_path / "issue-triage.json").write_text(json.dumps({"cards": [issue_card()], "questions": [question]}))
+    (tmp_path / "pr-review.json").write_text(json.dumps({"prs": [card(status="attention")]}))
+    rows = {row.id: row for row in rank.rank(collect.collect(tmp_path, {"prs": {PR: pr_facts()}}, {}, NOW), NOW)}
+    row = rows["q:issue-triage:which-fix"]
+    assert (row.state, row.tier, row.rule) == ("live", Tier.LAND, "holds_pr")
+    assert row.see_also == ["music-assistant/support#90001", PR]
+
+
 def test_linked_pr_without_review_card_is_an_event_rule_pr_ask() -> None:
     linked = [{"repo": "music-assistant/server", "n": n, "state": "OPEN"} for n in (90002, 90003, 90004)]
     state = {"cards": [issue_card(ask="input", sync=issue_card()["sync"] | {"pr": linked})]}

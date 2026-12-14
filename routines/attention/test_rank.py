@@ -408,6 +408,16 @@ def test_question_stays_above_the_cut_line() -> None:
     assert rows["music-assistant/server#90032"].cut and not rows["q:pr-review:x"].cut
 
 
+def test_question_holding_my_pr_lands_next_to_the_merges_above_the_cut_line() -> None:
+    asks = [pull(f"music-assistant/server#9004{n}", action="approve", effort=150, impact_high=True) for n in range(1, 3)]
+    asks.append(rank.Ask(id="q:issue-triage:x", kind="question", src="issue-triage", title="Answer issue-triage: x?",
+                         url="", action="question", effort=2, holds=PR))
+    rows = rank.rank(asks, NOW)
+    question = rows[-1]
+    assert (question.id, question.tier, question.rule, question.cut) == ("q:issue-triage:x", Tier.LAND, "holds_pr", False)
+    assert question.reason == "server#90002 waits on your answer"
+
+
 def test_snooze_on_any_member_holds_the_row() -> None:
     snooze = {"until": TODAY + timedelta(days=3), "reason": ""}
     [row] = rank.rank([issue(waiting_on="reporter", snooze=snooze), pull(links=[link(ISSUE, "fixes")])], NOW)

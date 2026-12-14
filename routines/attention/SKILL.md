@@ -126,7 +126,8 @@ The named member decides the owner; the table only checks the word. When it does
 
 A routine that needs Marvin's call puts it in the `questions` list of its state file, and each one is its
 own row with kind `question` and id `q:<routine>:<qid>`. Its owner is the routine; the item it concerns,
-if any, shows under See also.
+if any, shows under See also. A question with `holds`, the id of an open PR of Marvin's that waits for the
+answer, is ranked in Land next to the merge rows instead of Decide.
 
 - When Marvin types or picks a question row id, read the question from the owner's state file and ask it in
   one popup: its `text` as the question, its `options` in the stored order with "(Recommended)" after the

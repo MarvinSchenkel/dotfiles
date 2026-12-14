@@ -168,6 +168,7 @@ class Ask:
     merge_asked: bool = False  # own PRs: an issue card asks Marvin to merge it
     lab: str | None = None  # merge-asked PRs: the card's lab gate result
     test_pr: str | None = None  # test asks: Marvin's open PR the drafted test ask is about
+    holds: str | None = None  # questions: id of his open PR that waits for the answer
 
 
 @dataclass
@@ -290,6 +291,8 @@ def tier(cluster: list[Ask], now: datetime) -> tuple[Tier, str]:
         return Tier.KEEP_WARM, "pick"  # done in bulk before a release
     if act.action in LAND_ACTIONS:
         return Tier.LAND, act.action
+    if act.kind == "question" and act.holds:
+        return Tier.LAND, "holds_pr"  # answering it lands his PR
     if act.action in DECIDE_ACTIONS and not act.low_impact:
         return Tier.DECIDE, "call"
     return Tier.KEEP_WARM, "chore"
@@ -379,6 +382,8 @@ def reason(row: Row, now: datetime) -> str:
             return "CI green, Bot-MArley approved the head"
         case "approve":
             return "review done, ready for your approval"
+        case "holds_pr":
+            return f"{short_id(act.holds)} waits on your answer"
         case "pick":
             return "the release waits on these picks"
         case "call":
