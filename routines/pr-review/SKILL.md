@@ -123,6 +123,9 @@ Code state:
 - Server ruff config has `fix=true`, so `ruff check` rewrites files. Run it only in throwaway worktrees.
 - Check `reviewDecision` on every PR. An approved PR without auto-merge needs Marvin to queue it.
 - Don't put review-status labels on GitHub PRs. Status lives in this report only.
+- Set `blog_candidate: true` on a server or frontend PR labelled `new-feature` or `new-provider` that users
+  will notice and that lacks the `noteworthy-change` label, which feeds the release blog. Clear it once the
+  label is on. Never add the label yourself.
 
 Backport:
 
@@ -352,8 +355,8 @@ The report shows:
     - User has replied to one of my comments
     - PR is stuck on something only a maintainer can do, e.g. adding a 'dependency reviewed' label
 - Badges on the cards, only in the report, never as GitHub labels: size, draft, user replied, reporter
-  replied, backport recommended on ready and auto-approved PRs, yours, new review, failing CI, stacked, and
-  days waiting on Marvin.
+  replied, backport recommended on ready and auto-approved PRs, blog candidate, yours, new review, failing
+  CI, stacked, and days waiting on Marvin.
 - Per PR, in a dialog that opens when Marvin clicks its card or opens the page at
   `pr-review.html#pr-<repo>-<number>` (the attention page links there), ordered by what he needs first: a next-step
   panel (one line on what to do, up to three blockers, and the reply commands as copy chips), one-word

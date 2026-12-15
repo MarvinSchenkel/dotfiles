@@ -70,6 +70,7 @@ We have a project board available that we use to plan and track bigger features 
 - No need to credit claude code / Copilot / Copilot app
 - keep it short, to the point with a problem/feature description and a bullet list of changes
 - Make sure to tick the necessary boxes in the PR template to pass the PR checks
+- Tick the `noteworthy-change` box only on a `new-feature` or `new-provider` PR that users will notice, and say so when you report the PR. It feeds the release blog.
 - No test plan and such that bloats the description
 - if there is a PR template on the repo, dont overwrite it, but respect it
 - Use a user friendly PR title - we use labels (in the PR template) to categorize

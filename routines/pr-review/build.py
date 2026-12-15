@@ -473,6 +473,8 @@ def _tags(p: dict, now: datetime) -> list:
     bp = p.get("backport") or {}
     if bp.get("rec") and (p.get("verdict") == "ready" or p.get("auto_approved")):
         tags.append('<span class="tag ok">backport</span>')
+    if p.get("blog_candidate"):
+        tags.append('<span class="tag info" title="Lacks the noteworthy-change label">blog candidate</span>')
     if p.get("author_replied"):
         tags.append('<span class="tag ok">user replied</span>')
     if p.get("reporter_reply"):
