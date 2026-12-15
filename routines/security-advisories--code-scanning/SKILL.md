@@ -226,6 +226,11 @@ the attention build computes the SSVC outcome and the tier, so never write eithe
   `publish`, `close_duplicate`, `wait_external` (a CVE request or a reporter's answer is pending). Every run checks the list
   against GitHub and the releases: a step that is done leaves the list. The first entry is the next step,
   and its `owner` decides whether it is Marvin's turn.
+- `ships_in`: the release that will carry the fix, such as `"2.11.0"`. Set it while the fix is merged and
+  no stable release has it yet, and clear it once that release is out. While it is set, the attention page
+  keeps the publish chores (`set_ranges`, `credit`, `publish`) in Keep warm as "waits for <release>", even
+  when a publish deadline is near. Leave it unset for a fix that ships through a stable backport: the
+  attention page reads that case from the backport PR's picks.
 - `fix_prs`: `[{"repo": "music-assistant/server", "number": 1234, "backport_label": true}]`, every PR
   that fixes or backports the advisory. `backport_label` is true when the PR carries
   `backport-to-stable`. The page reads PR state from GitHub itself.
@@ -270,9 +275,9 @@ python3 ~/git/dotfiles/routines/security-advisories--code-scanning/build.py ~/gi
 The full board: the title and "Last run"; a filter box and an "Only cards that need attention" toggle; one
 swimlane per column, Draft, Open and False positive for advisories, then Not picked up, PR in draft and
 Unsure for alerts, with empty lanes saying "Nothing here" and cards sorted attention first, then by
-severity; below the lanes every card in full as a collapsible block that a click on its lane card opens: the
-attention pane, status with older lines folded, details, CVSS table, fix PR, draft reply with a copy button
-and the replies that apply to it; then release and fix tracking, the run note with the alerts dismissed this
+severity; a click on a lane card opens that card in a pop-up with your move, quick action buttons that copy
+the reply command for this thread, the draft reply with a copy button, status with older lines folded,
+details, CVSS table and fix PR; then release and fix tracking, the run note with the alerts dismissed this
 run and the reply verbs.
 
 Don't edit build.py or this file in a scheduled run. If the layout needs a change, say so in the summary.
@@ -311,6 +316,15 @@ names an advisory by its attention id, the first block after `GHSA-`, which is t
 - `fix <id> [<id> ...]`: launch a fix thread as in "Fix threads". Several alert ids form one bundle.
   Marvin's reply is enough, even for an advisory that is still a draft on GitHub.
 - `draft <id>`: post the card's draft reply in a fenced block for copying.
+- `cve requested <id>`: Marvin requested the CVE. Set the card's `cve.state` to `requested` with today's
+  date in `requested_at`, drop the `cve` step from `remaining_steps`, add the `waiting_for_cve` badge and
+  bring `action` and the `needs_attention` badge in line with the steps that remain.
+- `discuss <id>`: launch a separate thread with `t3_thread_launch`, titled "Discuss: <short card title>", with
+  the `workspaceStrategy` and `modelSelection` of a fix thread. Give it the card's context and Marvin's
+  question. It answers and lays out options, builds nothing and posts nothing. Link it in the card's status.
+- `sync <id>`: re-read that advisory or alert from GitHub now (state, ranges, comments, CVE, fix PRs) and
+  update its card as a run would. For an `img-` card, scan the base image again as in "Base image". Leave
+  the other cards as they are.
 - Anything else: answer from the state and re-query GitHub when needed. When the reply is a decision,
   carry it out and record it on the card.
 
@@ -343,6 +357,7 @@ names an advisory by its attention id, the first block after `GHSA-`, which is t
       "ssvc": { "exploitation": "none", "technical_impact": "partial", "reaches": "ma_only", "evaluated_on": "2.10.9" },
       "exposure": { "install": "all", "config": "default", "provider": null, "auth": "admin", "network": "lan", "user_action": false },
       "remaining_steps": [ { "step": "review_fix", "owner": "marvin", "effort": 20 } ],
+      "ships_in": null,
       "fix_prs": [ { "repo": "music-assistant/server", "number": 1234, "backport_label": false } ],
       "deadlines": [ { "source": "zdi", "case_id": "ZDI-CAN-00000", "kind": "fix", "date": "2027-01-01" } ],
       "ack_sent_at": null, "duplicate_of": null, "chain_with": [], "blocked_since": null,

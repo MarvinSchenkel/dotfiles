@@ -777,7 +777,7 @@ function posted(b, url, body, closed) {
   a.textContent = closed ? "Closed" : "Posted";
   b.replaceWith(a);
 }
-async function post(b) {
+async function post(b, seen = null) {
   const err = b.parentElement.querySelector(".perr"), t = box(b), label = b.textContent;
   err.textContent = ""; b.disabled = true; b.textContent = "Posting";
   try {
@@ -785,10 +785,12 @@ async function post(b) {
       method: "POST",
       headers: {"Content-Type": "application/json", "X-Action-Token": TOKEN},
       body: JSON.stringify({repo: b.dataset.repo, n: Number(b.dataset.n), hash: b.dataset.hash, body: t.value,
-        close: "dup" in b.dataset}),
+        close: "dup" in b.dataset, seen}),
     });
     const j = await r.json().catch(() => ({error: "HTTP " + r.status}));
     if (j.ok) { store(local, key(b), null); posted(b, j.url, t.value, "dup" in b.dataset); return; }
+    // Comments newer than the draft, such as a bot's, only need a second look; a later one asks again.
+    if (j.seen && j.seen !== seen && confirm(j.error + " Post anyway?")) { b.textContent = label; return post(b, j.seen); }
     err.textContent = j.error || "HTTP " + r.status;
   } catch (e) { err.textContent = "The report server did not answer: " + e.message; }
   b.disabled = false; b.textContent = label;

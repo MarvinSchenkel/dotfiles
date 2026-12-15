@@ -69,3 +69,20 @@ def test_a_failed_close_keeps_the_posted_comment_on_record(cfg: argparse.Namespa
     assert json.loads(Path(cfg.log).read_text())["closed"] is False
     with pytest.raises(report_server.Refused, match="already posted"):
         _calls(cfg, monkeypatch, DUP, close=True)
+
+
+def test_comments_newer_than_the_draft_post_only_once_confirmed(
+    cfg: argparse.Namespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    newer = [
+        {"author": {"__typename": "User", "login": "reporter"}, "createdAt": "2026-11-18T10:30:00Z"},
+        {"author": {"__typename": "User", "login": "Bot-MArley"}, "createdAt": "2026-11-18T11:00:00Z"},
+    ]
+    monkeypatch.setitem(THREAD["data"]["repository"]["issue"]["comments"], "nodes", newer)
+    with pytest.raises(report_server.Refused, match="from reporter, Bot-MArley since the draft") as refused:
+        _calls(cfg, monkeypatch, {"ask": "reply-answer"})
+    assert refused.value.seen == "2026-11-18T11:00:00Z"
+    with pytest.raises(report_server.Refused, match="from reporter, Bot-MArley"):
+        report_server._post(cfg, report_server.SUPPORT, 90001, DIGEST, None, False, seen="2026-11-18T10:30:00Z")
+    report_server._post(cfg, report_server.SUPPORT, 90001, DIGEST, None, False, seen=refused.value.seen)
+    assert json.loads(Path(cfg.log).read_text())["url"].endswith("issuecomment-1")

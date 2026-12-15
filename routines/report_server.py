@@ -4,7 +4,7 @@ Replaces `python3 -m http.server` in the local.routine-reports LaunchAgent. GET 
 with the action token and the posted state filled in, and renders `.md` repro write-ups as HTML (`?raw=1` for
 the text). POST /api/issue-triage/post and /api/pr-review/post
 post a card's draft reply, or the edited text sent with it, with `gh` after checking that the page is
-current and nobody commented since the draft, and append the post to a log the routine folds back into its state.
+current and nobody commented since the draft (the page can confirm the comments and resend), and append the post to a log the routine folds back into its state.
 A `close-dup` card's issue is also closed as a duplicate of the issue the card links.
 POST /api/attention/done marks or unmarks an attention row as done; marks older than a day drop on each write.
 Other machines get the pages read-only: no action token, and every POST is refused.
@@ -89,9 +89,10 @@ CLOSE_DUPLICATE = """mutation($id: ID!, $of: ID!) {
 class Refused(Exception):
     """A post that was turned down, with the HTTP status to answer."""
 
-    def __init__(self, status: int, message: str) -> None:
+    def __init__(self, status: int, message: str, seen: Optional[str] = None) -> None:
         super().__init__(message)
         self.status = status
+        self.seen = seen  # newest comment the message names; the page may confirm and resend it
 
 
 def main() -> None:
@@ -180,18 +181,24 @@ class Handler(BaseHTTPRequestHandler):
             with POST_LOCK:
                 url = poster(self.cfg, *req)
         except Refused as e:
-            self._json(e.status, {"ok": False, "error": str(e)})
+            self._json(e.status, {"ok": False, "error": str(e), "seen": e.seen})
             return
         self._json(200, {"ok": True, "url": url})
 
-    def _request(self) -> Tuple[str, int, str, Optional[str], bool]:
+    def _request(self) -> Tuple[str, int, str, Optional[str], bool, Optional[str]]:
         """Parse and validate the POST body."""
         body = self._body()
         try:
-            repo, n, digest, text, close = body["repo"], body["n"], body["hash"], body.get("body"), body.get("close", False)
+            repo, n, digest, text = body["repo"], body["n"], body["hash"], body.get("body")
+            close, seen = body.get("close", False), body.get("seen")
         except (ValueError, KeyError, TypeError, AttributeError):
             raise Refused(400, "Bad request body")
-        if not (isinstance(repo, str) and isinstance(n, int) and isinstance(digest, str) and isinstance(close, bool)):
+        if not (isinstance(repo, str) and isinstance(n, int) and isinstance(digest, str)
+                and isinstance(close, bool) and (seen is None or isinstance(seen, str))):
+            raise Refused(400, "Bad request body")
+        try:
+            seen and _ts(seen)
+        except ValueError:
             raise Refused(400, "Bad request body")
         if text is not None:
             if not isinstance(text, str) or not text.strip():
@@ -200,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Refused(400, f"The reply is over {MAX_COMMENT:,} characters")
             if not text.lstrip().startswith(NOTE_HEADER):
                 raise Refused(400, "Keep the [!NOTE] header at the top")
-        return repo, n, digest, text, close
+        return repo, n, digest, text, close, seen
 
     def _done_request(self) -> Tuple[str, bool]:
         """Parse and validate a Done body."""
@@ -250,11 +257,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str], close: bool) -> str:
+def _post(
+    cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str], close: bool, seen: Optional[str] = None
+) -> str:
     """Check the card and the thread, post the edited text or else the draft, log it and return the comment URL.
 
     A duplicate card's issue is closed as a duplicate after the comment; `close` says the clicked button
-    announced that, and a button that disagrees with the card is refused.
+    announced that, and a button that disagrees with the card is refused. Comments newer than the draft
+    refuse the post unless `seen`, the newest comment Marvin confirmed on the page, covers them.
     """
     with open(cfg.state) as f:
         card = next(
@@ -264,7 +274,7 @@ def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optiona
         raise Refused(404, f"No card for {repo}#{n}")
     text, edited = _checked_text(cfg.log, repo, n, card.get("reply") or "", digest, text)
     discussion = bool(card.get("discussion"))
-    node_id = _guard(repo, n, discussion, (card.get("gh") or {}).get("at"))
+    node_id = _guard(repo, n, discussion, (card.get("gh") or {}).get("at"), seen)
     duplicate = card.get("ask") == DUPLICATE_ASK
     if close != duplicate:
         raise Refused(409, "The page is out of date, reload it")
@@ -291,8 +301,14 @@ def _post(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optiona
     return url
 
 
-def _post_pr(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str], close: bool) -> str:
-    """Check the PR card and thread, post the edited text or else the pre-read draft, log it and return the comment URL."""
+def _post_pr(
+    cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Optional[str], close: bool, seen: Optional[str] = None
+) -> str:
+    """
+    Check the PR card and thread, post the edited text or else the pre-read draft, log it and return the comment URL.
+
+    Activity newer than the draft refuses the post unless `seen`, the newest one Marvin confirmed on the page, covers it.
+    """
     if close:
         raise Refused(400, "A PR comment closes nothing")
     with open(cfg.prr_state) as f:
@@ -303,7 +319,7 @@ def _post_pr(cfg: argparse.Namespace, repo: str, n: int, digest: str, text: Opti
     text, edited = _checked_text(cfg.prr_log, repo, n, pre.get("draft_reply") or "", digest, text)
     if not text.lstrip().startswith(NOTE_HEADER):
         raise Refused(400, "Keep the [!NOTE] header at the top")
-    _pr_guard(repo, n, pre.get("at"), pre.get("head") or "")
+    _pr_guard(repo, n, pre.get("at"), pre.get("head") or "", seen)
     if cfg.dry_run:
         url = f"dry-run://{repo}#{n}"
     else:
@@ -334,8 +350,8 @@ def _log_post(log: str, entry: dict, text: str, edited: bool) -> None:
         f.write(json.dumps(entry) + "\n")
 
 
-def _guard(repo: str, n: int, discussion: bool, drafted_at: Optional[str]) -> str:
-    """Refuse when the thread is closed or has a comment newer than the draft; return the thread's node id."""
+def _guard(repo: str, n: int, discussion: bool, drafted_at: Optional[str], seen: Optional[str]) -> str:
+    """Refuse when the thread is closed or has an unconfirmed comment newer than the draft; return the thread's node id."""
     owner, name = repo.split("/", 1)
     query = DISCUSSION_QUERY if discussion else ISSUE_QUERY
     out = _gh(["api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"n={n}"])
@@ -349,10 +365,7 @@ def _guard(repo: str, n: int, discussion: bool, drafted_at: Optional[str]) -> st
     comments += [r for c in comments for r in (c.get("replies") or {}).get("nodes", [])]
     # The routine leaves bot comments out of gh.at, so the triage bot's auto-reply must not block a post.
     people = [c for c in comments if (c.get("author") or {}).get("__typename") != "Bot"]
-    last = max(people, key=lambda c: c["createdAt"], default=None)
-    if last and (not drafted_at or _ts(last["createdAt"]) > _ts(drafted_at)):
-        who = (last.get("author") or {}).get("login") or "ghost"
-        raise Refused(409, f"New comment from {who} at {last['createdAt']} since the draft. Ask in the thread.")
+    _confirm_newer(people, "createdAt", _ts(drafted_at) if drafted_at else None, seen, "comments")
     return node.get("id", "")
 
 
@@ -370,8 +383,8 @@ def _original_id(card: dict) -> str:
     return issue["id"]
 
 
-def _pr_guard(repo: str, n: int, drafted_at: Optional[str], head: str) -> None:
-    """Refuse when the PR is closed or merged, has a new head, or a person commented or reviewed after the draft."""
+def _pr_guard(repo: str, n: int, drafted_at: Optional[str], head: str, seen: Optional[str]) -> None:
+    """Refuse when the PR is closed or merged, has a new head, or a person commented or reviewed after the draft unconfirmed."""
     query = ["api", "graphql", "-f", f"query={PR_QUERY}", "-f", f"owner={PRR_OWNER}", "-f", f"name={repo}", "-F", f"n={n}"]
     pr = json.loads(_gh(query))["data"]["repository"]["pullRequest"]
     if not pr:
@@ -388,10 +401,16 @@ def _pr_guard(repo: str, n: int, drafted_at: Optional[str], head: str) -> None:
     events += [c for t in pr["reviewThreads"]["nodes"] for c in t["comments"]["nodes"]]
     # Pending reviews have no submittedAt. Marvin's own comments count: they may already answer the ask.
     people = [e for e in events if e.get("at") and not _is_bot(e.get("author") or {}) and not _bot_ping(e)]
-    last = max(people, key=lambda e: e["at"], default=None)
-    if last and (not drafted or _ts(last["at"]) > drafted):
-        who = (last.get("author") or {}).get("login") or "ghost"
-        raise Refused(409, f"New activity from {who} at {last['at']} since the draft. Check the PR first.")
+    _confirm_newer(people, "at", drafted, seen, "activity")
+
+
+def _confirm_newer(events: list, at: str, drafted: Optional[datetime], seen: Optional[str], what: str) -> None:
+    """Refuse naming everyone who posted after the draft, unless Marvin already confirmed the newest of them."""
+    newer = sorted((e for e in events if not drafted or _ts(e[at]) > drafted), key=lambda e: _ts(e[at]))
+    if not newer or (seen and _ts(newer[-1][at]) <= _ts(seen)):
+        return
+    who = ", ".join(dict.fromkeys((e.get("author") or {}).get("login") or "ghost" for e in newer))
+    raise Refused(409, f"New {what} from {who} since the draft, last at {newer[-1][at]}.", seen=newer[-1][at])
 
 
 def _bot_ping(event: dict) -> bool:

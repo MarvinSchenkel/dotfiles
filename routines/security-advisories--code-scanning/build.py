@@ -10,6 +10,8 @@ from html import escape
 
 REPO = "https://github.com/music-assistant/server"
 FULL_MAX = 2_000_000
+REPLY_ROWS = 14
+REPLY_WRAP = 96
 # (key, lane name, lane description, color, board)
 LANES = [
     ("draft", "Draft", "New reports to accept or close", "--info", "adv"),
@@ -69,12 +71,12 @@ h4 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color:
 .b { --t: var(--muted-foreground); font: 500 10px var(--font-mono); padding: 0 5px; border-radius: 3px; text-transform: uppercase; letter-spacing: .03em; line-height: 1.7; color: var(--t); background: color-mix(in srgb, var(--t) 14%, transparent); white-space: nowrap; }
 .ok { --t: var(--success); } .warn { --t: var(--warning); } .info { --t: var(--info); } .bad { --t: var(--destructive); }
 .empty { font-size: 12px; color: var(--muted-foreground); }
-.group { display: flex; flex-direction: column; gap: 6px; }
-details.card { border: 1px solid var(--border); border-left: 3px solid var(--c); border-radius: var(--radius); scroll-margin-top: 8px; }
-details.card > summary { cursor: pointer; padding: 7px 10px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; list-style: none; }
-details.card > summary::-webkit-details-marker { display: none; }
-details.card > summary .t { flex: 1 1 260px; font-size: 13.5px; }
-.body { padding: 2px 12px 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); }
+dialog.card { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--border); border-top: 3px solid var(--c); border-radius: var(--radius); background: var(--background); color: var(--foreground); overflow: auto; }
+dialog.card::backdrop { background: rgb(0 0 0 / .45); }
+.dh { position: sticky; top: 0; z-index: 1; padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; background: var(--background); border-bottom: 1px solid var(--border); }
+.dh .t { font-size: 15px; font-weight: 600; flex: 1 1 300px; overflow-wrap: anywhere; }
+.dh .gh { margin-left: auto; }
+.body { padding: 2px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
 .body p { margin: 0 0 6px; max-width: 100ch; }
 .by { color: var(--muted-foreground); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
 .todo { border-left: 3px solid var(--destructive); background: color-mix(in srgb, var(--destructive) 10%, transparent); border-radius: calc(var(--radius) - 2px); padding: 8px 12px; }
@@ -90,8 +92,10 @@ td.m { font-family: var(--font-mono); white-space: nowrap; }
 td.chg { color: var(--destructive); font-weight: 600; }
 .vec { font: 12px var(--font-mono); background: var(--muted); padding: 6px 8px; border-radius: calc(var(--radius) - 2px); overflow-wrap: anywhere; margin-top: 6px; }
 .reply-text { white-space: pre-wrap; font: 12.5px/1.5 var(--font-mono); margin: 6px 0; padding: 10px; border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); overflow-wrap: anywhere; max-width: 100ch; }
-button { font: inherit; font-size: 12.5px; font-weight: 500; border-radius: calc(var(--radius) - 2px); padding: 3px 12px; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--foreground); }
-button:hover { background: var(--muted); }
+textarea.reply-text { display: block; width: 100%; resize: vertical; background: transparent; color: inherit; }
+button, a.btn { font: inherit; font-size: 12.5px; font-weight: 500; border-radius: calc(var(--radius) - 2px); padding: 3px 12px; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--foreground); text-decoration: none; }
+button:hover, a.btn:hover { background: var(--muted); }
+.hint { color: var(--success); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted-foreground); }
 .row code { color: var(--foreground); }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; margin: 0 0 8px; }
@@ -106,41 +110,61 @@ dl.kv dd { margin: 0; overflow-wrap: anywhere; }
 
 JS = """
 (function(){
-  document.querySelectorAll("a.chip").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    const d = document.getElementById(a.hash.slice(1));
-    if (!d) return;
-    d.open = true;
-    d.scrollIntoView({block: "start", behavior: "smooth"});
+  function open(id){
+    const d = document.getElementById(id);
+    if (!d || d.tagName !== "DIALOG" || d.open) return;
+    document.querySelectorAll("dialog.card[open]").forEach(x => x.close());
+    d.showModal(); d.scrollTop = 0;
+    history.replaceState(null, "", "#" + id);
+  }
+  // The close event arrives late, so a dialog that opened in the meantime keeps its hash.
+  document.querySelectorAll("dialog.card").forEach(d => d.addEventListener("close", () => {
+    if (!document.querySelector("dialog.card[open]")) history.replaceState(null, "", location.pathname + location.search);
   }));
-  document.querySelectorAll("button[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  // Only a press on the backdrop closes: a drag out of the dialog or a click on its scrollbar also targets the dialog.
+  let onBackdrop = false;
+  document.addEventListener("mousedown", e => {
+    const r = e.target.matches("dialog.card") && e.target.getBoundingClientRect();
+    onBackdrop = !!r && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  });
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a.chip");
+    if (a) { e.preventDefault(); open(a.hash.slice(1)); return; }
+    if (e.target.closest("[data-close]") || (e.target.matches("dialog.card") && onBackdrop)) { e.target.closest("dialog").close(); return; }
+    const l = e.target.closest("button[data-cmd]");
+    if (l) { launch(l); return; }
+    const b = e.target.closest("button[data-copy]");
+    if (b) copy(b);
+  });
+  async function launch(b){
+    const h = b.parentElement.querySelector(".hint");
+    try { await navigator.clipboard.writeText(b.dataset.cmd); h.textContent = "Copied, paste it in the security-inbox thread"; }
+    catch (e) { h.textContent = "Copy failed, type: " + b.dataset.cmd; }
+    setTimeout(() => { h.textContent = ""; }, 4000);
+  }
+  async function copy(b){
     const src = document.getElementById(b.dataset.copy);
-    try { await navigator.clipboard.writeText(src.textContent); b.textContent = "Copied"; }
-    catch (e) {
-      const r = document.createRange(); r.selectNodeContents(src);
-      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-      b.textContent = "Selected, press copy";
-    }
+    try { await navigator.clipboard.writeText(src.value); b.textContent = "Copied"; }
+    catch (e) { src.focus(); src.select(); b.textContent = "Selected, press copy"; }
     setTimeout(() => { b.textContent = "Copy"; }, 2000);
-  }));
+  }
   const q = document.getElementById("q"), act = document.getElementById("act");
   function filter(){
     const term = q.value.trim().toLowerCase(), only = act.checked;
     document.querySelectorAll("a.chip").forEach(a => {
       const text = (a.textContent + " " + a.dataset.a).toLowerCase();
-      const hide = (term && !text.includes(term)) || (only && !a.dataset.p);
-      a.classList.toggle("hide", hide);
-      document.getElementById(a.hash.slice(1)).classList.toggle("hide", hide);
+      a.classList.toggle("hide", (term && !text.includes(term)) || (only && !a.dataset.p));
     });
     document.querySelectorAll(".col").forEach(col => {
       const n = col.querySelectorAll("a.chip:not(.hide)").length;
       col.querySelector(".n").textContent = n;
       col.querySelector(".empty").classList.toggle("hide", n > 0);
     });
-    document.querySelectorAll(".group").forEach(g => g.classList.toggle("hide", !g.querySelector("details.card:not(.hide)")));
   }
   q.addEventListener("input", filter);
   act.addEventListener("change", filter);
+  if (location.hash) open(location.hash.slice(1));
+  window.addEventListener("hashchange", () => open(location.hash.slice(1)));
 })();
 """
 
@@ -157,7 +181,7 @@ def main() -> None:
 
 def render_full(state: dict) -> str:
     """Render the complete board with every card in full."""
-    lanes, groups = [], []
+    lanes, dialogs = [], []
     for key, name, desc, color, board in LANES:
         in_lane = _lane_cards(state, key, board)
         chips = "".join(_chip(c, color) for c in in_lane)
@@ -166,28 +190,29 @@ def render_full(state: dict) -> str:
             f'<section class="col" style="--c:var({color})"><div class="col-head"><b>{escape(name)}</b>'
             f'<span class="n">{len(in_lane)}</span></div><p class="col-desc">{escape(desc)}</p>{empty}{chips}</section>'
         )
-        if in_lane:
-            body = "".join(_card(c, color) for c in in_lane)
-            groups.append(f'<section class="group"><h2>{escape(name)} ({len(in_lane)})</h2>{body}</section>')
+        dialogs += [_card(c, color) for c in in_lane]
     parts = [
         '<header><h1>Security inbox</h1>'
         f'<p class="sub">Last run {escape(state.get("last_run") or "never")}</p></header>',
         '<div class="tools"><input id="q" type="search" placeholder="Filter by GHSA id, alert number, title or rule" '
         'aria-label="Filter cards"><label><input type="checkbox" id="act"> Only cards that need attention</label></div>',
         '<div class="cols">' + "".join(lanes) + "</div>",
-        *groups,
         _tracking(state),
         _run_note(state),
         '<p class="note">Reply in this thread to act on a card: <code>fix &lt;id&gt;</code> starts a fix thread, '
         "<code>close &lt;ghsa&gt;</code> closes an advisory as a false positive, <code>dismiss cs-&lt;n&gt;</code> "
-        "dismisses an alert, <code>draft &lt;id&gt;</code> shows the draft reply in chat.</p>",
+        "dismisses an alert, <code>draft &lt;id&gt;</code> shows the draft reply in chat, "
+        "<code>cve requested &lt;id&gt;</code> records that you requested the CVE, <code>discuss &lt;id&gt;</code> "
+        "starts a separate session about a card, <code>sync &lt;id&gt;</code> re-reads it from GitHub now.</p>",
     ]
     return (
         '<!doctype html><html><head><meta charset="utf-8"><title>Security inbox</title><base target="_blank"><style>'
         + CSS
         + '</style></head><body><div class="wrap">'
         + "".join(p for p in parts if p)
-        + "</div><script>"
+        + "</div>"
+        + "".join(dialogs)
+        + "<script>"
         + JS
         + "</script></body></html>"
     )
@@ -272,18 +297,23 @@ def _chip(c: dict, color: str) -> str:
 
 
 def _card(c: dict, color: str) -> str:
-    """Render one card's full detail block."""
+    """Render one card's detail dialog."""
+    head = (
+        f'<div class="dh"><span class="num">{escape(c.get("label") or c["id"])}</span>'
+        f'<span class="t">{escape(c["title"], quote=False)}</span><span class="tags">{_tags(c)}</span>'
+        f'<a class="btn gh" href="{escape(c["url"])}" rel="noopener">GitHub</a>'
+        '<button type="button" data-close aria-label="Close">Close</button></div>'
+    )
     return (
-        f'<details class="card" id="{escape(_anchor(c))}" style="--c:var({color})"><summary>'
-        f'<span class="num">{escape(c.get("label") or c["id"])}</span><span class="t">{escape(c["title"], quote=False)}</span>'
-        f'<span class="tags">{_tags(c)}</span></summary><div class="body">{_card_body(c)}</div></details>'
+        f'<dialog class="card" id="{escape(_anchor(c))}" style="--c:var({color})">{head}'
+        f'<div class="body">{_card_body(c)}</div></dialog>'
     )
 
 
 def _card_body(c: dict) -> str:
     """Render the expanded card contents."""
     out = []
-    by = [f'<a href="{escape(c["url"])}">{escape(c.get("label") or c["id"])}</a>']
+    by = []
     for key, label in (("severity", "Severity"), ("rule", "Rule"), ("path", "At"), ("reporter", "Reported by"), ("opened", "Opened"), ("checked", "Checked")):
         if c.get(key):
             by.append(f"<span>{label} {escape(str(c[key]))}</span>")
@@ -292,6 +322,19 @@ def _card_body(c: dict) -> str:
     out.append(f'<div class="by">{"".join(by)}</div>')
     if _pending(c) and c.get("action"):
         out.append(f'<div class="todo"><b>Your move</b>{escape(c["action"])}</div>')
+    out.append(
+        '<div class="row">'
+        + "".join(f'<button type="button" data-cmd="{escape(cmd)}">{label}</button>' for label, cmd in _quick_actions(c))
+        + '<span class="hint" role="status"></span></div>'
+    )
+    if c.get("draft_comment"):
+        title = escape(c["draft_comment"].get("title") or "Draft reply")
+        out.append(_copy_block(c, "reply", title, c["draft_comment"]["text"]))
+    if c.get("dismiss"):
+        d = c["dismiss"]
+        out.append(
+            _copy_block(c, "dismiss", f'Suggested dismissal, reason "{escape(d.get("reason") or "false positive")}"', d.get("comment") or "")
+        )
     status = c.get("status") or []
     if status:
         block = f"<div><h4>Status</h4><p>{status[0]}</p>"
@@ -305,40 +348,42 @@ def _card_body(c: dict) -> str:
         out.append(_cvss(c["cvss"]))
     if c.get("pr"):
         out.append(f'<div><h4>Fix PR</h4><p><a href="{escape(c["pr"]["url"])}">{escape(c["pr"]["label"])}</a></p></div>')
-    if c.get("draft_comment"):
-        out.append(_copy_block(c, "reply", c["draft_comment"].get("title") or "Draft reply", c["draft_comment"]["text"]))
-    if c.get("dismiss"):
-        d = c["dismiss"]
-        out.append(
-            _copy_block(c, "dismiss", f'Suggested dismissal, reason "{escape(d.get("reason") or "false positive")}"', d.get("comment") or "")
-        )
-    out.append(_card_hint(c))
     return "".join(out)
 
 
 def _copy_block(c: dict, kind: str, title: str, text: str) -> str:
-    """Render a text block with a copy button."""
+    """Render an editable text block with a copy button."""
     pid = escape(f"{kind}-{c['id']}")
     return (
-        f'<div><h4>{title}</h4><div class="reply-text" id="{pid}">{escape(text)}</div>'
-        f'<div class="row"><button data-copy="{pid}">Copy</button></div></div>'
+        # The newline after <textarea> is dropped by the parser, so the text's own leading newline survives.
+        f'<div><h4 id="h-{pid}">{title}</h4><textarea class="reply-text" id="{pid}" aria-labelledby="h-{pid}" '
+        f'rows="{_reply_rows(text)}">\n{escape(text, quote=False)}</textarea>'
+        f'<div class="row"><button type="button" data-copy="{pid}">Copy</button></div></div>'
     )
 
 
-def _card_hint(c: dict) -> str:
-    """Render the replies that apply to this card."""
-    sid = escape(_short(c))
-    if c["id"].startswith("GHSA-"):
-        verbs = [f"<code>draft {sid}</code>"] if c.get("draft_comment") else []
-        if not c.get("fix_thread") and not c.get("pr") and c.get("column") != "fp":
-            verbs.append(f"<code>fix {sid}</code>")
-        if c.get("column") == "fp":
-            verbs.append(f"<code>close {sid}</code>")
-    else:
-        verbs = [f"<code>dismiss {sid}</code>"]
-        if not c.get("fix_thread") and not c.get("pr"):
-            verbs.append(f"<code>fix {sid}</code>")
-    return f'<div class="row">Reply {", ".join(verbs)}</div>' if verbs else ""
+def _reply_rows(text: str) -> int:
+    """Textarea height that fits the text, capped at REPLY_ROWS."""
+    return min(REPLY_ROWS, sum(len(line) // REPLY_WRAP + 1 for line in text.split("\n")))
+
+
+def _quick_actions(c: dict) -> list[tuple[str, str]]:
+    """(label, reply command) pairs for the card's quick action buttons."""
+    sid = _short(c)
+    no_fix = not c.get("fix_thread") and not c.get("pr")
+    always = [("Discuss", f"discuss {sid}"), ("Sync", f"sync {sid}")]
+    if not c["id"].startswith("GHSA-"):
+        return [("Dismiss", f"dismiss {sid}")] + ([("Fix", f"fix {sid}")] if no_fix else []) + always
+    actions = []
+    if no_fix and c.get("column") != "fp":
+        actions.append(("Fix", f"fix {sid}"))
+    # a duplicate that is closed on GitHub keeps its card without steps until its canonical publishes
+    closed = c.get("duplicate_of") and not c.get("remaining_steps")
+    if c.get("column") == "fp" and not closed:
+        actions.append(("Close", f"close {sid}"))
+    if any(s.get("step") == "cve" for s in c.get("remaining_steps") or []):
+        actions.append(("CVE requested", f"cve requested {sid}"))
+    return actions + always
 
 
 def _cvss(cv: dict) -> str:

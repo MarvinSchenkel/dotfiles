@@ -309,7 +309,8 @@ def advisory_ask(adv: dict, advisories: dict[str, dict], release: dict, cut: dat
         who_waits=blocked.get("who"), waiting_since=_day(blocked.get("since") or adv.get("opened")),
         step_owner=None if borrowed else step.get("owner"), due=_advisory_due(adv, cut),
         ssvc_outcome=None if chore or step["step"] in ("close_duplicate", "cve") else _ssvc(adv, advisories),
-        ships_in=_ships_in("publish" if chore else step["step"], adv, release), links=links,
+        ships_in=_ships_in("publish" if chore else step["step"], advisories.get(canonical, adv) if borrowed else adv, release),
+        links=links,
         draft_reply=(adv.get("draft_comment") or {}).get("text") if step["step"] == "close_duplicate" else None,
     )
 
@@ -576,11 +577,14 @@ def _ssvc(adv: dict, advisories: dict[str, dict]) -> str | None:
 
 
 def _ships_in(step: str, adv: dict, release: dict) -> str | None:
-    """Release a publish chore waits for: one of its fix PRs is picked or missing on the backport."""
-    if step not in rank.CHORE_STEPS or not release:
+    """Release a publish chore waits for: a fix PR on the backport, else the card's `ships_in`."""
+    if step not in rank.CHORE_STEPS:
         return None
-    pending = {f"{SERVER}#{n}" for n in release["picked"]} | {f"{SERVER}#{m['number']}" for m in release["missing"]}
-    return release["version"] if any(_fix_id(p) in pending for p in adv.get("fix_prs") or []) else None
+    if release:
+        pending = {f"{SERVER}#{n}" for n in release["picked"]} | {f"{SERVER}#{m['number']}" for m in release["missing"]}
+        if any(_fix_id(p) in pending for p in adv.get("fix_prs") or []):
+            return release["version"]
+    return adv.get("ships_in")
 
 
 def _fix_id(pr: dict) -> str:

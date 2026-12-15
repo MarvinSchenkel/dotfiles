@@ -367,6 +367,14 @@ def test_publish_chores_batch_per_release_state() -> None:
     assert {row.tier for row in rows.values()} == {Tier.KEEP_WARM}
 
 
+def test_publish_chore_waiting_for_its_release_ignores_a_near_deadline() -> None:
+    due = TODAY + timedelta(days=3)
+    assert rank.tier([advisory(action="publish", due=due, ships_in="2.11.0")], NOW) == (Tier.KEEP_WARM, "chore")
+    assert rank.tier([advisory(action="publish", due=due)], NOW) == (Tier.ACT, "due")
+    overdue = TODAY - timedelta(days=1)  # the release slipped past the deadline
+    assert rank.tier([advisory(action="publish", due=overdue, ships_in="2.11.0")], NOW) == (Tier.ACT, "due")
+
+
 # park and cut
 
 

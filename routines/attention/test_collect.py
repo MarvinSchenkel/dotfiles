@@ -282,6 +282,12 @@ def test_unassessed_done_and_publish_chore_advisories() -> None:
     assert collect.advisory_ask(chore, {}, release).ships_in == "2.10.10"
 
 
+def test_publish_chore_takes_the_release_named_on_the_card() -> None:
+    # a fix that ships in the next minor from dev is on no backport, so security-inbox names the release
+    chore = advisory(remaining_steps=[{"step": "publish", "owner": "marvin"}], ships_in="2.11.0")
+    assert collect.advisory_ask(chore, {}, {}).ships_in == "2.11.0"
+
+
 def test_publish_stage_advisory_asks_for_the_cve_first() -> None:
     steps = [{"step": s, "owner": "marvin", "effort": 2} for s in ("reply", "set_ranges", "cve", "credit", "publish")]
     adv = advisory(remaining_steps=steps, ssvc={"exploitation": "active", "technical_impact": "total", "reaches": "host"},
@@ -307,6 +313,12 @@ def test_open_duplicate_is_its_own_live_close_row() -> None:
     rows = {row.id: row for row in rank.rank(collect.security_asks({"advisories": [canonical, dup]}, {}, set()), NOW)}
     row = rows["GHSA-dupe-0002"]
     assert (row.state, row.action, row.effort, len(row.members)) == ("live", "Close dupe as a duplicate of test", 2, 1)
+
+
+def test_closed_duplicate_waits_for_the_release_of_its_canonical() -> None:
+    canonical = advisory(remaining_steps=[{"step": "publish", "owner": "marvin"}], ships_in="2.11.0")
+    dup = advisory(id="GHSA-dupe-0004", duplicate_of=ADV, remaining_steps=[])
+    assert collect.advisory_ask(dup, {ADV: canonical}, {}).ships_in == "2.11.0"
 
 
 def test_code_scanning_cards_that_wait_on_marvin_are_decide_asks() -> None:

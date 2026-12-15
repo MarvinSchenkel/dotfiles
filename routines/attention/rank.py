@@ -530,7 +530,9 @@ def _outcome(cluster: list[Ask]) -> str | None:
 
 def _deadline_near(cluster: list[Ask], now: datetime) -> bool:
     """Some member must move within DUE_DAYS, counting the lead time of its step."""
-    move_by = [ask.due - timedelta(days=SSVC_LEAD_DAYS.get(ask.action, 0)) for ask in cluster if ask.due]
+    # a publish chore can't move before its fix ships, until its deadline passes and a new date is needed
+    move_by = [ask.due - timedelta(days=SSVC_LEAD_DAYS.get(ask.action, 0)) for ask in cluster
+               if ask.due and not (ask.ships_in and ask.due >= now.date())]
     return any((day - now.date()).days <= DUE_DAYS for day in move_by)
 
 
